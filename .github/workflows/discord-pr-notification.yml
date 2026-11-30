@@ -1,0 +1,38 @@
+name: Discord PR notification
+
+on:
+  pull_request_target:
+    types: [opened]
+
+permissions: {}
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      # Read only event data. Never check out or run code from the PR.
+      - name: Send PR notification to Discord
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        shell: bash
+        run: |
+          if [[ -z "$DISCORD_WEBHOOK_URL" ]]; then
+            echo "::error::Set the DISCORD_WEBHOOK_URL repository secret."
+            exit 1
+          fi
+
+          jq -c '{
+            allowed_mentions: {parse: []},
+            embeds: [{
+              title: ("새 PR #" + (.number | tostring) + " · " + .pull_request.title | .[0:256]),
+              url: .pull_request.html_url,
+              fields: [
+                {name: "저장소", value: .repository.full_name, inline: true},
+                {name: "작성자", value: .pull_request.user.login, inline: true}
+              ]
+            }]
+          }' "$GITHUB_EVENT_PATH" |
+            curl --silent --show-error --fail --max-time 30 \
+              --header 'Content-Type: application/json' \
+              --data-binary @- --output /dev/null \
+              --url "${DISCORD_WEBHOOK_URL}?wait=true"
