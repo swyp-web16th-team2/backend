@@ -66,7 +66,7 @@ Controller → Service → Repository → PrismaService(infra/db)
 
 | 결정 | 선택지 | 정해지면 달라지는 것 |
 |---|---|---|
-| 인증 | 가입 없이 닉네임·토큰(초대 링크 중심) / 로그인 | `auth` 모듈 유무, 스페이스 멤버 식별 방법 |
+| 인증 | 가입 없이 스페이스 안 프로필 + 4자리 PIN, `swyp_session` 세션 쿠키(설계: [auth.md](auth.md)) / 로그인 | `auth` 모듈 유무, 스페이스 멤버 식별 방법 |
 | 혼잡도 수집 | 서울시 API를 주기적으로 받아 DB에 저장 / 요청 때 불러 Redis에 짧게 캐시 | 스케줄러 필요 여부, 이력 테이블, API 호출 제한 대응 |
 | 좌표 계산 | 위도·경도 컬럼과 간단한 거리 계산 / PostGIS | Prisma는 PostGIS 타입을 기본 지원하지 않아 후자는 직접 SQL(`$queryRaw`) 필요 |
 | 실시간성 | 폴링 / SSE / WebSocket | 투표 현황·멤버 위치 갱신 방식, 서버 구성 |
