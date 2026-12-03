@@ -10,6 +10,7 @@ import type { Request, Response } from 'express';
 import {
   AppException,
   type ErrorDetail,
+  HealthDegradedException,
   type ErrorResponseBody,
 } from '../exceptions/app.exception.js';
 
@@ -45,19 +46,6 @@ function isErrorDetailArray(value: unknown): value is ErrorDetail[] {
         typeof item.field === 'string' &&
         typeof item.reason === 'string',
     )
-  );
-}
-
-function isHealthDegradedResponse(value: unknown): boolean {
-  if (!isRecord(value)) {
-    return false;
-  }
-  const keys = Object.keys(value);
-  return (
-    keys.length === 3 &&
-    value.status === 'degraded' &&
-    (value.db === 'up' || value.db === 'down') &&
-    (value.redis === 'up' || value.redis === 'down')
   );
 }
 
@@ -102,11 +90,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
       const rawResponse = exception.getResponse();
 
       // HealthController의 503 degraded 응답만 프로브 계약 유지를 위해 예외적으로 원형을 유지한다.
-      if (
-        status === HttpStatus.SERVICE_UNAVAILABLE &&
-        request?.path === '/health' &&
-        isHealthDegradedResponse(rawResponse)
-      ) {
+      if (exception instanceof HealthDegradedException) {
         response.status(status).json(rawResponse);
         return;
       }

@@ -1,4 +1,5 @@
-import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
+import { Controller, Get } from '@nestjs/common';
+import { HealthDegradedException } from '../common/exceptions/app.exception.js';
 import { DbHealthService } from '../db/db-health.service.js';
 import { RedisService } from '../redis/redis.service.js';
 
@@ -61,7 +62,7 @@ export class HealthController {
       db,
       redis,
     };
-    if (body.status !== 'ok') throw new ServiceUnavailableException(body);
+    if (body.status !== 'ok') throw new HealthDegradedException(body);
     return body;
   }
 }

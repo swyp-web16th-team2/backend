@@ -1,4 +1,8 @@
-import { HttpException, type HttpStatus } from '@nestjs/common';
+import {
+  HttpException,
+  type HttpStatus,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 
 export interface ErrorDetail {
   field: string;
@@ -25,3 +29,6 @@ export class AppException extends HttpException {
     super(body, status);
   }
 }
+
+// HealthController만 던진다. 필터는 경로가 아니라 이 타입으로 프로브 응답 원형을 유지한다(/health/, /Health 도 같은 핸들러로 온다).
+export class HealthDegradedException extends ServiceUnavailableException {}

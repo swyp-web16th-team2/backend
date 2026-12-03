@@ -11,7 +11,10 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { afterEach, vi } from 'vitest';
-import { AppException } from '../exceptions/app.exception.js';
+import {
+  AppException,
+  HealthDegradedException,
+} from '../exceptions/app.exception.js';
 import { HttpExceptionFilter } from './http-exception.filter.js';
 
 function createHost(path = '/api/test', method = 'GET') {
@@ -146,24 +149,27 @@ describe('HttpExceptionFilter', () => {
     expect(errorSpy).toHaveBeenCalledTimes(cases.length);
   });
 
-  it('/health의 정상 503 degraded 응답 모양만 그대로 유지한다', () => {
-    const { host, status, json } = createHost('/health');
-    filter.catch(
-      new ServiceUnavailableException({
+  it.each(['/health', '/health/', '/Health'])(
+    '%s 에서 HealthDegradedException 503 응답은 원형 그대로 유지한다',
+    (path) => {
+      const { host, status, json } = createHost(path);
+      filter.catch(
+        new HealthDegradedException({
+          status: 'degraded',
+          db: 'down',
+          redis: 'up',
+        }),
+        host,
+      );
+
+      expect(status).toHaveBeenCalledWith(503);
+      expect(json).toHaveBeenCalledWith({
         status: 'degraded',
         db: 'down',
         redis: 'up',
-      }),
-      host,
-    );
-
-    expect(status).toHaveBeenCalledWith(503);
-    expect(json).toHaveBeenCalledWith({
-      status: 'degraded',
-      db: 'down',
-      redis: 'up',
-    });
-  });
+      });
+    },
+  );
 
   it('조건에 맞지 않는 status:degraded 응답은 공통 에러 스키마를 우회할 수 없다', () => {
     const errorSpy = vi
