@@ -76,7 +76,7 @@ describe('SessionService', () => {
     const repo = createMockRepository();
     const session = makeSession();
     repo.findByTokenHash.mockResolvedValue(session);
-    repo.touchSession.mockResolvedValue(undefined);
+    repo.touchSession.mockResolvedValue(true);
     const service = new SessionService(repo as unknown as SessionRepository);
 
     const result = await service.authenticateAndTouch('raw-token-value');
@@ -122,5 +122,23 @@ describe('SessionService', () => {
     expect(repo.deleteById).toHaveBeenCalledWith('expired-1');
     expect(err).toBeInstanceOf(AppException);
     expect((err as AppException).getStatus()).toBe(HttpStatus.UNAUTHORIZED);
+  });
+
+  it('조회 직후 touchSession 대상이 사라졌거나 만료(false)면 401 UNAUTHENTICATED 예외를 던진다', async () => {
+    const repo = createMockRepository();
+    repo.findByTokenHash.mockResolvedValue(makeSession());
+    repo.touchSession.mockResolvedValue(false);
+    const service = new SessionService(repo as unknown as SessionRepository);
+
+    const err = await service
+      .authenticateAndTouch('race-deleted-token')
+      .catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(AppException);
+    expect((err as AppException).getStatus()).toBe(HttpStatus.UNAUTHORIZED);
+    expect((err as AppException).getResponse()).toEqual({
+      code: 'UNAUTHENTICATED',
+      message: '세션이 만료되었거나 유효하지 않습니다.',
+    });
   });
 });

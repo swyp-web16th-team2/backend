@@ -52,11 +52,18 @@ export class SessionService {
     }
 
     const nextExpiresAt = new Date(now.getTime() + SESSION_TTL_MS);
-    await this.sessionRepository.touchSession(
+    const touched = await this.sessionRepository.touchSession(
       session.sessionId,
       now,
       nextExpiresAt,
     );
+    if (!touched) {
+      throw new AppException(
+        HttpStatus.UNAUTHORIZED,
+        'UNAUTHENTICATED',
+        '세션이 만료되었거나 유효하지 않습니다.',
+      );
+    }
 
     return {
       sessionId: session.sessionId,

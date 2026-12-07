@@ -44,4 +44,6 @@ export const createSpaceRequestSchema = z.object({
 
 export type CreateSpaceRequestBody = z.infer<typeof createSpaceRequestSchema>;
 
-export const roomIdParamSchema = z.uuid('올바른 모임 공간 ID(UUID)가 아닙니다.');
+export const roomIdParamSchema = z.uuid(
+  '올바른 모임 공간 ID(UUID)가 아닙니다.',
+);

@@ -1,9 +1,5 @@
 export type MeetingStatusValue =
-  | 'COLLECTING'
-  | 'VOTING'
-  | 'VOTE_CLOSED'
-  | 'CONFIRMED'
-  | 'ENDED';
+  'COLLECTING' | 'VOTING' | 'VOTE_CLOSED' | 'CONFIRMED' | 'ENDED';
 
 export interface CreatedSession {
   rawToken: string;

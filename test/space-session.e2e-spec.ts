@@ -4,9 +4,12 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { afterAll, afterEach, vi } from 'vitest';
 import { AppModule } from './../src/app.module.js';
+import { RateLimitGuard } from './../src/common/guards/rate-limit.guard.js';
 import { PrismaService } from './../src/db/prisma.service.js';
 import { hashSessionToken } from './../src/modules/auth/session-token.js';
+import { SessionRepository } from './../src/modules/auth/session.repository.js';
 import { SessionService } from './../src/modules/auth/session.service.js';
+import { RedisService } from './../src/redis/redis.service.js';
 import { setupApp } from './../src/setup-app.js';
 
 const dbUrl = process.env.DATABASE_URL ?? '';
@@ -35,7 +38,19 @@ function extractSessionCookie(setCookieHeader: unknown): {
 describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
+  let redis: RedisService;
+  let rateLimitGuard: RateLimitGuard;
   const createdSpaceIds: string[] = [];
+
+  async function clearSpaceCreateRateLimit(): Promise<void> {
+    rateLimitGuard.clearMemoryBuckets();
+    if (redis.configured) {
+      await redis.del(
+        'ratelimit:space-create:127.0.0.1',
+        'ratelimit:space-create:::1',
+      );
+    }
+  }
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -46,10 +61,14 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
     setupApp(app);
     await app.init();
     prisma = moduleRef.get(PrismaService);
+    redis = moduleRef.get(RedisService);
+    rateLimitGuard = moduleRef.get(RateLimitGuard);
+    await clearSpaceCreateRateLimit();
   });
 
   afterEach(async () => {
     vi.restoreAllMocks();
+    await clearSpaceCreateRateLimit();
     if (createdSpaceIds.length > 0) {
       await prisma.space.deleteMany({
         where: { id: { in: createdSpaceIds.splice(0) } },
@@ -313,6 +332,72 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
 
     // 쿠키 없음
     await request(app.getHttpServer()).get('/api/me').expect(401);
+  });
+
+  it('GET /api/me 도중 세션이 삭제되더라도 500 대신 401을 반환하고 쿠키를 삭제한다', async () => {
+    const createRes = await request(app.getHttpServer())
+      .post('/api/spaces')
+      .send({
+        spaceName: '동시삭제모임',
+        scheduledAt: '2026-12-23T15:00:00.000Z',
+        expectedMembers: 3,
+        host: {
+          nickname: '윤하',
+          pin: '9999',
+        },
+      })
+      .expect(201);
+
+    createdSpaceIds.push((createRes.body as { spaceId: string }).spaceId);
+    const { rawToken } = extractSessionCookie(createRes.headers['set-cookie']);
+
+    const sessionRepository = app.get(SessionRepository);
+    const originalFind =
+      sessionRepository.findByTokenHash.bind(sessionRepository);
+    vi.spyOn(sessionRepository, 'findByTokenHash').mockImplementationOnce(
+      async (tokenHash: string) => {
+        const found = await originalFind(tokenHash);
+        if (found) {
+          await prisma.session.deleteMany({ where: { id: found.sessionId } });
+        }
+        return found;
+      },
+    );
+
+    const raceRes = await request(app.getHttpServer())
+      .get('/api/me')
+      .set('Cookie', [`swyp_session=${rawToken}`])
+      .expect(401);
+
+    expect(raceRes.body).toEqual({
+      code: 'UNAUTHENTICATED',
+      message: '세션이 만료되었거나 유효하지 않습니다.',
+    });
+    expect(JSON.stringify(raceRes.headers['set-cookie'])).toContain(
+      'swyp_session=;',
+    );
+  });
+
+  it('POST /api/spaces는 동일 IP의 분당 허용 횟수(10회)를 초과하면 429 TOO_MANY_REQUESTS를 반환한다', async () => {
+    for (let i = 0; i < 10; i += 1) {
+      await request(app.getHttpServer())
+        .post('/api/spaces')
+        .send({})
+        .expect(400);
+    }
+
+    const blockedRes = await request(app.getHttpServer())
+      .post('/api/spaces')
+      .send({})
+      .expect(429);
+
+    expect(blockedRes.body).toEqual({
+      code: 'TOO_MANY_REQUESTS',
+      message: '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.',
+    });
+    expect(Number(blockedRes.headers['retry-after'])).toBeGreaterThanOrEqual(1);
+    expect(blockedRes.headers['x-ratelimit-limit']).toBe('10');
+    expect(blockedRes.headers['x-ratelimit-remaining']).toBe('0');
   });
 
   it('Swagger(/api/docs-json)에 spaces와 me 경로가 포함된다', async () => {

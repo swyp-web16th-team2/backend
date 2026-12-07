@@ -1,7 +1,10 @@
 import type { Response } from 'express';
 import { vi } from 'vitest';
 import { SpaceController } from './space.controller.js';
-import type { CreatedSpaceResult, SpaceInvitationInfo } from './space.entity.js';
+import type {
+  CreatedSpaceResult,
+  SpaceInvitationInfo,
+} from './space.entity.js';
 import type { SpaceService } from './space.service.js';
 
 describe('SpaceController', () => {

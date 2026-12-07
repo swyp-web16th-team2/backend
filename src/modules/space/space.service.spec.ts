@@ -82,7 +82,8 @@ describe('SpaceService', () => {
     });
 
     expect(spaceRepo.createSpaceWithHostAndMeeting).toHaveBeenCalledTimes(1);
-    const repoArg = spaceRepo.createSpaceWithHostAndMeeting.mock.calls[0]?.[0] as {
+    const repoArg = spaceRepo.createSpaceWithHostAndMeeting.mock
+      .calls[0]?.[0] as {
       host: { pinHash: string };
     };
     expect(repoArg.host.pinHash).toMatch(/^scrypt\$/);

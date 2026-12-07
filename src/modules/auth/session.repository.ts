@@ -116,11 +116,15 @@ export class SessionRepository {
     sessionId: string,
     lastSeenAt: Date,
     expiresAt: Date,
-  ): Promise<void> {
-    await this.txHost.tx.session.update({
-      where: { id: sessionId },
+  ): Promise<boolean> {
+    const result = await this.txHost.tx.session.updateMany({
+      where: {
+        id: sessionId,
+        expiresAt: { gt: lastSeenAt },
+      },
       data: { lastSeenAt, expiresAt },
     });
+    return result.count > 0;
   }
 
   async deleteById(sessionId: string): Promise<void> {

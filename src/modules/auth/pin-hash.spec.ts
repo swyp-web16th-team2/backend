@@ -9,7 +9,9 @@ describe('pin-hash', () => {
       nodeEnv: 'test',
     });
 
-    expect(hash).toMatch(/^scrypt\$16384\$8\$1\$[A-Za-z0-9_-]+\$[A-Za-z0-9_-]+$/);
+    expect(hash).toMatch(
+      /^scrypt\$16384\$8\$1\$[A-Za-z0-9_-]+\$[A-Za-z0-9_-]+$/,
+    );
     await expect(
       verifyPin('1234', hash, { pepper: 'test-pepper', nodeEnv: 'test' }),
     ).resolves.toBe(true);
@@ -39,28 +41,70 @@ describe('pin-hash', () => {
     ).resolves.toBe(false);
   });
 
-  it('손상된 해시 문자열은 false를 반환한다', async () => {
+  it('손상된 해시 문자열이나 잘못된 scrypt 파라미터(2의 거듭제곱이 아닌 N 등)는 reject 대신 false를 반환한다', async () => {
     await expect(
       verifyPin('1234', 'invalid-hash', {
         pepper: 'test-pepper',
         nodeEnv: 'test',
       }),
     ).resolves.toBe(false);
+
+    await expect(
+      verifyPin('1234', 'scrypt$12345$8$1$c2FsdA$aGFzaA', {
+        pepper: 'test-pepper',
+        nodeEnv: 'test',
+      }),
+    ).resolves.toBe(false);
+
+    await expect(
+      verifyPin('1234', 'scrypt$4294967296$8$1$c2FsdA$aGFzaA', {
+        pepper: 'test-pepper',
+        nodeEnv: 'test',
+      }),
+    ).resolves.toBe(false);
+
+    await expect(
+      verifyPin('1234', 'scrypt$1e4$8$1$c2FsdA$aGFzaA', {
+        pepper: 'test-pepper',
+        nodeEnv: 'test',
+      }),
+    ).resolves.toBe(false);
+
+    // N=1048576, r=64는 128*N*r > Node scrypt 기본 maxmem을 초과하므로 scrypt가 오류를 던지지만 false로 처리돼야 한다.
+    await expect(
+      verifyPin('1234', 'scrypt$1048576$64$1$c2FsdA$aGFzaA', {
+        pepper: 'test-pepper',
+        nodeEnv: 'test',
+      }),
+    ).resolves.toBe(false);
   });
 
-  it('운영(production)에서 PIN_PEPPER가 비어 있으면 503 PIN_PEPPER_NOT_CONFIGURED 예외를 던진다', async () => {
-    const err = await hashPin('1234', {
-      pepper: '',
-      nodeEnv: 'production',
-    }).catch((e: unknown) => e);
+  it('development 또는 test가 아닌 환경(production, staging, 미설정 등)에서 PIN_PEPPER가 비어 있으면 503을 던진다', async () => {
+    for (const nodeEnv of ['production', 'staging', '', undefined] as const) {
+      const err = await hashPin('1234', {
+        pepper: '',
+        nodeEnv,
+      }).catch((e: unknown) => e);
 
-    expect(err).toBeInstanceOf(AppException);
-    expect((err as AppException).getStatus()).toBe(
-      HttpStatus.SERVICE_UNAVAILABLE,
-    );
-    expect((err as AppException).getResponse()).toEqual({
-      code: 'PIN_PEPPER_NOT_CONFIGURED',
-      message: 'PIN 암호화 설정이 구성되지 않았습니다.',
+      expect(err).toBeInstanceOf(AppException);
+      expect((err as AppException).getStatus()).toBe(
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+      expect((err as AppException).getResponse()).toEqual({
+        code: 'PIN_PEPPER_NOT_CONFIGURED',
+        message: 'PIN 암호화 설정이 구성되지 않았습니다.',
+      });
+    }
+  });
+
+  it('development 환경에서는 PIN_PEPPER가 비어 있어도 개발용 fallback pepper로 동작한다', async () => {
+    const hash = await hashPin('1234', {
+      pepper: '',
+      nodeEnv: 'development',
     });
+
+    await expect(
+      verifyPin('1234', hash, { pepper: '', nodeEnv: 'development' }),
+    ).resolves.toBe(true);
   });
 });

@@ -1,4 +1,7 @@
-import type { CreatedSession, MeetingStatusValue } from '../auth/auth.entity.js';
+import type {
+  CreatedSession,
+  MeetingStatusValue,
+} from '../auth/auth.entity.js';
 
 export const MAX_SPACE_MEMBERS = 8;
 

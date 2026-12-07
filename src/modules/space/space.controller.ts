@@ -7,6 +7,7 @@ import {
   Param,
   Post,
   Res,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
@@ -16,8 +17,13 @@ import {
   ApiOperation,
   ApiParam,
   ApiTags,
+  ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
 import type { Response } from 'express';
+import {
+  RateLimit,
+  RateLimitGuard,
+} from '../../common/guards/rate-limit.guard.js';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { setSessionCookie } from '../auth/session-cookie.js';
 import {
@@ -38,6 +44,8 @@ export class SpaceController {
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ keyPrefix: 'space-create', limit: 10, windowMs: 60_000 })
   @ApiOperation({
     summary: '모임 공간 및 초기 모임 생성',
     description:
@@ -49,6 +57,9 @@ export class SpaceController {
   })
   @ApiBadRequestResponse({
     description: '입력값 검증 실패 (VALIDATION_ERROR)',
+  })
+  @ApiTooManyRequestsResponse({
+    description: '요청 횟수 제한 초과 (TOO_MANY_REQUESTS)',
   })
   async createSpace(
     @Body({
