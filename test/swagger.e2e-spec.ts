@@ -97,7 +97,8 @@ describe('Swagger 설정 (e2e)', () => {
         type: 'apiKey',
         in: 'cookie',
         name: 'swyp_session',
-        description: '스페이스 참여자 세션 쿠키',
+        description:
+          '스페이스 참여자 세션 쿠키 (HttpOnly · Path=/api · 브라우저 요청 시 credentials: "include" 필수)',
       });
       expect(res.body.paths?.['/']?.get).toBeDefined();
       expect(res.body.paths?.['/health']?.get).toBeDefined();
@@ -116,6 +117,182 @@ describe('Swagger 설정 (e2e)', () => {
         },
         required: ['nickname'],
       });
+    });
+
+    it('모든 엔드포인트의 에러 스키마·통신 실패 가이드·DTO/요청 메타데이터가 일관되게 생성된다', async () => {
+      const res = await request(app.getHttpServer())
+        .get('/api/docs-json')
+        .expect(200);
+
+      const doc = res.body as {
+        info?: { description?: string };
+        tags?: Array<{ name: string; description?: string }>;
+        components?: { schemas?: Record<string, Record<string, unknown>> };
+        paths?: Record<
+          string,
+          Record<
+            string,
+            {
+              requestBody?: {
+                content?: Record<string, { schema?: Record<string, unknown> }>;
+              };
+              responses?: Record<
+                string,
+                {
+                  content?: Record<
+                    string,
+                    {
+                      schema?: { $ref?: string };
+                      example?: unknown;
+                      examples?: Record<string, { value?: unknown }>;
+                    }
+                  >;
+                }
+              >;
+            }
+          >
+        >;
+      };
+
+      const infoDescription = doc.info?.description ?? '';
+      expect(infoDescription).toContain('VALIDATION_ERROR');
+      expect(infoDescription).toContain('INTERNAL_SERVER_ERROR');
+      expect(infoDescription).toContain('5xx 마스킹 정책');
+      expect(infoDescription).toContain('통신 실패');
+      expect(infoDescription).toContain('Access-Control-Expose-Headers');
+      expect(infoDescription).toContain('kakao:share:subscribe');
+      expect(infoDescription).toContain('kakao:share:success');
+
+      const tagNames = (doc.tags ?? []).map((tag) => tag.name);
+      expect(tagNames).toEqual(
+        expect.arrayContaining([
+          'Space',
+          'Auth',
+          'Upload',
+          'Webhook',
+          'Health',
+          'App',
+        ]),
+      );
+      for (const tag of doc.tags ?? []) {
+        expect(typeof tag.description).toBe('string');
+        expect((tag.description ?? '').length).toBeGreaterThan(0);
+      }
+
+      const schemas = doc.components?.schemas ?? {};
+      expect(schemas.ErrorResponseDto).toBeDefined();
+      expect(schemas.ErrorDetailDto).toBeDefined();
+
+      const webhookResponseProps = (
+        schemas.KakaoShareWebhookResponseDto as {
+          properties?: Record<string, { type?: string; nullable?: boolean }>;
+        }
+      )?.properties;
+      for (const field of [
+        'meetingId',
+        'sharedAt',
+        'votingAutoStartAt',
+        'chatType',
+      ]) {
+        expect(webhookResponseProps?.[field]).toMatchObject({
+          type: 'string',
+          nullable: true,
+        });
+      }
+
+      const paths = doc.paths ?? {};
+      for (const [pathKey, methods] of Object.entries(paths)) {
+        if (pathKey === '/api/swagger-test/zod') {
+          continue;
+        }
+        for (const operation of Object.values(methods)) {
+          for (const [status, response] of Object.entries(
+            operation.responses ?? {},
+          )) {
+            const statusCode = Number(status);
+            if (
+              Number.isNaN(statusCode) ||
+              statusCode < 400 ||
+              (pathKey === '/health' && statusCode === 503)
+            ) {
+              continue;
+            }
+            const jsonContent = response.content?.['application/json'];
+            expect(jsonContent?.schema?.$ref).toBe(
+              '#/components/schemas/ErrorResponseDto',
+            );
+            const hasExample =
+              jsonContent?.example !== undefined ||
+              (jsonContent?.examples !== undefined &&
+                Object.keys(jsonContent.examples).length > 0);
+            expect(hasExample).toBe(true);
+          }
+        }
+      }
+
+      const join409Examples =
+        paths['/api/spaces/{roomId}/profiles']?.post?.responses?.['409']
+          ?.content?.['application/json']?.examples ?? {};
+      const join409Codes = Object.values(join409Examples).map(
+        (entry) => (entry.value as { code?: string })?.code,
+      );
+      expect(join409Codes).toEqual(
+        expect.arrayContaining([
+          'SPACE_FULL',
+          'NICKNAME_TAKEN',
+          'MEETING_JOIN_CLOSED',
+        ]),
+      );
+
+      const login429Examples =
+        paths['/api/spaces/{roomId}/session']?.post?.responses?.['429']
+          ?.content?.['application/json']?.examples ?? {};
+      const login429Codes = Object.values(login429Examples).map(
+        (entry) => (entry.value as { code?: string })?.code,
+      );
+      expect(login429Codes).toEqual(
+        expect.arrayContaining(['PIN_ATTEMPTS_EXCEEDED', 'TOO_MANY_REQUESTS']),
+      );
+
+      for (const status of ['502', '503']) {
+        const uploadErrExample = paths['/api/uploads/profile-photo']?.post
+          ?.responses?.[status]?.content?.['application/json']?.example as
+          { code?: string } | undefined;
+        expect(uploadErrExample?.code).toBe('INTERNAL_SERVER_ERROR');
+      }
+
+      const webhookContent =
+        paths['/api/webhooks/kakao-share']?.post?.requestBody?.content ?? {};
+      expect(webhookContent['application/json']).toBeDefined();
+      expect(webhookContent['application/x-www-form-urlencoded']).toBeDefined();
+
+      const createSpaceProps = (
+        paths['/api/spaces']?.post?.requestBody?.content?.['application/json']
+          ?.schema as {
+          properties?: Record<
+            string,
+            { description?: string; example?: unknown }
+          >;
+        }
+      )?.properties;
+      expect(createSpaceProps?.spaceName?.description).toBeTruthy();
+      expect(createSpaceProps?.spaceName?.example).toBe('강남번개');
+      expect(createSpaceProps?.scheduledAt?.description).toBeTruthy();
+      expect(createSpaceProps?.expectedMembers?.example).toBe(4);
+
+      const myInputProps = (
+        paths['/api/spaces/{roomId}/my-input']?.put?.requestBody?.content?.[
+          'application/json'
+        ]?.schema as {
+          properties?: Record<
+            string,
+            { description?: string; example?: unknown }
+          >;
+        }
+      )?.properties;
+      expect(myInputProps?.tastes?.description).toBeTruthy();
+      expect(myInputProps?.tastes?.example).toEqual(['맛집', '카페', '야경']);
+      expect(myInputProps?.proposedPlace?.description).toBeTruthy();
     });
 
     it('GET /api/docs-yaml 에서 YAML 문서를 반환한다', async () => {

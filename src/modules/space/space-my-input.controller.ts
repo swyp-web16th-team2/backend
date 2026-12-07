@@ -1,22 +1,26 @@
 import { Body, Controller, Get, Param, Put, UseGuards } from '@nestjs/common';
 import {
-  ApiBadRequestResponse,
-  ApiConflictResponse,
   ApiCookieAuth,
-  ApiForbiddenResponse,
-  ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
   ApiParam,
   ApiTags,
-  ApiTooManyRequestsResponse,
-  ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import {
   RateLimit,
   RateLimitGuard,
 } from '../../common/guards/rate-limit.guard.js';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
+import {
+  ApiErrorResponse,
+  ApiInternalServerErrorDocResponse,
+  ApiRateLimitErrorResponse,
+  ApiSessionUnauthorizedResponse,
+  ApiSpaceForbiddenResponse,
+  ApiValidationErrorResponse,
+  rateLimitSuccessHeaders,
+  SESSION_SET_COOKIE_HEADER,
+} from '../../common/swagger/api-error-responses.decorator.js';
 import type { AuthenticatedSession } from '../auth/auth.entity.js';
 import { CurrentSession } from '../auth/current-session.decorator.js';
 import { SessionAuthGuard } from '../auth/session-auth.guard.js';
@@ -42,29 +46,40 @@ export class SpaceMyInputController {
   @ApiOperation({
     summary: '내 출발 위치·오늘의 취향·희망 장소 제안 조회',
     description:
-      '현재 로그인된 프로필의 최신 모임 입력 상태(출발 위치, 취향 3개, 희망 장소 제안)와 모임 전체 완료 인원 수를 조회합니다.',
+      '현재 로그인된 프로필의 최신 모임 입력 상태(출발 위치, 취향 3개, 희망 장소 제안)와 모임 전체 완료 인원 수(`progress`)를 조회합니다. 해당 모임 공간에 속한 유효한 `swyp_session` 쿠키(`credentials: "include"`)가 필요합니다.',
   })
-  @ApiParam({ name: 'roomId', format: 'uuid', description: '모임 공간 ID' })
+  @ApiParam({
+    name: 'roomId',
+    format: 'uuid',
+    example: '550e8400-e29b-41d4-a716-446655440000',
+    description: '모임 공간 ID (UUID)',
+  })
   @ApiOkResponse({
     description: '내 입력 정보 조회 성공',
     type: MyInputResponseDto,
+    headers: {
+      ...SESSION_SET_COOKIE_HEADER,
+      ...rateLimitSuccessHeaders(60),
+    },
   })
-  @ApiBadRequestResponse({
-    description: '잘못된 UUID 형식 (VALIDATION_ERROR)',
+  @ApiValidationErrorResponse({
+    description: '잘못된 `roomId` UUID 형식 (`VALIDATION_ERROR`)',
+    detailsExample: [
+      { field: '_root', reason: '올바른 모임 공간 ID(UUID)가 아닙니다.' },
+    ],
   })
-  @ApiUnauthorizedResponse({
-    description: '세션 쿠키가 없거나 만료·무효인 경우',
+  @ApiSessionUnauthorizedResponse()
+  @ApiSpaceForbiddenResponse()
+  @ApiErrorResponse({
+    status: 404,
+    description: '모임 정보를 찾을 수 없음 (`MEETING_NOT_FOUND`)',
+    example: {
+      code: 'MEETING_NOT_FOUND',
+      message: '모임 정보를 찾을 수 없습니다.',
+    },
   })
-  @ApiForbiddenResponse({
-    description:
-      '현재 세션이 해당 모임 공간에 속하지 않음 (SPACE_ACCESS_DENIED)',
-  })
-  @ApiNotFoundResponse({
-    description: '모임 정보를 찾을 수 없음 (MEETING_NOT_FOUND)',
-  })
-  @ApiTooManyRequestsResponse({
-    description: '요청 횟수 제한 초과 (TOO_MANY_REQUESTS)',
-  })
+  @ApiRateLimitErrorResponse({ limit: 60 })
+  @ApiInternalServerErrorDocResponse()
   async getMyInput(
     @Param('roomId', new ZodValidationPipe(roomIdParamSchema)) roomId: string,
     @CurrentSession() session: AuthenticatedSession,
@@ -84,33 +99,57 @@ export class SpaceMyInputController {
   @ApiOperation({
     summary: '내 출발 위치·오늘의 취향·희망 장소 제안 저장/수정',
     description:
-      '출발 위치, 오늘의 취향 3개, 선택적 희망 장소(0~1개)를 단일 트랜잭션으로 저장합니다. 최신 모임이 COLLECTING 상태일 때만 수정할 수 있습니다.',
+      '출발 위치, 오늘의 취향 3개, 선택적 희망 장소(0~1개)를 단일 트랜잭션으로 저장하거나 덮어씁니다. `proposedPlace`를 `null` 또는 생략하면 건너뛰기(`placeProposalSkipped: true`)로 기록되며, 최신 모임이 `COLLECTING` 상태일 때만 수정할 수 있습니다.',
   })
-  @ApiParam({ name: 'roomId', format: 'uuid', description: '모임 공간 ID' })
+  @ApiParam({
+    name: 'roomId',
+    format: 'uuid',
+    example: '550e8400-e29b-41d4-a716-446655440000',
+    description: '모임 공간 ID (UUID)',
+  })
   @ApiOkResponse({
     description: '내 입력 저장 완료',
     type: MyInputResponseDto,
+    headers: {
+      ...SESSION_SET_COOKIE_HEADER,
+      ...rateLimitSuccessHeaders(20),
+    },
   })
-  @ApiBadRequestResponse({
-    description: '입력값 검증 실패 (VALIDATION_ERROR)',
+  @ApiValidationErrorResponse({
+    detailsExample: [
+      {
+        field: 'tastes',
+        reason: '오늘의 취향은 정확히 3개를 선택해 주세요.',
+      },
+      {
+        field: 'startingPoint.latitude',
+        reason: '위도는 -90 이상 90 이하여야 합니다.',
+      },
+    ],
+    includeMalformedJson: true,
   })
-  @ApiUnauthorizedResponse({
-    description: '세션 쿠키가 없거나 만료·무효인 경우',
+  @ApiSessionUnauthorizedResponse()
+  @ApiSpaceForbiddenResponse()
+  @ApiErrorResponse({
+    status: 404,
+    description: '모임 정보를 찾을 수 없음 (`MEETING_NOT_FOUND`)',
+    example: {
+      code: 'MEETING_NOT_FOUND',
+      message: '모임 정보를 찾을 수 없습니다.',
+    },
   })
-  @ApiForbiddenResponse({
+  @ApiErrorResponse({
+    status: 409,
     description:
-      '현재 세션이 해당 모임 공간에 속하지 않음 (SPACE_ACCESS_DENIED)',
+      '투표가 시작되었거나 종료된 모임(`COLLECTING` 이외 상태)에서는 입력을 수정할 수 없음 (`MEETING_INPUT_CLOSED`)',
+    example: {
+      code: 'MEETING_INPUT_CLOSED',
+      message:
+        '투표가 시작되었거나 종료된 모임에서는 입력을 수정할 수 없습니다.',
+    },
   })
-  @ApiNotFoundResponse({
-    description: '모임 정보를 찾을 수 없음 (MEETING_NOT_FOUND)',
-  })
-  @ApiConflictResponse({
-    description:
-      '투표가 시작되었거나 종료된 모임에서는 입력을 수정할 수 없음 (MEETING_INPUT_CLOSED)',
-  })
-  @ApiTooManyRequestsResponse({
-    description: '요청 횟수 제한 초과 (TOO_MANY_REQUESTS)',
-  })
+  @ApiRateLimitErrorResponse({ limit: 20 })
+  @ApiInternalServerErrorDocResponse()
   async upsertMyInput(
     @Param('roomId', new ZodValidationPipe(roomIdParamSchema)) roomId: string,
     @Body({

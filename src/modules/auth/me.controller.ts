@@ -4,8 +4,12 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiTags,
-  ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import {
+  ApiInternalServerErrorDocResponse,
+  ApiSessionUnauthorizedResponse,
+  SESSION_SET_COOKIE_HEADER,
+} from '../../common/swagger/api-error-responses.decorator.js';
 import type { AuthenticatedSession } from './auth.entity.js';
 import { CurrentSession } from './current-session.decorator.js';
 import { MeResponseDto } from './dto/me.response.dto.js';
@@ -20,15 +24,15 @@ export class MeController {
   @ApiOperation({
     summary: '내 프로필·현재 모임 상태 조회',
     description:
-      'swyp_session 쿠키를 검증하고 현재 프로필, 소속 공간, 최신 모임 진행 상태를 반환합니다.',
+      '앱 초기 진입 또는 새로고침 시 호출해 로그인 상태와 현재 모임 진행 화면을 복원합니다. `swyp_session` HttpOnly 쿠키(`credentials: "include"` / `withCredentials: true`)가 필요하며, 성공 시 슬라이딩 만료(7일, 최대 30일)로 쿠키를 갱신합니다. 세션이 없거나 만료·폐기된 경우 401 `UNAUTHENTICATED`와 함께 무효 쿠키를 즉시 삭제합니다.',
   })
   @ApiOkResponse({
-    description: '현재 세션 사용자 정보',
+    description: '현재 세션 사용자 정보 및 최신 모임 진행 상태',
     type: MeResponseDto,
+    headers: SESSION_SET_COOKIE_HEADER,
   })
-  @ApiUnauthorizedResponse({
-    description: '세션 쿠키가 없거나 만료·무효인 경우',
-  })
+  @ApiSessionUnauthorizedResponse()
+  @ApiInternalServerErrorDocResponse()
   getMe(@CurrentSession() session: AuthenticatedSession): MeResponseDto {
     return {
       profile: {

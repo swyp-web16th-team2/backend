@@ -7,23 +7,27 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
-  ApiBadRequestResponse,
-  ApiConflictResponse,
   ApiCookieAuth,
-  ApiForbiddenResponse,
-  ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
   ApiParam,
   ApiTags,
-  ApiTooManyRequestsResponse,
-  ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import {
   RateLimit,
   RateLimitGuard,
 } from '../../common/guards/rate-limit.guard.js';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
+import {
+  ApiErrorResponse,
+  ApiInternalServerErrorDocResponse,
+  ApiRateLimitErrorResponse,
+  ApiSessionUnauthorizedResponse,
+  ApiSpaceForbiddenResponse,
+  ApiValidationErrorResponse,
+  rateLimitSuccessHeaders,
+  SESSION_SET_COOKIE_HEADER,
+} from '../../common/swagger/api-error-responses.decorator.js';
 import type { AuthenticatedSession } from '../auth/auth.entity.js';
 import { CurrentSession } from '../auth/current-session.decorator.js';
 import { SessionAuthGuard } from '../auth/session-auth.guard.js';
@@ -46,33 +50,49 @@ export class SpaceShareController {
   @ApiOperation({
     summary: '초대 링크 공유 완료 기록',
     description:
-      '초대 링크 공유 완료 시 호출합니다. COLLECTING 상태에서 모임장이 처음 공유할 때만 sharedAt을 1회 기록하고 48시간 뒤 자동 투표 시작 기준 시각(votingAutoStartAt)을 반환합니다.',
+      '초대 링크 복사/공유 완료 시 또는 Socket.IO 재연결 후 공유 상태 동기화 시 호출합니다. `COLLECTING` 상태에서 모임장이 처음 호출할 때만 `sharedAt`을 1회 기록하고 48시간 뒤 자동 투표 전환 시각(`votingAutoStartAt`)을 반환하며, 모임원이 호출하거나 이미 기록된 뒤 재호출하면 기존 상태를 그대로 반환합니다(요청 본문 없음).',
   })
-  @ApiParam({ name: 'roomId', format: 'uuid', description: '모임 공간 ID' })
+  @ApiParam({
+    name: 'roomId',
+    format: 'uuid',
+    example: '550e8400-e29b-41d4-a716-446655440000',
+    description: '모임 공간 ID (UUID)',
+  })
   @ApiOkResponse({
     description: '초대 공유 상태 반환',
     type: SpaceShareResponseDto,
+    headers: {
+      ...SESSION_SET_COOKIE_HEADER,
+      ...rateLimitSuccessHeaders(20),
+    },
   })
-  @ApiBadRequestResponse({
-    description: '잘못된 UUID 형식 (VALIDATION_ERROR)',
+  @ApiValidationErrorResponse({
+    description: '잘못된 `roomId` UUID 형식 (`VALIDATION_ERROR`)',
+    detailsExample: [
+      { field: '_root', reason: '올바른 모임 공간 ID(UUID)가 아닙니다.' },
+    ],
   })
-  @ApiUnauthorizedResponse({
-    description: '세션 쿠키가 없거나 만료·무효인 경우',
+  @ApiSessionUnauthorizedResponse()
+  @ApiSpaceForbiddenResponse()
+  @ApiErrorResponse({
+    status: 404,
+    description: '모임 정보를 찾을 수 없음 (`MEETING_NOT_FOUND`)',
+    example: {
+      code: 'MEETING_NOT_FOUND',
+      message: '모임 정보를 찾을 수 없습니다.',
+    },
   })
-  @ApiForbiddenResponse({
+  @ApiErrorResponse({
+    status: 409,
     description:
-      '현재 세션이 해당 모임 공간에 속하지 않음 (SPACE_ACCESS_DENIED)',
+      '이미 투표가 마감된 모임(`VOTE_CLOSED` 이후)은 초대 링크를 공유할 수 없음 (`MEETING_SHARE_CLOSED`)',
+    example: {
+      code: 'MEETING_SHARE_CLOSED',
+      message: '이미 투표가 마감된 모임은 초대 링크를 공유할 수 없습니다.',
+    },
   })
-  @ApiNotFoundResponse({
-    description: '모임 정보를 찾을 수 없음 (MEETING_NOT_FOUND)',
-  })
-  @ApiConflictResponse({
-    description:
-      '이미 투표가 마감된 모임은 초대 링크를 공유할 수 없음 (MEETING_SHARE_CLOSED)',
-  })
-  @ApiTooManyRequestsResponse({
-    description: '요청 횟수 제한 초과 (TOO_MANY_REQUESTS)',
-  })
+  @ApiRateLimitErrorResponse({ limit: 20 })
+  @ApiInternalServerErrorDocResponse()
   async shareSpace(
     @Param('roomId', new ZodValidationPipe(roomIdParamSchema)) roomId: string,
     @CurrentSession() session: AuthenticatedSession,

@@ -8,17 +8,19 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
-  ApiBadRequestResponse,
-  ApiConflictResponse,
+  ApiConsumes,
   ApiHeader,
-  ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
-  ApiServiceUnavailableResponse,
   ApiTags,
-  ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
+import {
+  ApiErrorResponse,
+  ApiInternalServerErrorDocResponse,
+  ApiMaskedServerErrorResponse,
+  ApiValidationErrorResponse,
+} from '../../common/swagger/api-error-responses.decorator.js';
 import {
   type KakaoShareWebhookRequestBody,
   kakaoShareWebhookRequestSchema,
@@ -38,40 +40,91 @@ export class KakaoShareWebhookController {
   @Post()
   @HttpCode(HttpStatus.OK)
   @UseGuards(KakaoWebhookAuthGuard)
+  @ApiConsumes('application/json', 'application/x-www-form-urlencoded')
   @ApiOperation({
-    summary: '카카오톡 공유 웹훅 수신',
+    summary: '카카오톡 공유 웹훅 수신 (카카오 서버 콜백 전용)',
     description:
-      '카카오 서버로부터 카카오톡 공유 완료 콜백(POST JSON / URL-encoded)을 수신해 Authorization(KakaoAK) 검증 후 Meeting.sharedAt을 1회 기록하고 Socket.IO(kakao:share:success)를 전파합니다.',
+      '**프론트엔드에서 직접 호출하는 API가 아니며**, 카카오 플랫폼 서버가 카카오톡 공유 완료 후 전송하는 콜백(JSON 또는 `application/x-www-form-urlencoded`)을 수신합니다. 프론트엔드는 카카오 공유 SDK 호출 시 `serverCallbackArgs: { shareRequestId: roomId }`를 전달하고, Socket.IO `kakao:share:subscribe` 이벤트로 `roomId`를 구독한 뒤 서버의 `kakao:share:success` 이벤트를 수신해 UI를 갱신하세요.',
   })
   @ApiHeader({
     name: 'Authorization',
     required: true,
-    description: 'KakaoAK <KAKAO_ADMIN_KEY>',
+    description: '카카오 어드민 키 인증 헤더 (`KakaoAK <KAKAO_ADMIN_KEY>`)',
+    example: 'KakaoAK your-kakao-admin-key',
   })
   @ApiHeader({
     name: 'X-Kakao-Resource-ID',
     required: false,
-    description: '카카오 웹훅 고유 리소스 ID (재전송 중복 방지용)',
+    description:
+      '카카오 웹훅 고유 리소스 ID (24시간 Redis 중복 재전송 방지용, Redis 장애 시 fail-open으로 통과)',
+    example: 'kakao-resource-id-12345',
   })
   @ApiOkResponse({
-    description: '웹훅 처리 완료 (중복 재전송 포함)',
+    description: '웹훅 처리 완료 (최초 처리 또는 중복 재전송)',
     type: KakaoShareWebhookResponseDto,
+    examples: {
+      processed: {
+        summary: '정상 처리 완료 (Socket.IO kakao:share:success 전파)',
+        value: {
+          duplicate: false,
+          spaceId: '550e8400-e29b-41d4-a716-446655440000',
+          meetingId: '660e8400-e29b-41d4-a716-446655440000',
+          sharedAt: '2026-12-07T06:00:00.000Z',
+          votingAutoStartAt: '2026-12-09T06:00:00.000Z',
+          chatType: 'DirectChat',
+        },
+      },
+      duplicate: {
+        summary: '동일 X-Kakao-Resource-ID 재전송 (소켓 이벤트 미발행)',
+        value: {
+          duplicate: true,
+          spaceId: '550e8400-e29b-41d4-a716-446655440000',
+          meetingId: null,
+          sharedAt: null,
+          votingAutoStartAt: null,
+          chatType: 'DirectChat',
+        },
+      },
+    },
   })
-  @ApiBadRequestResponse({
-    description: '잘못된 요청 본문 또는 UUID 형식 (VALIDATION_ERROR)',
+  @ApiValidationErrorResponse({
+    detailsExample: [
+      {
+        field: 'shareRequestId',
+        reason: '올바른 모임 공간 ID(UUID)가 아닙니다.',
+      },
+    ],
+    includeMalformedJson: true,
   })
-  @ApiUnauthorizedResponse({
-    description: 'KakaoAK 인증 실패 (KAKAO_WEBHOOK_UNAUTHORIZED)',
+  @ApiErrorResponse({
+    status: 401,
+    description: 'KakaoAK 인증 실패 (`KAKAO_WEBHOOK_UNAUTHORIZED`)',
+    example: {
+      code: 'KAKAO_WEBHOOK_UNAUTHORIZED',
+      message: '유효하지 않은 카카오 웹훅 인증입니다.',
+    },
   })
-  @ApiNotFoundResponse({
-    description: '모임 정보를 찾을 수 없음 (MEETING_NOT_FOUND)',
+  @ApiErrorResponse({
+    status: 404,
+    description: '모임 정보를 찾을 수 없음 (`MEETING_NOT_FOUND`)',
+    example: {
+      code: 'MEETING_NOT_FOUND',
+      message: '모임 정보를 찾을 수 없습니다.',
+    },
   })
-  @ApiConflictResponse({
-    description: '이미 투표가 마감된 모임 (MEETING_SHARE_CLOSED)',
+  @ApiErrorResponse({
+    status: 409,
+    description: '이미 투표가 마감된 모임 (`MEETING_SHARE_CLOSED`)',
+    example: {
+      code: 'MEETING_SHARE_CLOSED',
+      message: '이미 투표가 마감된 모임은 초대 링크를 공유할 수 없습니다.',
+    },
   })
-  @ApiServiceUnavailableResponse({
-    description: '웹훅 어드민 키 미설정 (HTTP 503, INTERNAL_SERVER_ERROR)',
-  })
+  @ApiInternalServerErrorDocResponse()
+  @ApiMaskedServerErrorResponse(
+    503,
+    '서버에 `KAKAO_ADMIN_KEY`가 설정되지 않아 fail-closed 차단됨. HTTP 상태는 503이지만 5xx 마스킹 정책에 따라 본문 `code`는 `INTERNAL_SERVER_ERROR`로 내려옵니다.',
+  )
   async handleKakaoShareWebhook(
     @Body({
       schema: kakaoShareWebhookRequestSchema,
