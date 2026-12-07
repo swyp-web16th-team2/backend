@@ -5,10 +5,18 @@ import { DbModule } from './db/db.module.js';
 import { HealthModule } from './health/health.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { SpaceModule } from './modules/space/space.module.js';
+import { UploadModule } from './modules/upload/upload.module.js';
 import { RedisModule } from './redis/redis.module.js';
 
 @Module({
-  imports: [DbModule, RedisModule, HealthModule, AuthModule, SpaceModule],
+  imports: [
+    DbModule,
+    RedisModule,
+    HealthModule,
+    AuthModule,
+    SpaceModule,
+    UploadModule,
+  ],
   controllers: [AppController],
   providers: [AppService],
 })
