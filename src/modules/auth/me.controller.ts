@@ -1,4 +1,4 @@
-import { Controller, Get, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Patch, UseGuards } from '@nestjs/common';
 import {
   ApiCookieAuth,
   ApiOkResponse,
@@ -6,19 +6,36 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import {
+  RateLimit,
+  RateLimitGuard,
+} from '../../common/guards/rate-limit.guard.js';
+import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
+import {
   ApiCookieConfigServiceUnavailableResponse,
+  ApiErrorResponse,
   ApiInternalServerErrorDocResponse,
+  ApiRateLimitErrorResponse,
   ApiSessionUnauthorizedResponse,
+  ApiValidationErrorResponse,
+  rateLimitSuccessHeaders,
   SESSION_SET_COOKIE_HEADER,
 } from '../../common/swagger/api-error-responses.decorator.js';
 import type { AuthenticatedSession } from './auth.entity.js';
 import { CurrentSession } from './current-session.decorator.js';
 import { MeResponseDto } from './dto/me.response.dto.js';
+import {
+  type UpdateMeProfileRequestBody,
+  updateMeProfileRequestSchema,
+} from './dto/update-me.request.dto.js';
+import type { UpdatedMyProfile } from './me-profile.entity.js';
+import { MeProfileService } from './me-profile.service.js';
 import { SessionAuthGuard } from './session-auth.guard.js';
 
 @ApiTags('Auth')
 @Controller('me')
 export class MeController {
+  constructor(private readonly meProfileService: MeProfileService) {}
+
   @Get()
   @UseGuards(SessionAuthGuard)
   @ApiCookieAuth('swyp_session')
@@ -36,14 +53,78 @@ export class MeController {
   @ApiInternalServerErrorDocResponse()
   @ApiCookieConfigServiceUnavailableResponse()
   getMe(@CurrentSession() session: AuthenticatedSession): MeResponseDto {
+    return this.toResponseDto(session);
+  }
+
+  @Patch()
+  @UseGuards(SessionAuthGuard, RateLimitGuard)
+  @RateLimit({ keyPrefix: 'me-profile-patch', limit: 20, windowMs: 60_000 })
+  @ApiCookieAuth('swyp_session')
+  @ApiOperation({
+    summary: '내 프로필(닉네임·사진) 수정',
+    description:
+      '현재 로그인된 모임원의 닉네임(`2~8자`, 공간 내 중복 불가)과 프로필 이미지 URL(`null` 전달 시 삭제)을 부분 수정합니다. 생략한 필드는 기존 값을 유지하며, PIN·모임장 권한·다른 참여자 프로필은 수정할 수 없습니다.',
+  })
+  @ApiOkResponse({
+    description: '프로필 수정 완료 (최신 MeResponseDto 반환)',
+    type: MeResponseDto,
+    headers: {
+      ...SESSION_SET_COOKIE_HEADER,
+      ...rateLimitSuccessHeaders(20),
+    },
+  })
+  @ApiValidationErrorResponse({
+    detailsExample: [
+      {
+        field: '_root',
+        reason:
+          '수정할 프로필 정보(닉네임 또는 사진)를 하나 이상 입력해 주세요.',
+      },
+    ],
+    includeMalformedJson: true,
+  })
+  @ApiSessionUnauthorizedResponse()
+  @ApiErrorResponse({
+    status: 409,
+    description: '같은 모임 공간 내 닉네임 중복 (`NICKNAME_TAKEN`)',
+    example: {
+      code: 'NICKNAME_TAKEN',
+      message: '이미 사용 중인 닉네임입니다.',
+    },
+  })
+  @ApiRateLimitErrorResponse({ limit: 20 })
+  @ApiInternalServerErrorDocResponse()
+  @ApiCookieConfigServiceUnavailableResponse()
+  async updateMe(
+    @CurrentSession() session: AuthenticatedSession,
+    @Body({
+      schema: updateMeProfileRequestSchema,
+      pipes: [new ZodValidationPipe(updateMeProfileRequestSchema)],
+    })
+    body: UpdateMeProfileRequestBody,
+  ): Promise<MeResponseDto> {
+    const updatedProfile = await this.meProfileService.updateMyProfile({
+      profileId: session.profile.id,
+      spaceId: session.profile.spaceId,
+      nickname: body.nickname,
+      photoUrl: body.photoUrl,
+    });
+    return this.toResponseDto(session, updatedProfile);
+  }
+
+  private toResponseDto(
+    session: AuthenticatedSession,
+    updatedProfile?: UpdatedMyProfile,
+  ): MeResponseDto {
+    const profile = updatedProfile ?? session.profile;
     return {
       profile: {
-        id: session.profile.id,
-        spaceId: session.profile.spaceId,
-        nickname: session.profile.nickname,
-        photoUrl: session.profile.photoUrl,
+        id: profile.id,
+        spaceId: profile.spaceId,
+        nickname: profile.nickname,
+        photoUrl: profile.photoUrl,
         isHost: session.profile.isHost,
-        joinedAt: session.profile.joinedAt.toISOString(),
+        joinedAt: profile.joinedAt.toISOString(),
       },
       space: {
         id: session.space.id,
