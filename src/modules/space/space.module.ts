@@ -5,6 +5,9 @@ import { SpaceController } from './space.controller.js';
 import { SpaceHistoryController } from './space-history.controller.js';
 import { SpaceHistoryRepository } from './space-history.repository.js';
 import { SpaceHistoryService } from './space-history.service.js';
+import { SpaceHomeController } from './space-home.controller.js';
+import { SpaceHomeRepository } from './space-home.repository.js';
+import { SpaceHomeService } from './space-home.service.js';
 import { SpaceMyInputController } from './space-my-input.controller.js';
 import { SpaceMyInputRepository } from './space-my-input.repository.js';
 import { SpaceMyInputService } from './space-my-input.service.js';
@@ -21,6 +24,7 @@ import { SpaceService } from './space.service.js';
     SpaceMyInputController,
     SpaceHistoryController,
     SpaceShareController,
+    SpaceHomeController,
   ],
   providers: [
     SpaceRepository,
@@ -31,6 +35,8 @@ import { SpaceService } from './space.service.js';
     SpaceHistoryService,
     SpaceShareRepository,
     SpaceShareService,
+    SpaceHomeRepository,
+    SpaceHomeService,
     RateLimitGuard,
   ],
   exports: [SpaceShareService],
