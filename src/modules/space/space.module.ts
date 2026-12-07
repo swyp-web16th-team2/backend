@@ -2,6 +2,9 @@ import { Module } from '@nestjs/common';
 import { RateLimitGuard } from '../../common/guards/rate-limit.guard.js';
 import { AuthModule } from '../auth/auth.module.js';
 import { SpaceController } from './space.controller.js';
+import { SpaceHistoryController } from './space-history.controller.js';
+import { SpaceHistoryRepository } from './space-history.repository.js';
+import { SpaceHistoryService } from './space-history.service.js';
 import { SpaceMyInputController } from './space-my-input.controller.js';
 import { SpaceMyInputRepository } from './space-my-input.repository.js';
 import { SpaceMyInputService } from './space-my-input.service.js';
@@ -10,12 +13,18 @@ import { SpaceService } from './space.service.js';
 
 @Module({
   imports: [AuthModule],
-  controllers: [SpaceController, SpaceMyInputController],
+  controllers: [
+    SpaceController,
+    SpaceMyInputController,
+    SpaceHistoryController,
+  ],
   providers: [
     SpaceRepository,
     SpaceService,
     SpaceMyInputRepository,
     SpaceMyInputService,
+    SpaceHistoryRepository,
+    SpaceHistoryService,
     RateLimitGuard,
   ],
 })

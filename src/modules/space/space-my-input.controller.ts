@@ -1,12 +1,4 @@
-import {
-  Body,
-  Controller,
-  Get,
-  HttpStatus,
-  Param,
-  Put,
-  UseGuards,
-} from '@nestjs/common';
+import { Body, Controller, Get, Param, Put, UseGuards } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
@@ -20,7 +12,6 @@ import {
   ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import { AppException } from '../../common/exceptions/app.exception.js';
 import {
   RateLimit,
   RateLimitGuard,
@@ -29,6 +20,7 @@ import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import type { AuthenticatedSession } from '../auth/auth.entity.js';
 import { CurrentSession } from '../auth/current-session.decorator.js';
 import { SessionAuthGuard } from '../auth/session-auth.guard.js';
+import { assertSpaceMembership } from './assert-space-membership.js';
 import { roomIdParamSchema } from './dto/create-space.request.dto.js';
 import {
   type UpsertMyInputRequestBody,
@@ -77,7 +69,7 @@ export class SpaceMyInputController {
     @Param('roomId', new ZodValidationPipe(roomIdParamSchema)) roomId: string,
     @CurrentSession() session: AuthenticatedSession,
   ): Promise<MyInputResponseDto> {
-    this.assertSpaceMembership(session, roomId);
+    assertSpaceMembership(session, roomId);
     const result = await this.spaceMyInputService.getMyInput(
       roomId,
       session.profile.id,
@@ -128,7 +120,7 @@ export class SpaceMyInputController {
     body: UpsertMyInputRequestBody,
     @CurrentSession() session: AuthenticatedSession,
   ): Promise<MyInputResponseDto> {
-    this.assertSpaceMembership(session, roomId);
+    assertSpaceMembership(session, roomId);
     const result = await this.spaceMyInputService.upsertMyInput({
       spaceId: roomId,
       profileId: session.profile.id,
@@ -152,19 +144,6 @@ export class SpaceMyInputController {
         : null,
     });
     return this.toResponseDto(result);
-  }
-
-  private assertSpaceMembership(
-    session: AuthenticatedSession,
-    roomId: string,
-  ): void {
-    if (session.profile.spaceId !== roomId) {
-      throw new AppException(
-        HttpStatus.FORBIDDEN,
-        'SPACE_ACCESS_DENIED',
-        '해당 모임 공간에 속한 프로필이 아닙니다.',
-      );
-    }
   }
 
   private toResponseDto(result: MyInputResult): MyInputResponseDto {
