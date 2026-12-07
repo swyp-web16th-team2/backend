@@ -2,6 +2,15 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { type INestApplication, Logger } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import type { NextFunction, Request, Response } from 'express';
+import {
+  ErrorDetailDto,
+  ErrorResponseDto,
+} from './common/swagger/error-response.dto.js';
+import { MeMeetingDto } from './modules/auth/dto/me.response.dto.js';
+import {
+  MyInputProposedPlaceDto,
+  MyInputStartingPointDto,
+} from './modules/space/dto/my-input.response.dto.js';
 
 const SWAGGER_PATH = 'docs';
 const SWAGGER_PROTECTED_PATHS = [
@@ -111,6 +120,157 @@ function createSwaggerAuthMiddleware(
   };
 }
 
+const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
+
+---
+
+## 1. 기본 규칙 & 인증 쿠키 (\`swyp_session\`) & Swagger UI 테스트 순서
+
+- **전역 경로 접두사**: 모든 API는 \`/api\` 아래에 마운트됩니다. (예외: 헬스 프로브 \`GET /\`, \`GET /health\`)
+- **인증 쿠키 전송 필수 옵션**:
+  - \`fetch\`: \`credentials: 'include'\`
+  - \`axios\`: \`withCredentials: true\`
+  - 주의: \`credentials: 'include'\`는 교차 출처 쿠키 전송에 필요하지만, 실제 브라우저 저장·전송에는 \`SameSite\`와 서드파티 쿠키 정책도 함께 적용됩니다. \`Set-Cookie\` 헤더는 브라우저 JS에서 읽을 수 없으므로 저장 여부는 \`GET /api/me\` 호출로 확인하세요.
+- **쿠키 속성 및 수명**:
+  - 이름: \`swyp_session\`
+  - 속성: \`HttpOnly\`, \`Path=/api\`, \`SameSite=Lax\`(환경 변수 \`SESSION_COOKIE_SAME_SITE\`로 \`lax\` / \`strict\` / \`none\` 설정 가능)
+  - \`Secure\`: \`SameSite=None\`이거나, \`NODE_ENV\`가 미설정이거나, 명시적 \`development\`·\`test\` 외의 환경이면 자동 적용
+  - 수명: 인증 가드(\`SessionAuthGuard\`)가 통과할 때마다 \`min(현재 + 7일, 최초 생성 + 30일)\`로 슬라이딩 갱신
+  - \`HttpOnly\`이므로 \`document.cookie\`로는 읽을 수 없습니다. 새로고침·초기 진입 시 \`GET /api/me\`를 호출해 로그인 여부와 현재 모임 상태를 확인하세요.
+- **조건부 응답 헤더 주의**:
+  - 보호 엔드포인트는 \`SessionAuthGuard\`가 먼저 쿠키를 갱신한 뒤 컨트롤러·다른 가드·파이프가 실행되므로, 인증 후 발생한 \`400\`·\`403\`·\`404\`·\`409\`·\`429\`·\`500\` 응답에도 갱신된 \`Set-Cookie\`가 함께 내려갈 수 있습니다.
+  - IP 레이트 리밋 가드(\`RateLimitGuard\`)를 통과한 뒤 발생한 \`4xx\`/\`5xx\` 응답에도 \`X-RateLimit-Limit\` / \`X-RateLimit-Remaining\` 헤더가 남을 수 있으며, 가드 이전 JSON·multipart 파싱 오류에는 붙지 않습니다.
+- **CORS 허용 출처**: \`CORS_ORIGINS\` 환경 변수 목록에 포함된 Origin만 브라우저 HTTP 응답 접근이 허용됩니다(로컬 기본값: \`http://localhost:3000\`, \`http://localhost:5173\`, \`credentials: true\`).
+- **일시 / 타임존 규약**:
+  - 요청(\`scheduledAt\`): **타임존 오프셋 포함 ISO 8601 필수** (예: \`2026-12-20T18:00:00+09:00\` 또는 \`Z\`). \`<input type="datetime-local">\` 원문처럼 오프셋이 없는 문자열은 거부되므로 화면에서 오프셋을 붙여 전송하세요.
+  - 응답(\`scheduledAt\`, \`joinedAt\`, \`completedAt\`, \`endedAt\`, \`sharedAt\`, \`votingAutoStartAt\`): 항상 **UTC ISO 8601** (예: \`2026-12-20T09:00:00.000Z\`)으로 직렬화됩니다.
+- **Swagger UI Try-it-out 쿠키 인증 순서**:
+  - 브라우저 보안 정책상 우측 상단 Authorize 입력으로 \`HttpOnly\` 쿠키(\`swyp_session\`)를 직접 주입할 수 없습니다.
+  - 같은 API 출처의 Swagger UI에서 ① \`POST /api/spaces\` · \`POST /api/spaces/:roomId/profiles\` · \`POST /api/spaces/:roomId/session\` 중 하나를 실행해 쿠키를 발급받은 뒤 → ② \`GET /api/me\` → ③ 보호된 Space API → ④ \`DELETE /api/session\` 순서로 바로 테스트하세요.
+
+---
+
+## 2. 공통 에러 응답 포맷 & 5xx 마스킹 정책
+
+전역 예외 필터(\`HttpExceptionFilter\`)가 처리하는 **애플리케이션 HTTP 에러(4xx/5xx)** 는 아래 JSON 형식으로 반환됩니다.
+
+\`\`\`json
+{
+  "code": "VALIDATION_ERROR",
+  "message": "입력값이 올바르지 않습니다.",
+  "details": [
+    {
+      "field": "host.nickname",
+      "reason": "닉네임은 2자 이상 8자 이하로 입력해 주세요."
+    }
+  ]
+}
+\`\`\`
+
+- **\`code\`**: 프론트엔드 \`switch\` 분기용 기계 판독 코드(\`UPPER_SNAKE_CASE\`).
+- **\`message\`**: 도메인·검증 예외(\`AppException\`)는 사용자에게 노출 가능한 한국어 안내 문구이지만, JSON/multipart 파서 및 Nest 프레임워크 예외(\`BAD_REQUEST\`, \`NOT_FOUND\`, \`PAYLOAD_TOO_LARGE\`, \`UNSUPPORTED_MEDIA_TYPE\` 등)는 **영어 메시지**가 내려올 수 있습니다. 따라서 UI 분기 및 사용자 안내 문구는 반드시 \`code\` 기준으로 처리·현지화하세요.
+- **\`details\`**: **Zod 기반 400 \`VALIDATION_ERROR\`에서만** 포함되는 필드별 오류 배열입니다. 그 외 에러(파서 오류·파일 업로드 검증 오류 포함)에서는 \`details\` 키 자체가 생략됩니다. 경로 파라미터·루트 레벨 오류는 \`field: "_root"\`로 내려갑니다.
+- **5xx 마스킹 정책**: 전역 \`HttpExceptionFilter\`가 처리하는 5xx(\`500\`, \`502\`, \`503\`) 응답은 HTTP 상태 코드만 유지하고, 보안상 내부 상세 코드/메시지를 숨기기 위해 응답 본문을 항상 아래 고정값으로 통일합니다. (일반 처리되지 않은 예외는 500으로 응답)
+  \`\`\`json
+  {
+    "code": "INTERNAL_SERVER_ERROR",
+    "message": "일시적인 오류가 발생했습니다."
+  }
+  \`\`\`
+- **예외 2건**:
+  1. \`GET /health\`의 503 프로브 응답만 계약 유지를 위해 \`{ status: "degraded", db, redis }\` 원형을 반환합니다.
+  2. Swagger 문서 경로(\`/api/docs*\`)의 Basic Auth 미들웨어는 예외 필터를 거치지 않으므로 자체 401 \`UNAUTHORIZED\`(\`WWW-Authenticate\` 포함) / 503 \`SWAGGER_NOT_CONFIGURED\`를 반환합니다.
+
+### 전체 에러 코드 일람표
+
+| HTTP | \`code\` | 발생 조건 | 프론트엔드 권장 처리 |
+|---|---|---|---|
+| 400 | \`VALIDATION_ERROR\` | Zod 요청 본문·\`roomId\` UUID 검증 실패(\`details\` 포함), 또는 업로드 파일 누락·빈 파일·매직바이트 불일치(\`details\` 없음) | \`details\`가 있으면 필드별 인라인 오류 표시, 없으면 \`code\`/\`message\` 기반 토스트 노출 |
+| 400 | \`BAD_REQUEST\` | JSON 문법 오류(body-parser 파싱 실패) 또는 잘못된 multipart 업로드 형식(잘못된 필드명, 다중 파일, boundary 누락 등) | 영어 파서 문구 대신 \`code\` 기준으로 일반 입력/형식 오류 안내 |
+| 401 | \`UNAUTHENTICATED\` | \`swyp_session\` 쿠키 누락(\`인증이 필요합니다.\`) 또는 만료·폐기됨(\`세션이 만료되었거나 유효하지 않습니다.\`) — 응답 \`Set-Cookie\`로 쿠키 자동 삭제 | 재시도 루프 중단 후 전역 인증 상태 초기화 및 해당 공간 재입장/생성 화면 이동 |
+| 401 | \`INVALID_PIN\` | PIN 불일치 또는 공간에 존재하지 않는 \`profileId\` (쿠키 미삭제, 보안상 프로필 존재 여부 비노출) | PIN 입력 화면을 유지하고 "PIN을 다시 확인해 주세요" 안내 |
+| 401 | \`KAKAO_WEBHOOK_UNAUTHORIZED\` | 카카오 웹훅 \`Authorization: KakaoAK ...\` 검증 실패 (쿠키 미삭제) | 서버 간 연동 키(\`KAKAO_ADMIN_KEY\`) 확인 |
+| 403 | \`SPACE_ACCESS_DENIED\` | 유효한 \`swyp_session\`이지만 요청한 \`:roomId\` 공간 소속이 아님 | \`GET /api/me\`의 현재 \`space.id\`와 URL \`:roomId\`를 비교해 해당 공간 재입장/참가 유도 |
+| 404 | \`SPACE_NOT_FOUND\` | 존재하지 않는 \`roomId\` 모임 공간(또는 초대장·참가·재입장에서 필요한 공간/모임장/최신 모임 정보 누락) | 유효하지 않은 초대 링크 안내 화면 표시 |
+| 404 | \`MEETING_NOT_FOUND\` | 내 공간에 최신 모임 회차가 없음(\`my-input\`, \`share\`) | 모임 정보 없음 안내 화면 표시 |
+| 404 | \`NOT_FOUND\` | 등록되지 않은 API 경로/메서드 요청 | 요청 URL 경로 확인 |
+| 409 | \`SPACE_FULL\` | 모임 공간 정원 **8명 도달**(\`currentMembers >= 8\`)로 신규 참가 불가 (\`MEETING_JOIN_CLOSED\` 이후 검사) | 정원 마감 안내 후 기존 모임원이면 PIN 재입장 탭 유도 |
+| 409 | \`NICKNAME_TAKEN\` | 동일 모임 공간 내 닉네임 중복 | 다른 닉네임 입력 유도 |
+| 409 | \`MEETING_JOIN_CLOSED\` | \`VOTE_CLOSED\` 이후 상태로 신규 모임원 참가 불가 (만석과 동시에 겹치면 \`SPACE_FULL\`보다 우선 반환) | 신규 참가 불가 안내 후 기존 모임원 PIN 재입장 유도 |
+| 409 | \`MEETING_INPUT_CLOSED\` | \`COLLECTING\` 상태가 아니어서 출발지·취향·장소 제안 수정 불가 | 최신 상태(\`GET /api/me\`) 다시 조회해 읽기 전용/투표 화면으로 전환 |
+| 409 | \`MEETING_SHARE_CLOSED\` | \`VOTE_CLOSED\` 이후 상태로 초대 공유 기록 불가 | 최신 상태(\`GET /api/me\`) 다시 조회해 현재 단계 화면으로 전환 |
+| 413 | \`PAYLOAD_TOO_LARGE\` | 업로드 파일 **5 MiB 도달/초과**(\`>= 5,242,880\` 바이트, 허용은 5 MiB 미만), 또는 JSON/URL-encoded 기본 본문 한도(100 KiB) 초과 | 5 MiB 미만 이미지 선택 또는 요청 크기 축소 안내 |
+| 415 | \`UNSUPPORTED_MEDIA_TYPE\` | 업로드에서 \`multipart/form-data\` 외의 \`multipart/*\` 타입 요청, 또는 지원하지 않는 본문 인코딩·문자셋 | \`FormData\`로 올바른 \`Content-Type\` 전송 확인 |
+| 429 | \`PIN_ATTEMPTS_EXCEEDED\` | \`roomId + profileId\` 기준 IP 가드·Zod 통과 후 PIN 검증 전 차감. 60초 창 내 1~5회 실패는 \`401 INVALID_PIN\`, 5회차에 60초 잠금 재고정 후 **6회차 시도부터 PIN이 맞아도 \`429\`** 반환 | \`Retry-After\` 헤더(읽힐 때) 또는 60초 대기 후 재입력 유도 |
+| 429 | \`TOO_MANY_REQUESTS\` | IP 기준 분당 레이트 리밋 초과 (PIN 엔드포인트에서는 IP 가드가 먼저 걸리면 이 코드 반환) | \`Retry-After\` 헤더(읽힐 때) 또는 잠시 대기 후 재시도 안내 |
+| 500 / 502 / 503 | \`INTERNAL_SERVER_ERROR\` | 서버 예외·DB 오류(500), 외부 스토리지 장애·10초 타임아웃(502), 서버 보안/저장소 설정 누락(503) | \`code\` 기준으로 "일시적인 오류가 발생했습니다." 안내 및 재시도 버튼 제공 |
+
+---
+
+## 3. 통신 실패(네트워크·CORS·프록시·타임아웃) 상황별 프론트엔드 공통 처리 순서
+
+실제 브라우저 환경에서는 백엔드 \`ErrorResponseDto\` JSON 외의 통신 실패도 발생합니다. 공통 HTTP 클라이언트 인터셉터에서 아래 **5단계 순서**로 구분해 처리하세요.
+
+1. **HTTP 응답 자체가 없는 경우 (네트워크 단절 · CORS 차단 · 타임아웃/취소)**
+   - \`fetch\`: 네트워크 단절·DNS 실패·CORS 차단 시 \`TypeError\`가 발생하고, \`AbortController\`/\`AbortSignal.timeout\` 취소·타임아웃 시 \`AbortError\`/\`TimeoutError\`가 발생합니다.
+   - \`axios\`: \`err.response === undefined\`이며 \`err.code\`가 \`'ERR_NETWORK'\`, \`'ECONNABORTED'\`, \`'ERR_CANCELED'\` 등으로 옵니다.
+   - **주의**: \`err.response.data.code\`에 null 체크 없이 접근하면 런타임 크래시가 발생합니다. 반드시 \`err.response\` 존재 여부를 먼저 확인한 뒤 네트워크/타임아웃 오류 UI로 분기하세요.
+2. **응답 수신 후 본문 파싱 & \`ErrorResponseDto\` 확인**
+   - \`204 No Content\`(\`DELETE /api/session\`), 빈 본문, 또는 Nginx/Ingress가 내려주는 HTML 에러 페이지(\`502\`/\`503\`/\`504\`/프록시 \`413\`)에서 \`await res.json()\`이 예외를 던질 수 있습니다.
+   - **대응**: \`res.status === 204\` 및 \`Content-Type: application/json\` 여부를 확인하거나 \`try { body = await res.json(); } catch { body = null; }\`로 안전하게 파싱한 뒤 \`body?.code\` 존재 여부로 백엔드 오류와 프록시 오류를 구분하세요.
+3. **업로드 \`502\` vs 프록시 \`502\`/\`503\`/\`504\`/\`413\` 구분**
+   - \`POST /api/uploads/profile-photo\`는 내부적으로 **Supabase Storage 요청에 10초 타임아웃**을 걸며, 업스트림 네트워크 오류·타임아웃·오류 응답 시 백엔드가 \`502\` + \`{ code: "INTERNAL_SERVER_ERROR", message: "일시적인 오류가 발생했습니다." }\`를 반환합니다.
+   - 반면 Nginx/Ingress가 먼저 차단·타임아웃한 \`502\`/\`503\`/\`504\`/\`413\`은 백엔드 JSON이 아닌 HTML/빈 본문일 수 있으므로 2단계 방어가 필수입니다.
+4. **\`429\` 응답 처리 및 \`Retry-After\` 헤더 접근 한계**
+   - 먼저 \`body?.code\`로 \`PIN_ATTEMPTS_EXCEEDED\`와 \`TOO_MANY_REQUESTS\`를 구분하세요.
+   - 백엔드는 \`429\`에 \`Retry-After\`(초 단위 정수), \`X-RateLimit-Limit\`, \`X-RateLimit-Remaining\` 헤더를 내려주지만, 현재 CORS 설정에 \`Access-Control-Expose-Headers\`가 별도로 열려 있지 않습니다.
+   - **중요**: **스킴·호스트·포트가 완전히 동일한 출처**(또는 프록시에서 노출 헤더를 추가한 경우)가 아니면, 같은 상위 도메인의 서브도메인 간 호출이라도 브라우저 JS에서는 \`res.headers.get('Retry-After')\`가 \`null\`일 수 있습니다. 값이 읽힐 때만 정수 초로 카운트다운을 표시하고, \`null\`이면 기본 대기(예: 60초) 또는 안내 문구로 폴백하세요.
+5. **\`401 UNAUTHENTICATED\` vs \`401 INVALID_PIN\` 구분**
+   - 보호 API의 \`401 UNAUTHENTICATED\`는 \`SessionAuthGuard\`가 \`Set-Cookie\`로 쿠키를 즉시 삭제하므로, **오직 \`UNAUTHENTICATED\`일 때만** 재시도 루프를 중단하고 전역 인증 상태를 비운 뒤 해당 공간 재입장 화면으로 이동하세요.
+   - \`POST /api/spaces/:roomId/session\`의 \`401 INVALID_PIN\`은 기존 쿠키를 삭제하지 않으므로 PIN 입력 화면을 유지하고 재입력을 안내하세요.
+
+---
+
+## 4. 화면별 API 호출 순서 & 스페이스/프로필 전환 규약
+
+- **모임 개설**: (선택) \`POST /api/uploads/profile-photo\` → \`POST /api/spaces\` (세션 쿠키 발급, 기존 쿠키 미폐기) → 내 입력 저장 \`PUT /api/spaces/:roomId/my-input\` → 카카오톡 공유 연동
+- **초대 링크 신규 참가**: \`GET /api/spaces/:roomId\`(초대장·\`isFull\`·상태 확인) → (선택) \`POST /api/uploads/profile-photo\` → \`POST /api/spaces/:roomId/profiles\` (기존 세션 폐기 후 새 쿠키 발급) → \`PUT /api/spaces/:roomId/my-input\`
+- **기존 모임원 PIN 재입장**: \`GET /api/spaces/:roomId/profiles\`(프로필 목록 선택) → \`POST /api/spaces/:roomId/session\`(PIN 검증·기존 세션 폐기 후 새 쿠키 발급, 정원·상태 무관 허용) → \`GET /api/spaces/:roomId/my-input\` (참고: 입력 **수정** \`PUT\`은 \`COLLECTING\`에서만 허용)
+- **새로고침 / 앱 재진입 복원**: \`GET /api/me\` → \`200\`이면 \`profile\`, \`space\`, \`meeting\`(\`null\`일 수도 있는 정상 200)으로 화면 복원, \`401 UNAUTHENTICATED\`면 비로그인 처리
+- **다중 스페이스 · 프로필 전환**: 동일 API 호스트에서는 \`swyp_session\` 쿠키가 1개만 유지됩니다. \`GET /api/me\`로 현재 쿠키 소속 \`space.id\`를 확인하고, 다른 공간(\`403 SPACE_ACCESS_DENIED\`)이나 다른 프로필로 전환할 때는 필요 시 \`DELETE /api/session\`(204) 후 대상 공간의 신규 참가/PIN 재입장을 호출하고 \`GET /api/me\`를 다시 조회하세요.
+- **지난 모임 히스토리**: \`GET /api/spaces/:roomId/history\` (최근 1년 이내 \`ENDED\` 모임, 없으면 \`items: []\`)
+- **로그아웃**: \`DELETE /api/session\` (토큰이 없어도 204 반환) → 프로필 선택 화면 이동
+
+---
+
+## 5. 실시간 이벤트 (Socket.IO — 카카오톡 공유 완료 수신)
+
+모임장이 카카오톡 공유를 완료하면 카카오 서버가 \`POST /api/webhooks/kakao-share\`를 호출하고, 백엔드가 구독 중인 프론트엔드 클라이언트에 Socket.IO 이벤트를 전파합니다.
+
+- **연결 & 권장 순서**:
+  1. \`socket.on('kakao:share:success', handler)\` 리스너 먼저 등록
+  2. Socket.IO 클라이언트(\`socket.io-client\`)로 API 서버 루트(\`path: '/socket.io'\`) 연결
+  3. \`kakao:share:subscribe\`에 **문자열 \`roomId\`(UUID)** emit 후 ack \`{ subscribed: true, spaceId }\` 확인 (UUID 형식만 검증하고 룸에 조인하며, 공간 존재 여부·멤버십은 검증하지 않음. 잘못된 형식이면 \`{ subscribed: false }\`)
+  4. 카카오 공유 SDK 호출 (\`serverCallbackArgs: { shareRequestId: roomId }\`)
+- **CORS 검증**:
+  - HTTP CORS는 브라우저 응답 접근 허용 헤더를 제어하고, Socket.IO는 연결 요청(\`allowRequest\`) 시 \`CORS_ORIGINS\` 목록으로 Origin을 직접 검증합니다(Origin 헤더가 없는 비브라우저 클라이언트는 허용, \`CORS_ORIGINS\`에 \`*\` 포함 시 소켓만 \`credentials: false\`로 처리).
+  - 미허용 Origin은 연결이 거부되며 클라이언트에는 전송 방식에 따라 \`websocket error\` / \`xhr poll error\` 등 다양한 \`connect_error\` 메시지가 전달될 수 있으므로 **메시지 문자열로 분기하지 말고 \`connect_error\` 이벤트 기준으로 처리하세요.**
+- **수신 이벤트 (\`kakao:share:success\`)**:
+  - 이 이벤트는 웹훅(\`POST /api/webhooks/kakao-share\`) 처리 경로에서만 발행되며, \`sharedAt\`, \`votingAutoStartAt\`, \`chatType\`은 상황에 따라 \`null\`일 수 있습니다.
+  - 웹훅 중복 방지는 \`X-Kakao-Resource-ID\`가 전달되고 Redis가 가용(300ms 내 응답)할 때만 동작하므로 프론트엔드 수신 핸들러도 멱등하게 처리하세요.
+  \`\`\`json
+  {
+    "spaceId": "550e8400-e29b-41d4-a716-446655440000",
+    "meetingId": "660e8400-e29b-41d4-a716-446655440000",
+    "sharedAt": "2026-12-07T06:00:00.000Z",
+    "votingAutoStartAt": "2026-12-09T06:00:00.000Z",
+    "chatType": "DirectChat"
+  }
+  \`\`\`
+- **재연결 주의사항**:
+  - 서버는 단일 인스턴스 메모리 기반 \`connectionStateRecovery\`(최대 120초)를 설정해 두었습니다(Redis Pub/Sub는 이벤트 전파용이며 인스턴스 간 복구 상태를 공유하지는 않음).
+  - 120초 초과 끊김이나 백그라운드 복귀로 \`socket.recovered === false\`인 경우 \`kakao:share:subscribe\`만 다시 emit 하세요. **재연결 시 \`POST /api/spaces/:roomId/share\`를 자동으로 호출하지 마세요** — 모임장이 아직 실제로 공유하지 않은 \`COLLECTING\` 상태라면 그 호출 자체가 \`sharedAt\`을 기록해 버립니다. \`POST /api/spaces/:roomId/share\`는 실제 공유 완료가 확인된 경우에만 호출하세요.`;
+
 export function setupSwagger(
   app: INestApplication,
   options?: SetupSwaggerOptions,
@@ -128,29 +288,65 @@ export function setupSwagger(
 
   const config = new DocumentBuilder()
     .setTitle('SWYP API')
-    .setDescription('SWYP 웹 16기 2팀 백엔드 API 문서')
+    .setDescription(SWYP_API_DESCRIPTION)
     .setVersion('0.0.1')
+    .addTag(
+      'Space',
+      '모임 공간 생성, 초대장 조회, 신규 참가, PIN 재입장, 출발지·취향·장소 제안, 공유 기록, 히스토리 조회',
+    )
+    .addTag('Auth', '현재 세션 복원(/api/me) 및 로그아웃(/api/session)')
+    .addTag('Upload', '프로필 사진 이미지 업로드 (Supabase Storage)')
+    .addTag(
+      'Webhook',
+      '외부 서비스 콜백 수신 (카카오톡 공유 완료 웹훅 및 Socket.IO 연계)',
+    )
+    .addTag('Health', '인프라(DB·Redis) 연결 상태 헬스 체크')
+    .addTag('App', '서버 기본 동작 확인')
     .addCookieAuth(
       'swyp_session',
       {
         type: 'apiKey',
         in: 'cookie',
         name: 'swyp_session',
-        description: '스페이스 참여자 세션 쿠키',
+        description:
+          '스페이스 참여자 세션 쿠키 (HttpOnly · Path=/api · 브라우저 요청 시 credentials: "include" 필수)',
       },
       'swyp_session',
+    )
+    .addApiKey(
+      {
+        type: 'apiKey',
+        in: 'header',
+        name: 'Authorization',
+        description:
+          '카카오 웹훅 어드민 키 인증 헤더 (접두사 `KakaoAK ` 포함 입력, 예: `KakaoAK <KAKAO_ADMIN_KEY>`)',
+      },
+      'kakao_admin_key',
     )
     .build();
 
   SwaggerModule.setup(
     SWAGGER_PATH,
     app,
-    () => SwaggerModule.createDocument(app, config),
+    () =>
+      SwaggerModule.createDocument(app, config, {
+        extraModels: [
+          ErrorResponseDto,
+          ErrorDetailDto,
+          MeMeetingDto,
+          MyInputStartingPointDto,
+          MyInputProposedPlaceDto,
+        ],
+      }),
     {
       useGlobalPrefix: true,
       customSiteTitle: 'SWYP API Docs',
       swaggerOptions: {
         persistAuthorization: true,
+        docExpansion: 'list',
+        filter: true,
+        displayRequestDuration: true,
+        defaultModelsExpandDepth: 2,
       },
     },
   );

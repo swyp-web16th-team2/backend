@@ -6,6 +6,11 @@ export const spaceNameSchema = z
   .trim()
   .refine((v) => countGraphemes(v) >= 2 && countGraphemes(v) <= 8, {
     message: '모임 이름은 2자 이상 8자 이하로 입력해 주세요.',
+  })
+  .meta({
+    description:
+      '모임 공간 및 첫 모임 이름 (앞뒤 공백 제거 후 사용자 인식 문자(grapheme) 2~8자, 이모지 1개는 1자로 계산)',
+    examples: ['강남번개'],
   });
 
 export const nicknameSchema = z
@@ -13,12 +18,22 @@ export const nicknameSchema = z
   .trim()
   .refine((v) => countGraphemes(v) >= 2 && countGraphemes(v) <= 8, {
     message: '닉네임은 2자 이상 8자 이하로 입력해 주세요.',
+  })
+  .meta({
+    description:
+      '모임 공간 내 참여자 닉네임 (앞뒤 공백 제거 후 사용자 인식 문자(grapheme) 2~8자, 이모지 1개는 1자로 계산, 공간 내 중복 불가)',
+    examples: ['윤하'],
   });
 
 export const pinSchema = z
   .string({ error: '4자리 PIN을 입력해 주세요.' })
   .trim()
-  .regex(/^[0-9]{4}$/, 'PIN은 숫자 4자리여야 합니다.');
+  .regex(/^[0-9]{4}$/, 'PIN은 숫자 4자리여야 합니다.')
+  .meta({
+    description:
+      '재입장 인증용 숫자 4자리 PIN (앞뒤 공백 제거 후 숫자 4자리, 앞자리 `0`이 사라지지 않도록 반드시 문자열로 전송)',
+    examples: ['0123'],
+  });
 
 export const photoUrlSchema = z
   .url({ error: '올바른 프로필 이미지 URL을 입력해 주세요.' })
@@ -26,10 +41,26 @@ export const photoUrlSchema = z
     message: '프로필 이미지 URL은 http 또는 https여야 합니다.',
   })
   .nullable()
-  .optional();
+  .optional()
+  .meta({
+    description:
+      '프로필 이미지 URL (선택 입력, `null` 또는 생략 시 기본 프로필, `http://` 또는 `https://`만 허용 — `POST /api/uploads/profile-photo` 반환값 권장)',
+    examples: [
+      'https://yiuhwvartiqlgtsuidag.supabase.co/storage/v1/object/public/profile-photos/profiles/550e8400-e29b-41d4-a716-446655440000.png',
+    ],
+  });
 
-export const roomIdParamSchema = z.uuid(
-  '올바른 모임 공간 ID(UUID)가 아닙니다.',
-);
+export const roomIdParamSchema = z
+  .uuid('올바른 모임 공간 ID(UUID)가 아닙니다.')
+  .meta({
+    description: '모임 공간 고유 ID (UUID)',
+    examples: ['550e8400-e29b-41d4-a716-446655440000'],
+  });
 
-export const profileIdSchema = z.uuid('올바른 프로필 ID(UUID)가 아닙니다.');
+export const profileIdSchema = z
+  .uuid('올바른 프로필 ID(UUID)가 아닙니다.')
+  .meta({
+    description:
+      '재입장할 기존 모임원 프로필 ID (UUID, `GET /api/spaces/:roomId/profiles`에서 조회)',
+    examples: ['770e8400-e29b-41d4-a716-446655440000'],
+  });
