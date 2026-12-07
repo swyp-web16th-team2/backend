@@ -89,8 +89,7 @@ export class KakaoShareWebhookService {
   }
 
   private async hasProcessedResource(resourceId: string): Promise<boolean> {
-    const exists = await this.withRedisTimeout(
-      '조회',
+    const exists = await this.withRedisTimeout('조회', () =>
       this.redisService.exists(`${RESOURCE_DEDUP_PREFIX}${resourceId}`),
     );
     return typeof exists === 'number' && exists > 0;
@@ -99,8 +98,7 @@ export class KakaoShareWebhookService {
   private async claimResourceKey(
     resourceId: string,
   ): Promise<'claimed' | 'already_claimed' | 'skipped'> {
-    const result = await this.withRedisTimeout(
-      '저장',
+    const result = await this.withRedisTimeout('저장', () =>
       this.redisService.set(
         `${RESOURCE_DEDUP_PREFIX}${resourceId}`,
         '1',
@@ -119,28 +117,23 @@ export class KakaoShareWebhookService {
   }
 
   private async releaseResourceKey(resourceId: string): Promise<void> {
-    await this.withRedisTimeout(
-      '삭제',
+    await this.withRedisTimeout('삭제', () =>
       this.redisService.del(`${RESOURCE_DEDUP_PREFIX}${resourceId}`),
     );
   }
 
   private async withRedisTimeout<T>(
     actionLabel: string,
-    operation: Promise<T> | undefined,
+    runOperation: () => Promise<T>,
   ): Promise<T | undefined> {
-    if (
-      !operation ||
-      !this.redisService.configured ||
-      this.redisService.status !== 'ready'
-    ) {
+    if (!this.redisService.configured || this.redisService.status !== 'ready') {
       return undefined;
     }
 
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const outcome = await Promise.race([
-        operation.then((value) => ({ timedOut: false as const, value })),
+        runOperation().then((value) => ({ timedOut: false as const, value })),
         new Promise<{ timedOut: true }>((resolve) => {
           timer = setTimeout(
             () => resolve({ timedOut: true }),

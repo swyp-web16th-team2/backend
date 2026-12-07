@@ -1,5 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import type { MeetingStatusValue } from '../auth.entity.js';
+import {
+  MEETING_STATUS_SWAGGER_DESCRIPTION,
+  MEETING_STATUS_VALUES,
+  type MeetingStatusValue,
+} from '../auth.entity.js';
 
 export class MeProfileDto {
   @ApiProperty({ format: 'uuid' })
@@ -57,8 +61,9 @@ export class MeMeetingDto {
   currentMembers!: number;
 
   @ApiProperty({
-    enum: ['COLLECTING', 'VOTING', 'VOTE_CLOSED', 'CONFIRMED', 'ENDED'],
+    enum: [...MEETING_STATUS_VALUES],
     example: 'COLLECTING',
+    description: MEETING_STATUS_SWAGGER_DESCRIPTION,
   })
   status!: MeetingStatusValue;
 

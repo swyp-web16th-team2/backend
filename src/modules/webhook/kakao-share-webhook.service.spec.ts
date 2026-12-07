@@ -168,4 +168,37 @@ describe('KakaoShareWebhookService', () => {
     expect(emitShareSuccess).toHaveBeenCalledTimes(1);
     expect(result.duplicate).toBe(false);
   });
+
+  it('Redis가 미설정이거나 ready가 아니면 exists/set을 전혀 호출하지 않는다', async () => {
+    const recordShare = vi.fn(async () => ({
+      spaceId: ROOM_ID,
+      meetingId: MEETING_ID,
+      sharedAt: null,
+      votingAutoStartAt: null,
+    }));
+    const emitShareSuccess = vi.fn(async () => undefined);
+    const exists = vi.fn();
+    const set = vi.fn();
+
+    const service = new KakaoShareWebhookService(
+      { recordShare } as unknown as SpaceShareService,
+      { emitShareSuccess } as unknown as KakaoShareGateway,
+      {
+        configured: false,
+        status: 'wait',
+        exists,
+        set,
+      } as unknown as RedisService,
+    );
+
+    await service.handleShareWebhook({
+      spaceId: ROOM_ID,
+      resourceId: 'res-idle',
+    });
+
+    expect(exists).not.toHaveBeenCalled();
+    expect(set).not.toHaveBeenCalled();
+    expect(recordShare).toHaveBeenCalledTimes(1);
+    expect(emitShareSuccess).toHaveBeenCalledTimes(1);
+  });
 });
