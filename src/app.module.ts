@@ -6,6 +6,7 @@ import { HealthModule } from './health/health.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { SpaceModule } from './modules/space/space.module.js';
 import { UploadModule } from './modules/upload/upload.module.js';
+import { WebhookModule } from './modules/webhook/webhook.module.js';
 import { RedisModule } from './redis/redis.module.js';
 
 @Module({
@@ -16,6 +17,7 @@ import { RedisModule } from './redis/redis.module.js';
     AuthModule,
     SpaceModule,
     UploadModule,
+    WebhookModule,
   ],
   controllers: [AppController],
   providers: [AppService],

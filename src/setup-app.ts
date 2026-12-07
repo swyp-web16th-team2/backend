@@ -1,6 +1,7 @@
 import { type INestApplication, RequestMethod } from '@nestjs/common';
 import cookieParser from 'cookie-parser';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter.js';
+import { CorsIoAdapter } from './cors-io.adapter.js';
 import { setupCors } from './cors.js';
 import { setupSwagger, type SetupSwaggerOptions } from './swagger.js';
 
@@ -50,6 +51,7 @@ export function setupApp(
   setupTrustProxy(app, options?.trustProxyEnv);
   app.use(cookieParser());
   setupCors(app, options?.corsOriginsEnv);
+  app.useWebSocketAdapter(new CorsIoAdapter(app, options?.corsOriginsEnv));
   app.setGlobalPrefix('api', {
     exclude: [
       { path: '/', method: RequestMethod.GET },
