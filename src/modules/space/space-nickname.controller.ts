@@ -37,13 +37,14 @@ export class SpaceNicknameController {
     windowMs: 60_000,
   })
   @ApiOperation({
-    summary: '랜덤 닉네임 발급',
+    summary: '랜덤 닉네임 추천(발급)',
     description:
-      '모임 공간 개설 또는 초대 입장 시 사용할 2~8자 랜덤 닉네임을 발급합니다. `roomId` 쿼리 파라미터를 전달하면 해당 모임 공간의 기존 참여자 닉네임과 겹치지 않는 닉네임을 반환하며, 생략하면 전체 풀에서 랜덤 닉네임을 반환합니다.',
+      '모임 공간 개설 또는 초대 입장 시 기본 닉네임으로 사용할 2~8자 랜덤 닉네임을 반환합니다. `roomId` 쿼리 파라미터를 전달하면 조회 시점 기준 해당 모임 공간의 기존 참여자 닉네임을 제외한 값을 반환하며, 생략하면 전체 풀에서 랜덤 닉네임을 반환합니다. 닉네임을 사전에 예약하지는 않으므로 실제 생성·참가 요청 시 동시성으로 중복되면 `409 NICKNAME_TAKEN`이 발생할 수 있습니다.',
   })
   @ApiQuery({
     name: 'roomId',
     required: false,
+    type: String,
     format: 'uuid',
     example: '550e8400-e29b-41d4-a716-446655440000',
     description:

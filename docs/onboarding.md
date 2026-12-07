@@ -23,7 +23,7 @@ cd backend
 | git | 아무거나 | `git --version` |
 | Node.js | **22.12 이상의 22.x, 또는 24 이상**(23은 안 됨). 개발 도구까지 맞추려면 22.22.3 이상의 22.x, 24.15 이상의 24.x, 26 이상 | `node -v` |
 | Docker | Docker Desktop 최신(`docker compose` 명령이 되는 것) | `docker compose version` |
-| pnpm | **10.34.9** (따로 설치하지 않아도 됨. 스크립트가 corepack으로 이 버전을 받아 씁니다) | `corepack --version` (Node에 들어 있음) |
+| pnpm | **10.34.9** (따로 설치하지 않아도 됨. Node 22·24에서는 기본 내장된 corepack으로 받아 쓰며, Node 25 이상은 Corepack 별도 설치 필요) | `corepack --version` |
 
 - Windows는 WSL2 안에서 실행하는 것을 권합니다. 이 스크립트는 bash가 필요합니다. Windows에서 실제로 돌려 보지는 않았습니다.
 - Node는 nvm으로 맞추는 것을 권합니다: `nvm install 22 && nvm use 22`.
@@ -47,6 +47,8 @@ cd backend
 ```bash
 pnpm run start:dev                # 서버 실행(코드를 고치면 자동 재시작). 이 터미널은 서버가 계속 씁니다.
 ```
+
+> 모임 생성·PIN 검증 API까지 로컬에서 호출하려면 `.env`에 `PIN_PEPPER`를 설정하거나 `NODE_ENV=development`로 실행하세요. 장소 검색 API(`/api/places/search`) 실호출에는 `KAKAO_REST_API_KEY`가 필요합니다.
 
 다른 터미널을 열어서 확인합니다. 주소의 3001은 `.env`의 `PORT` 값입니다.
 
@@ -74,13 +76,13 @@ DB 구조를 바꿀 때는 [마이그레이션 가이드](migrations.md)를 꼭 
 
 1. **Riido에서 task를 확인합니다.** 없으면 먼저 만들고 번호를 확인합니다.
 2. **`main`에서 브랜치를 만듭니다.** 이름은 `<prefix>/SW2-<번호>-<영문 설명>`입니다. 예) `feature/SW2-45-space-invite-link`.
-3. 코드를 고치고 `pnpm run lint`, `pnpm test`가 통과하는지 확인한 뒤 커밋합니다.
+3. 코드를 고치고 CI 검사(`pnpm run lint`, `pnpm run typecheck`, `pnpm run build`, `pnpm test`, `pnpm run test:e2e`)가 통과하는지 확인한 뒤 커밋합니다.
 4. PR을 올립니다. 제목은 `[SW2-45] 내용`, 본문은 PR 양식을 채웁니다.
 5. 병합은 **스쿼시 병합**이고 PR 작성자가 직접 합니다. `main`에는 직접 푸시할 수 없습니다.
 
 브랜치 이름, 커밋 메시지, PR 규칙의 자세한 내용은 [CONTRIBUTING.md](../CONTRIBUTING.md)에 있습니다. 코드를 어디에 어떻게 짜는지는 [아키텍처 문서](architecture.md)를 보세요.
 
-PR이 `main`에 병합되면 자동으로 이미지가 만들어져 서버에 배포됩니다. 배포를 직접 할 일은 없습니다.
+PR이 `main`에 병합되면 CI가 `infra` 레포의 현재 배포 SHA와 비교해 `prisma/migrations` 변경 시 운영 DB 마이그레이션 승인 대기 후 배포하고, 변경이 없으면 이미지를 빌드해 바로 배포합니다(배포된 SHA보다 오래된 커밋의 재실행은 건너뜀). 배포를 직접 할 일은 없습니다.
 
 ## 5. 하지 말 것
 

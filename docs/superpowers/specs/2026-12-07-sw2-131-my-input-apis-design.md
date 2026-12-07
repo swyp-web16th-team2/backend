@@ -43,7 +43,8 @@
      - `proposedPlace?`: `{ name: string(1..100), address: string(1..255), category?: string | null, subwayLine?: string | null, latitude: -90..90, longitude: -180..180, externalPlaceId?: string | null } | null`
    - 트랜잭션 동작:
      - `SELECT id FROM "meeting" WHERE id = ...::uuid FOR UPDATE` (또는 `(meeting_id, profile_id)` 기준 직렬화)로 동일 사용자의 동시 `PUT` 경합 및 고아 후보 정리 경합을 방지한다.
-     - `proposedPlace`가 있고 `externalPlaceId`가 있으면 `INSERT INTO "place_candidate" ... ON CONFLICT (meeting_id, external_place_id) DO NOTHING` 후 `(meetingId, externalPlaceId)`로 조회해 기존/신규 `PlaceCandidate.id`를 연결한다.
+     - `proposedPlace`가 있고 `externalPlaceId`가 있으면 `(meetingId, externalPlaceId)`로 기존 후보를 먼저 조회하고, 없으면 동일 모임의 `USER` 무ID(`externalPlaceId: null`) 후보 중 정규화된 `(name, address)`가 같은 후보를 찾아 재사용하며(기존 후보의 `externalPlaceId`는 `null`로 유지), 둘 다 없을 때만 `INSERT INTO "place_candidate" ... ON CONFLICT (meeting_id, external_place_id) DO NOTHING` 후 재조회해 `PlaceCandidate.id`를 연결한다.
+     - `proposedPlace`의 `externalPlaceId`가 `null`이거나 생략된 경우에도 동일 모임의 `USER` 후보 중 정규화된 `(name, address)`(공백 제거·소문자·NFKC)가 같은 후보(무ID 후보 우선, 없으면 생성 시각·ID 오름차순 첫 후보)를 재사용한다. 서로 다른 `externalPlaceId` 간 일괄 병합은 수행하지 않는다. (`PR #43`에서 확장 반영)
      - `MeetingParticipantInput`을 `(meetingId, profileId)` 기준으로 upsert한다(`startingPointCompletedAt`, `tasteCompletedAt`, `placeProposalCompletedAt` 갱신, `placeProposalSkipped = proposedPlace == null`).
      - 기존 `previousCandidateId`가 있고 새 `proposedCandidateId`와 다르면 `source_type = 'USER'`이면서 다른 `MeetingParticipantInput`이 참조하지 않을 때만 삭제한다.
    - 응답 (`200 OK`): `GET /api/spaces/:roomId/my-input`과 동일한 `MyInputResponseDto` 반환.

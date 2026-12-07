@@ -41,7 +41,7 @@ export class PlaceSearchItemDto {
     nullable: true,
     example: '서울숲역',
     description:
-      '검색 결과 자체가 지하철역(`SW8`)인 경우 추출한 역명 (일반 장소는 `null`, 최대 50자)',
+      '검색 결과 자체가 지하철역(`SW8` 또는 카테고리에 `지하철,전철` 포함)인 경우 추출한 역명 (일반 장소는 `null`, 최대 50자)',
   })
   subwayLine!: string | null;
 
@@ -76,7 +76,8 @@ export class PlaceSearchMetaDto {
   @ApiProperty({
     type: 'integer',
     example: 25,
-    description: '카카오 검색 전체 결과 수',
+    description:
+      '카카오 검색 전체 결과 수 (필수 값·좌표 누락 문서는 `items`에서 제외되므로 `items.length`와 다를 수 있음)',
   })
   totalCount!: number;
 

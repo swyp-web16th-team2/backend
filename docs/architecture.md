@@ -9,27 +9,28 @@
 
 ## 2. 폴더 구조
 
+현재 실제 구현 구조는 아래와 같습니다(기능 모듈은 구현되면서 `src/modules/`에 추가되었고, `db`·`redis`·`health`는 `src/` 바로 아래에 있습니다).
+
 ```
 src/
   main.ts, app.module.ts
-  config/            환경 변수(지금은 env.ts, cors.ts가 src 바로 아래에 있음)
-  infra/             기능과 무관한 연결: db(Prisma), redis, 외부 API 클라이언트
-  common/            공통 필터·가드·데코레이터·파이프
+  setup-app.ts, swagger.ts, env.ts, cors.ts, cors-io.adapter.ts
+  db/                PrismaService · DatabaseHealth · @Transactional() 설정
+  redis/             RedisService · RedisModule
+  health/            GET /health 프로브
+  common/            공통 예외·필터·가드(RateLimitGuard)·Swagger·파이프·검증 유틸
   modules/
-    <기능>/
-      <기능>.module.ts
-      <기능>.controller.ts     HTTP 입구
-      <기능>.service.ts        업무 규칙
-      <기능>.repository.ts     DB 접근. Prisma 결과를 엔티티로 바꿔 돌려줌
-      <기능>.entity.ts         이 모듈이 정한 타입(Prisma와 무관)
-      dto/                     요청 DTO와 응답 DTO
-    health/                    (지금은 src/health에 있음)
-  generated/prisma/            Prisma가 만든 클라이언트(git에 올리지 않음)
+    auth/            세션 쿠키 인증(/api/me, /api/session) · 프로필 수정
+    space/           모임 공간 · 초대장 · 랜덤 닉네임 · 입력 저장 · 설정 · 공유 · 히스토리
+    place/           카카오 로컬 키워드 장소 검색 프록시(/api/places/search)
+    upload/          프로필 사진 업로드(Supabase Storage)
+    webhook/         카카오톡 공유 웹훅 및 Socket.IO 게이트웨이
+  generated/prisma/  Prisma가 만든 클라이언트(git에 올리지 않음)
 ```
 
-- 기능 모듈 후보: `congestion`(혼잡도 수집·조회), `place`(장소), `space`(스페이스: 초대 링크, 멤버·위치, 후보지, 투표). 실제 모듈은 PRD·ERD 뒤에 정합니다.
+- 향후 추가 모듈 후보: `congestion`(혼잡도 수집·조회), 추천/투표/모임 종료 기능.
 - 폴더는 **기능을 만들 때 만듭니다.** 빈 폴더를 미리 만들지 않습니다.
-- 지금 `src/db`, `src/redis`, `src/health`는 위 구조로 옮기는 것을 다음 정리 작업으로 둡니다(동작은 그대로).
+- `src/db`, `src/redis`, `src/health`를 `infra/`·`modules/health`로 옮기는 구조 정리는 선택 과제로 남겨 둡니다(현재 동작 기준은 위 트리입니다).
 
 ## 3. 계층과 규칙
 
@@ -49,7 +50,7 @@ Controller → Service → Repository → PrismaService(infra/db)
 - Prisma가 주는 `Date`, `Decimal`, enum 같은 타입은 Repository에서 엔티티가 정한 타입(문자열, 숫자, 문자열 유니온 등)으로 바꿉니다. 조회에 `include`를 쓰면 반환 타입이 Prisma 전용 타입이 되므로, 바꾼 결과에 `SpaceWithMembers` 같은 이름을 붙여 엔티티 파일에 둡니다.
 - Prisma를 가져와도 되는 곳은 Repository(`*.repository.ts`), `db` 폴더(지금은 `src/db`, 옮긴 뒤에는 `infra/db`), 테스트, 생성된 클라이언트뿐입니다. `generated/prisma`, `@prisma/client`, `@prisma/adapter-pg`(하위 경로 포함), `PrismaService`를 그 밖에서 가져오면 oxlint(`.oxlintrc.json`의 `no-restricted-imports`)가 막고, `require`는 `no-require-imports`가 막습니다. oxlint가 못 보는 `import('...')` 타입 쿼리 같은 경우는 CI 단계 "Repository 밖에서 Prisma를 가리키지 않는지 확인"이 막습니다. 이 단계는 문법을 따지지 않고 `generated/prisma`, `@prisma/`, `prisma.service`라는 문자열이 허용된 파일 밖에 나오면 실패시키므로, 주석에도 이 문자열을 쓰지 않습니다. 린트로 못 막는 것은 두 가지이고 리뷰에서 확인합니다. (1) Repository가 Prisma 타입을 자기 반환 타입으로 내보내 Service가 받아 쓰는 경우, (2) 파일 이름만 `.repository.ts`로 붙여 규칙을 피하는 경우.
 - **API 응답은 엔티티와 별개인 응답 DTO**입니다. Controller가 엔티티를 응답 DTO로 바꿔 내보내므로, DB 컬럼 이름과 내부 컬럼(비밀번호 해시, 내부 관리용 값)이 응답에 새지 않고, DB 구조가 바뀌어도 API 모양은 그대로입니다. 엔티티를 응답 DTO 타입으로 겸용하지 않습니다. **응답 DTO는 필드를 하나씩 직접 적어서 만듭니다.** `{ ...entity }`나 `Object.assign`처럼 엔티티를 펼쳐 넣으면 안 됩니다. TypeScript 타입은 실행할 때 필드를 지우지 않아서, 펼쳐 넣으면 비밀번호 해시 같은 내부 필드가 실제 JSON에 그대로 나갑니다. 중첩된 객체와 배열 안의 항목도 같은 규칙입니다.
-- 모듈끼리는 **Service(공개 메서드)로만** 부릅니다. 다른 모듈의 Repository나 테이블을 직접 건드리지 않습니다.
+- 모듈끼리는 **Service(공개 메서드)로만** 부릅니다. 다른 모듈의 Repository나 테이블을 직접 건드리지 않는 것이 원칙입니다. *(현행 예외: `auth` 모듈의 `SessionRepository`는 매 보호 요청에서 `GET /api/me` 복원을 위해 `Profile`·`Space`·`Meeting`·`MeetingParticipantInput`을 함께 조회하고, `SpaceSettingsRepository`·`SpaceMyInputRepository` 등 일부 공간 하위 기능은 `space` 모듈 내부에서 `Space`/`Meeting` 테이블을 조인·잠금합니다.)*
 - **트랜잭션은 `@Transactional()` 데코레이터로 합니다**(Spring과 같은 방식, 2026-11-13 결정). Service 메서드에 `@nestjs-cls/transactional`의 `@Transactional()`을 붙이면, 그 메서드 안에서 부른 모든 Repository가 같은 트랜잭션을 쓰고 예외가 나면 모두 롤백됩니다. Repository는 `PrismaService`를 직접 쓰지 않고 주입받은 `TransactionHost`의 `tx`로 쿼리합니다(진행 중인 트랜잭션이 있으면 그것, 없으면 기본 클라이언트). `TransactionHost`는 `@Inject(TransactionHost)`로 명시해서 주입합니다. `type` 별칭으로 받으면 NestJS가 주입 대상을 찾지 못합니다.
   - 쓰기가 둘 이상인 Service 메서드에는 `@Transactional()`을 **반드시** 붙입니다. 빼먹으면 에러 없이 트랜잭션 없이 실행되고, 중간에 실패해도 먼저 쓴 행이 그대로 남습니다(시험에서 확인). 린트로 못 막으니 리뷰에서 확인합니다.
   - 한 Repository 메서드 안의 중첩 쓰기(`create`에 관계된 행을 같이 넣는 것)는 Prisma가 이미 하나의 트랜잭션으로 처리하므로 데코레이터가 필요 없습니다.
@@ -62,16 +63,16 @@ Controller → Service → Repository → PrismaService(infra/db)
   - 라이브러리(`nestjs-cls`, `@nestjs-cls/transactional`, `@nestjs-cls/transactional-adapter-prisma`)는 `src/db/db.module.ts`에 설치·연결되어 있습니다(`sqlFlavor: 'postgresql'`).
 - **쓰기에 제한 시간을 걸 때**의 주의는 `PrismaService`의 주석에 있습니다(클라이언트 쪽 시간 초과가 쓰기 중복을 만들 수 있음).
 
-## 4. 열린 결정 (PRD·ERD 뒤에 확정)
+## 4. 결정 현황 및 열린 결정
 
-| 결정 | 선택지 | 정해지면 달라지는 것 |
+| 항목 | 상태 / 선택지 | 비고 |
 |---|---|---|
-| 인증 | 가입 없이 스페이스 안 프로필 + 4자리 PIN, `swyp_session` 세션 쿠키(설계: [auth.md](auth.md)) / 로그인 | `auth` 모듈 유무, 스페이스 멤버 식별 방법 |
-| 혼잡도 수집 | 서울시 API를 주기적으로 받아 DB에 저장 / 요청 때 불러 Redis에 짧게 캐시 | 스케줄러 필요 여부, 이력 테이블, API 호출 제한 대응 |
-| 좌표 계산 | 위도·경도 컬럼과 간단한 거리 계산 / PostGIS | Prisma는 PostGIS 타입을 기본 지원하지 않아 후자는 직접 SQL(`$queryRaw`) 필요 |
-| 실시간성 | 폴링 / SSE / WebSocket | 투표 현황·멤버 위치 갱신 방식, 서버 구성 |
-| 요청 검증·직렬화 | **`Zod` + `ZodValidationPipe`**(확정) / `class-validator`+`class-transformer` | 순수 `Zod`와 `src/common/pipes/zod-validation.pipe.ts` 설치·적용 완료(응답 직렬화는 DTO 직접 매핑) |
-| API 형식 | **전역 `/api` prefix, `{ code, message, details? }` 에러 형식**(1차 확정) | `src/setup-app.ts`, `src/common/filters/http-exception.filter.ts` 적용 완료(`/`, `/health`는 프로브용 제외, 세부 규약은 `SW2-67`) |
+| 인증 | **확정·구현 완료**: 무로그인 스페이스 프로필 + 4자리 PIN, `swyp_session` 세션 쿠키([auth.md](auth.md)) | `auth`·`space` 모듈 적용 완료 |
+| 실시간성 | **확정(공유 이벤트)**: 카카오 공유 웹훅 → Socket.IO(`KakaoShareGateway`, Redis Pub/Sub) / 추천·투표 갱신은 미정 | `src/modules/webhook/` 적용 완료 |
+| 요청 검증·직렬화 | **확정·구현 완료**: 순수 `Zod` + `ZodValidationPipe`, 응답 DTO 명시 매핑 | `src/common/pipes/zod-validation.pipe.ts` |
+| API 형식 | **확정·구현 완료**: 전역 `/api` prefix, `{ code, message, details? }` 에러 + 5xx 마스킹 | `src/setup-app.ts`, `src/common/filters/http-exception.filter.ts` (`/`, `/health` 제외) |
+| 혼잡도 수집 | 열린 결정: 서울시 API 주기적 저장 vs 요청 시 Redis 캐시 | `REQ-005` 구현 시 확정 |
+| 좌표 계산 | 열린 결정: 위도·경도 컬럼 계산 vs PostGIS(`$queryRaw`) | 추천/중간지점 알고리즘 구현 시 확정 |
 
 ## 5. DB 규칙(제안)
 
@@ -85,4 +86,4 @@ Controller → Service → Repository → PrismaService(infra/db)
 - **Service 단위 테스트**: Repository를 흉내 내서 업무 규칙만 확인합니다. DB 없이 빠르게 돕니다.
 - **응답 모양 테스트**: 기능마다 e2e에서 응답이 의도한 필드만 가지는지 확인합니다(정확히 일치하는지 비교). 중첩 객체와 배열 항목까지 포함하고, 필드를 하나 더 내보내거나 빠뜨리면 실패합니다. 테스트 데이터에는 내부 컬럼에 값을 넣어 두고, 그 값이 응답에 없는지 함께 확인합니다.
 - **Repository는 실제 DB로** e2e에서 확인합니다(로컬·CI의 Postgres). 흉내 낸 DB로는 쿼리 실수를 못 잡습니다.
-- 운영 DB에 쓰는 테스트는 만들지 않습니다. 쓰기 테스트는 로컬 주소일 때만 돌게 막습니다(SW2-69에서 정한 방식).
+- 운영 DB에 쓰는 테스트는 만들지 않습니다. 기능별 e2e 쓰기 테스트는 로컬 DB 주소(`localhost`/`127.0.0.1`)일 때만 돌게 막습니다(SW2-69에서 정한 방식). *(예외: `test/foundation.e2e-spec.ts`의 savepoint 테스트는 `DATABASE_URL`이 존재하면 임시 테이블을 생성해 트랜잭션 롤백을 검증합니다. 애플리케이션 테이블은 건드리지 않습니다.)*
