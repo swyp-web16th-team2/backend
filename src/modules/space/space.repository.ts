@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { TransactionHost } from '@nestjs-cls/transactional';
 import type { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-prisma';
 import { Inject, Injectable } from '@nestjs/common';
@@ -34,6 +35,7 @@ export class SpaceRepository {
   ): Promise<CreatedSpaceWithoutSession> {
     const space = await this.txHost.tx.space.create({
       data: {
+        id: randomUUID(),
         name: input.spaceName,
       },
     });
@@ -54,6 +56,7 @@ export class SpaceRepository {
 
     const meeting = await this.txHost.tx.meeting.create({
       data: {
+        id: randomUUID(),
         spaceId: space.id,
         name: input.spaceName,
         scheduledAt: input.scheduledAt,
@@ -82,9 +85,7 @@ export class SpaceRepository {
     };
   }
 
-  async findSpaceInfoById(
-    roomId: string,
-  ): Promise<SpaceInvitationInfo | null> {
+  async findSpaceInfoById(roomId: string): Promise<SpaceInvitationInfo | null> {
     const space = await this.txHost.tx.space.findUnique({
       where: { id: roomId },
       include: {
