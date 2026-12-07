@@ -9,3 +9,168 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+enum MeetingStatus {
+  COLLECTING
+  VOTING
+  VOTE_CLOSED
+  CONFIRMED
+  ENDED
+
+  @@map("meeting_status")
+}
+
+enum CandidateSource {
+  USER
+  AI
+
+  @@map("candidate_source")
+}
+
+/// 재사용 가능한 모임 공간. 초대 링크의 roomId는 Space.id를 사용한다.
+model Space {
+  id             String   @id @default(uuid()) @db.Uuid
+  name           String
+  ownerProfileId String?  @unique @map("owner_profile_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  ownerProfile Profile?  @relation("SpaceOwner", fields: [ownerProfileId, id], references: [id, spaceId], onDelete: NoAction)
+  profiles     Profile[] @relation("SpaceMembers")
+  meetings     Meeting[]
+
+  @@unique([ownerProfileId, id])
+  @@map("space")
+}
+
+/// 모임 공간 소속 모임원 프로필 (무로그인 닉네임 + 사진 + 4자리 PIN).
+/// 모임장 여부는 Space.ownerProfileId를 단일 기준으로 판단한다.
+model Profile {
+  id        String   @id @default(uuid()) @db.Uuid
+  spaceId   String   @map("space_id") @db.Uuid
+  nickname  String
+  photoUrl  String?  @map("photo_url")
+  pinHash   String   @map("pin_hash")
+  joinedAt  DateTime @default(now()) @map("joined_at") @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  space             Space                      @relation("SpaceMembers", fields: [spaceId], references: [id], onDelete: Cascade)
+  ownedSpace        Space?                     @relation("SpaceOwner")
+  sessions          Session[]
+  participantInputs MeetingParticipantInput[]
+  createdCandidates PlaceCandidate[]
+
+  @@unique([id, spaceId])
+  @@unique([spaceId, nickname])
+  @@index([spaceId])
+  @@map("profile")
+}
+
+/// 브라우저 세션 (쿠키 원문 토큰의 SHA-256 해시만 저장).
+model Session {
+  id         String    @id @default(uuid()) @db.Uuid
+  tokenHash  String    @unique @map("token_hash")
+  profileId  String    @map("profile_id") @db.Uuid
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(3)
+  lastSeenAt DateTime? @map("last_seen_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId])
+  @@index([expiresAt])
+  @@map("session")
+}
+
+/// 모임 공간 내 개별 모임 회차 및 확정 이력.
+model Meeting {
+  id                    String        @id @default(uuid()) @db.Uuid
+  spaceId               String        @map("space_id") @db.Uuid
+  name                  String
+  scheduledAt           DateTime      @map("scheduled_at") @db.Timestamptz(3)
+  expectedMembers       Int           @map("expected_members")
+  status                MeetingStatus @default(COLLECTING)
+  sharedAt              DateTime?     @map("shared_at") @db.Timestamptz(3)
+  votingStartedAt       DateTime?     @map("voting_started_at") @db.Timestamptz(3)
+  votingEndsAt          DateTime?     @map("voting_ends_at") @db.Timestamptz(3)
+  votingEndedAt         DateTime?     @map("voting_ended_at") @db.Timestamptz(3)
+  confirmedAt           DateTime?     @map("confirmed_at") @db.Timestamptz(3)
+  endedAt               DateTime?     @map("ended_at") @db.Timestamptz(3)
+  confirmedCandidateId  String?       @map("confirmed_candidate_id") @db.Uuid
+  confirmedPlaceName    String?       @map("confirmed_place_name")
+  confirmedPlaceAddress String?       @map("confirmed_place_address")
+  confirmedPlaceLat     Float?        @map("confirmed_place_lat")
+  confirmedPlaceLng     Float?        @map("confirmed_place_lng")
+  createdAt             DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  space              Space                     @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  confirmedCandidate PlaceCandidate?           @relation("MeetingConfirmedCandidate", fields: [confirmedCandidateId, id], references: [id, meetingId], onDelete: NoAction)
+  participantInputs  MeetingParticipantInput[]
+  candidates         PlaceCandidate[]          @relation("MeetingCandidates")
+
+  @@unique([id, spaceId])
+  @@index([spaceId, createdAt])
+  @@index([spaceId, status])
+  @@index([confirmedCandidateId])
+  @@map("meeting")
+}
+
+/// 모임 회차별 참여자의 출발 위치, 취향, 희망 장소 제안 상태.
+model MeetingParticipantInput {
+  id                       String    @id @default(uuid()) @db.Uuid
+  spaceId                  String    @map("space_id") @db.Uuid
+  meetingId                String    @map("meeting_id") @db.Uuid
+  profileId                String    @map("profile_id") @db.Uuid
+  startingPointName        String?   @map("starting_point_name")
+  startingPointAddress     String?   @map("starting_point_address")
+  startingPointLat         Float?    @map("starting_point_lat")
+  startingPointLng         Float?    @map("starting_point_lng")
+  startingPointCompletedAt DateTime? @map("starting_point_completed_at") @db.Timestamptz(3)
+  tastes                   String[]  @default([])
+  tasteCompletedAt         DateTime? @map("taste_completed_at") @db.Timestamptz(3)
+  proposedCandidateId      String?   @map("proposed_candidate_id") @db.Uuid
+  placeProposalSkipped     Boolean   @default(false) @map("place_proposal_skipped")
+  placeProposalCompletedAt DateTime? @map("place_proposal_completed_at") @db.Timestamptz(3)
+  createdAt                DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  meeting           Meeting         @relation(fields: [meetingId, spaceId], references: [id, spaceId], onDelete: Cascade)
+  profile           Profile         @relation(fields: [profileId, spaceId], references: [id, spaceId], onDelete: Cascade)
+  proposedCandidate PlaceCandidate? @relation("ParticipantProposedCandidate", fields: [proposedCandidateId, meetingId], references: [id, meetingId], onDelete: NoAction)
+
+  @@unique([meetingId, profileId])
+  @@index([meetingId, spaceId])
+  @@index([profileId, spaceId])
+  @@index([proposedCandidateId])
+  @@map("meeting_participant_input")
+}
+
+/// 모임 회차에 등록된 장소 후보 (모임원 직접 제안 또는 AI 추천).
+model PlaceCandidate {
+  id                 String          @id @default(uuid()) @db.Uuid
+  meetingId          String          @map("meeting_id") @db.Uuid
+  sourceType         CandidateSource @map("source_type")
+  aiCategory         String?         @map("ai_category")
+  name               String
+  category           String?
+  address            String
+  subwayLine         String?         @map("subway_line")
+  latitude           Float
+  longitude          Float
+  externalPlaceId    String?         @map("external_place_id")
+  createdByProfileId String?         @map("created_by_profile_id") @db.Uuid
+  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  meeting           Meeting                   @relation("MeetingCandidates", fields: [meetingId], references: [id], onDelete: Cascade)
+  createdByProfile  Profile?                  @relation(fields: [createdByProfileId], references: [id], onDelete: SetNull)
+  proposedByInputs  MeetingParticipantInput[] @relation("ParticipantProposedCandidate")
+  confirmedInMeetings Meeting[]               @relation("MeetingConfirmedCandidate")
+
+  @@unique([id, meetingId])
+  @@unique([meetingId, externalPlaceId])
+  @@index([meetingId])
+  @@index([createdByProfileId])
+  @@map("place_candidate")
+}
