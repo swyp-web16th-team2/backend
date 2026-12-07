@@ -179,7 +179,9 @@ export class SpaceService {
       await this.sessionService.revokeByRawToken(previousSessionToken);
     }
 
-    const session = await this.sessionService.createSessionForProfile(member.id);
+    const session = await this.sessionService.createSessionForProfile(
+      member.id,
+    );
 
     return {
       spaceId: member.spaceId,

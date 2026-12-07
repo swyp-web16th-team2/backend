@@ -191,7 +191,9 @@ describe('SpaceController', () => {
       joinSpace,
       loginToSpace,
     } as unknown as SpaceService);
-    const req = { cookies: { swyp_session: 'old-cookie' } } as unknown as Request;
+    const req = {
+      cookies: { swyp_session: 'old-cookie' },
+    } as unknown as Request;
     const res = { cookie: cookieMock } as unknown as Response;
 
     const joined = await controller.joinSpace(

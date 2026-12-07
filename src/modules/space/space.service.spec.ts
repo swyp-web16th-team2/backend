@@ -186,9 +186,7 @@ describe('SpaceService', () => {
     await expect(service.listProfiles('space-1')).resolves.toEqual(expected);
 
     spaceRepo.findProfilesBySpaceId.mockResolvedValueOnce(null);
-    const err = await service
-      .listProfiles('missing')
-      .catch((e: unknown) => e);
+    const err = await service.listProfiles('missing').catch((e: unknown) => e);
     expect(err).toBeInstanceOf(AppException);
     expect((err as AppException).getStatus()).toBe(HttpStatus.NOT_FOUND);
   });

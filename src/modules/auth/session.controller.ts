@@ -8,10 +8,7 @@ import {
 } from '@nestjs/common';
 import { ApiNoContentResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
-import {
-  clearSessionCookie,
-  extractSessionToken,
-} from './session-cookie.js';
+import { clearSessionCookie, extractSessionToken } from './session-cookie.js';
 import { SessionService } from './session.service.js';
 
 @ApiTags('Auth')

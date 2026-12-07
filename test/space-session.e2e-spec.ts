@@ -6,6 +6,7 @@ import { afterAll, afterEach, vi } from 'vitest';
 import { AppModule } from './../src/app.module.js';
 import { RateLimitGuard } from './../src/common/guards/rate-limit.guard.js';
 import { PrismaService } from './../src/db/prisma.service.js';
+import { PinAttemptLimiter } from './../src/modules/auth/pin-attempt.limiter.js';
 import { hashSessionToken } from './../src/modules/auth/session-token.js';
 import { SessionRepository } from './../src/modules/auth/session.repository.js';
 import { SessionService } from './../src/modules/auth/session.service.js';
@@ -40,11 +41,14 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
   let prisma: PrismaService;
   let redis: RedisService;
   let rateLimitGuard: RateLimitGuard;
+  let pinAttemptLimiter: PinAttemptLimiter;
   const createdSpaceIds: string[] = [];
 
   async function clearSpaceCreateRateLimit(): Promise<void> {
     rateLimitGuard.clearMemoryBuckets();
+    pinAttemptLimiter.clearMemoryBuckets();
     if (redis.configured) {
+      const dynamicKeys = await redis.keys('pinattempt:*');
       await redis.del(
         'ratelimit:space-create:127.0.0.1',
         'ratelimit:space-create:::1',
@@ -52,6 +56,14 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
         'ratelimit:space-create:203.0.113.51',
         'ratelimit:space-info:127.0.0.1',
         'ratelimit:space-info:::1',
+        'ratelimit:space-profiles-list:127.0.0.1',
+        'ratelimit:space-profiles-list:::1',
+        'ratelimit:space-join:127.0.0.1',
+        'ratelimit:space-join:::1',
+        'ratelimit:space-login:127.0.0.1',
+        'ratelimit:space-login:::1',
+        'ratelimit:space-login:203.0.113.60',
+        ...dynamicKeys,
       );
     }
   }
@@ -67,6 +79,7 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
     prisma = moduleRef.get(PrismaService);
     redis = moduleRef.get(RedisService);
     rateLimitGuard = moduleRef.get(RateLimitGuard);
+    pinAttemptLimiter = moduleRef.get(PinAttemptLimiter);
     await clearSpaceCreateRateLimit();
   });
 
@@ -413,7 +426,217 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
       .expect(400);
   });
 
-  it('Swagger(/api/docs-json)에 spaces와 me 경로가 포함된다', async () => {
+  it('GET/POST /api/spaces/:roomId/profiles는 재입장 목록·신규 참가·VOTING 중 참가(옵션 B)·닉네임 중복·동시성 8명 정원을 지킨다', async () => {
+    const createRes = await request(app.getHttpServer())
+      .post('/api/spaces')
+      .send({
+        spaceName: '홍대모임',
+        scheduledAt: '2026-12-25T18:00:00.000Z',
+        expectedMembers: 4,
+        host: {
+          nickname: '윤하',
+          pin: '1111',
+        },
+      })
+      .expect(201);
+
+    const { spaceId, meeting } = createRes.body as {
+      spaceId: string;
+      meeting: { id: string };
+    };
+    createdSpaceIds.push(spaceId);
+
+    // 닉네임 중복 시 409 NICKNAME_TAKEN
+    const dupRes = await request(app.getHttpServer())
+      .post(`/api/spaces/${spaceId}/profiles`)
+      .send({ nickname: '윤하', pin: '2222' })
+      .expect(409);
+    expect(dupRes.body).toEqual({
+      code: 'NICKNAME_TAKEN',
+      message: '이미 사용 중인 닉네임입니다.',
+    });
+
+    // VOTING 상태 전환 후에도 신규 참가 허용 (옵션 B)
+    await prisma.meeting.update({
+      where: { id: meeting.id },
+      data: { status: 'VOTING' },
+    });
+
+    const joinRes = await request(app.getHttpServer())
+      .post(`/api/spaces/${spaceId}/profiles`)
+      .send({
+        nickname: '수현',
+        pin: '2222',
+        photoUrl: 'https://example.com/suhyun.png',
+      })
+      .expect(201);
+
+    expect(joinRes.body).toMatchObject({
+      spaceId,
+      meeting: { currentMembers: 2, status: 'VOTING' },
+      profile: {
+        nickname: '수현',
+        photoUrl: 'https://example.com/suhyun.png',
+        isHost: false,
+      },
+    });
+    expect(JSON.stringify(joinRes.body)).not.toContain('pinHash');
+    extractSessionCookie(joinRes.headers['set-cookie']);
+
+    // 프로필 목록 조회 검증 (pinHash 미포함)
+    const listRes = await request(app.getHttpServer())
+      .get(`/api/spaces/${spaceId}/profiles`)
+      .expect(200);
+    expect(listRes.body).toEqual({
+      spaceId,
+      profiles: [
+        expect.objectContaining({ nickname: '윤하', isHost: true }),
+        expect.objectContaining({ nickname: '수현', isHost: false }),
+      ],
+    });
+    expect(JSON.stringify(listRes.body)).not.toContain('pinHash');
+
+    // 7명까지 채운 뒤 3건 동시 참가 요청 시 정확히 1명만 성공하고 2명은 409 SPACE_FULL
+    for (let i = 3; i <= 7; i += 1) {
+      await request(app.getHttpServer())
+        .post(`/api/spaces/${spaceId}/profiles`)
+        .send({ nickname: `멤버${i}`, pin: '1234' })
+        .expect(201);
+    }
+
+    const concurrent = await Promise.all([
+      request(app.getHttpServer())
+        .post(`/api/spaces/${spaceId}/profiles`)
+        .send({ nickname: '동시A', pin: '1234' }),
+      request(app.getHttpServer())
+        .post(`/api/spaces/${spaceId}/profiles`)
+        .send({ nickname: '동시B', pin: '1234' }),
+      request(app.getHttpServer())
+        .post(`/api/spaces/${spaceId}/profiles`)
+        .send({ nickname: '동시C', pin: '1234' }),
+    ]);
+
+    const statuses = concurrent.map((r) => r.status).sort((a, b) => a - b);
+    expect(statuses).toEqual([201, 409, 409]);
+
+    const countInDb = await prisma.profile.count({ where: { spaceId } });
+    expect(countInDb).toBe(8);
+
+    // VOTE_CLOSED / CONFIRMED / ENDED 에서는 신규 참가 409 MEETING_JOIN_CLOSED
+    await prisma.meeting.update({
+      where: { id: meeting.id },
+      data: { status: 'CONFIRMED' },
+    });
+    const closedRes = await request(app.getHttpServer())
+      .post(`/api/spaces/${spaceId}/profiles`)
+      .send({ nickname: '지각자', pin: '1234' })
+      .expect(409);
+    expect(closedRes.body).toEqual({
+      code: 'MEETING_JOIN_CLOSED',
+      message: '이미 투표가 마감되어 새로 참여할 수 없습니다.',
+    });
+  });
+
+  it('POST /api/spaces/:roomId/session은 만석·확정 상태에서도 재입장을 허용하고, 5회 실패 시 429로 잠그며 DELETE /api/session은 세션을 폐기한다', async () => {
+    const createRes = await request(app.getHttpServer())
+      .post('/api/spaces')
+      .send({
+        spaceName: '재입장방',
+        scheduledAt: '2026-12-26T18:00:00.000Z',
+        expectedMembers: 2,
+        host: {
+          nickname: '모임장',
+          pin: '7777',
+        },
+      })
+      .expect(201);
+
+    const { spaceId, meeting, profile } = createRes.body as {
+      spaceId: string;
+      meeting: { id: string };
+      profile: { id: string };
+    };
+    createdSpaceIds.push(spaceId);
+    const { rawToken: hostToken } = extractSessionCookie(
+      createRes.headers['set-cookie'],
+    );
+
+    await prisma.meeting.update({
+      where: { id: meeting.id },
+      data: { status: 'CONFIRMED' },
+    });
+
+    // 틀린 PIN 5회 -> 401 INVALID_PIN
+    for (let i = 0; i < 5; i += 1) {
+      const failRes = await request(app.getHttpServer())
+        .post(`/api/spaces/${spaceId}/session`)
+        .set('X-Forwarded-For', '203.0.113.60')
+        .send({ profileId: profile.id, pin: '0000' })
+        .expect(401);
+      expect(failRes.body).toEqual({
+        code: 'INVALID_PIN',
+        message: '프로필 또는 PIN이 올바르지 않습니다.',
+      });
+    }
+
+    // 6회차 시도 -> 429 PIN_ATTEMPTS_EXCEEDED + Retry-After
+    const lockedRes = await request(app.getHttpServer())
+      .post(`/api/spaces/${spaceId}/session`)
+      .set('X-Forwarded-For', '203.0.113.60')
+      .send({ profileId: profile.id, pin: '7777' })
+      .expect(429);
+    expect(lockedRes.body).toEqual({
+      code: 'PIN_ATTEMPTS_EXCEEDED',
+      message: 'PIN 입력 시도 횟수를 초과했습니다. 잠시 후 다시 시도해 주세요.',
+    });
+    expect(Number(lockedRes.headers['retry-after'])).toBeGreaterThanOrEqual(1);
+
+    // 잠금 해제 후 올바른 PIN으로 재입장 시 기존 쿠키 세션 폐기 및 새 세션 발급
+    await pinAttemptLimiter.clearFailures(spaceId, profile.id);
+
+    const loginRes = await request(app.getHttpServer())
+      .post(`/api/spaces/${spaceId}/session`)
+      .set('Cookie', [`swyp_session=${hostToken}`])
+      .set('X-Forwarded-For', '203.0.113.60')
+      .send({ profileId: profile.id, pin: '7777' })
+      .expect(200);
+
+    const { rawToken: newToken } = extractSessionCookie(
+      loginRes.headers['set-cookie'],
+    );
+    expect(newToken).not.toBe(hostToken);
+
+    // 기존 세션 토큰은 폐기됨
+    await request(app.getHttpServer())
+      .get('/api/me')
+      .set('Cookie', [`swyp_session=${hostToken}`])
+      .expect(401);
+
+    // 새 세션으로 /api/me 성공
+    await request(app.getHttpServer())
+      .get('/api/me')
+      .set('Cookie', [`swyp_session=${newToken}`])
+      .expect(200);
+
+    // DELETE /api/session 로그아웃 -> 204 + 쿠키 삭제 + 이후 /api/me 401
+    const logoutRes = await request(app.getHttpServer())
+      .delete('/api/session')
+      .set('Cookie', [`swyp_session=${newToken}`])
+      .expect(204);
+    expect(JSON.stringify(logoutRes.headers['set-cookie'])).toContain(
+      'swyp_session=;',
+    );
+
+    await request(app.getHttpServer())
+      .get('/api/me')
+      .set('Cookie', [`swyp_session=${newToken}`])
+      .expect(401);
+
+    // 쿠키 없이 호출해도 204 멱등 응답
+    await request(app.getHttpServer()).delete('/api/session').expect(204);
+  });
+
+  it('Swagger(/api/docs-json)에 spaces와 session, me 경로가 포함된다', async () => {
     const docsRes = await request(app.getHttpServer())
       .get('/api/docs-json')
       .expect(200);
@@ -421,6 +644,9 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
     const paths = (docsRes.body as { paths: Record<string, unknown> }).paths;
     expect(paths['/api/spaces']).toBeDefined();
     expect(paths['/api/spaces/{roomId}']).toBeDefined();
+    expect(paths['/api/spaces/{roomId}/profiles']).toBeDefined();
+    expect(paths['/api/spaces/{roomId}/session']).toBeDefined();
+    expect(paths['/api/session']).toBeDefined();
     expect(paths['/api/me']).toBeDefined();
   });
 });
