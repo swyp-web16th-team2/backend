@@ -277,7 +277,8 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
         host: {
           nickname: '윤하',
           pin: '9999',
-          photoUrl: 'https://example.com/avatar.png',
+          photoUrl:
+            'https://yiuhwvartiqlgtsuidag.supabase.co/storage/v1/object/public/profile-photos/profiles/11111111-1111-4111-8111-111111111111.png',
         },
       })
       .expect(201);
@@ -300,7 +301,8 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
         id: profile.id,
         spaceId,
         nickname: '윤하',
-        photoUrl: 'https://example.com/avatar.png',
+        photoUrl:
+          'https://yiuhwvartiqlgtsuidag.supabase.co/storage/v1/object/public/profile-photos/profiles/11111111-1111-4111-8111-111111111111.png',
         isHost: true,
         joinedAt: expect.any(String),
       },
@@ -467,7 +469,8 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
       .send({
         nickname: '수현',
         pin: '2222',
-        photoUrl: 'https://example.com/suhyun.png',
+        photoUrl:
+          'https://yiuhwvartiqlgtsuidag.supabase.co/storage/v1/object/public/profile-photos/profiles/22222222-2222-4222-8222-222222222222.png',
       })
       .expect(201);
 
@@ -476,7 +479,8 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
       meeting: { currentMembers: 2, status: 'VOTING' },
       profile: {
         nickname: '수현',
-        photoUrl: 'https://example.com/suhyun.png',
+        photoUrl:
+          'https://yiuhwvartiqlgtsuidag.supabase.co/storage/v1/object/public/profile-photos/profiles/22222222-2222-4222-8222-222222222222.png',
         isHost: false,
       },
     });

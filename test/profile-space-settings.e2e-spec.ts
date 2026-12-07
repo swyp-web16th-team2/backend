@@ -129,7 +129,7 @@ describe.skipIf(!isLocalDb)('Profile & Space Settings API (e2e)', () => {
           photoUrl:
             input?.photoUrl !== undefined
               ? input.photoUrl
-              : 'https://example.com/host.png',
+              : 'https://yiuhwvartiqlgtsuidag.supabase.co/storage/v1/object/public/profile-photos/profiles/00000000-0000-4000-8000-000000000000.png',
         },
       })
       .expect(201);
@@ -147,7 +147,9 @@ describe.skipIf(!isLocalDb)('Profile & Space Settings API (e2e)', () => {
   async function joinSpaceMember(
     spaceId: string,
     nickname = '민수',
-    photoUrl: string | null = 'https://example.com/member.png',
+    photoUrl:
+      | string
+      | null = 'https://yiuhwvartiqlgtsuidag.supabase.co/storage/v1/object/public/profile-photos/profiles/33333333-3333-4333-8333-333333333333.png',
   ): Promise<{ profileId: string; memberCookie: string }> {
     const res = await request(app.getHttpServer())
       .post(`/api/spaces/${spaceId}/profiles`)
@@ -219,6 +221,15 @@ describe.skipIf(!isLocalDb)('Profile & Space Settings API (e2e)', () => {
         { photoUrl: '' },
         { photoUrl: 'ftp://example.com/photo.png' },
         { photoUrl: 'not-a-url' },
+        { photoUrl: 'https://example.com/tracker.png' },
+        {
+          photoUrl:
+            'http://yiuhwvartiqlgtsuidag.supabase.co/storage/v1/object/public/profile-photos/profiles/a.png',
+        },
+        {
+          photoUrl:
+            'https://yiuhwvartiqlgtsuidag.supabase.co/storage/v1/object/public/profile-photos/profiles/a.png?leak=1',
+        },
       ];
 
       for (const body of invalidBodies) {
@@ -235,7 +246,8 @@ describe.skipIf(!isLocalDb)('Profile & Space Settings API (e2e)', () => {
     it('닉네임만 수정·사진만 수정·본인 닉네임 재전송·사진 null 초기화를 모두 지원하고 조회 API에 반영한다', async () => {
       const { spaceId, hostProfileId, hostCookie } = await createSpaceWithHost({
         hostNickname: '윤하',
-        photoUrl: 'https://example.com/initial.png',
+        photoUrl:
+          'https://yiuhwvartiqlgtsuidag.supabase.co/storage/v1/object/public/profile-photos/profiles/44444444-4444-4444-8444-444444444444.png',
       });
 
       const nickRes = await request(app.getHttpServer())
@@ -249,7 +261,8 @@ describe.skipIf(!isLocalDb)('Profile & Space Settings API (e2e)', () => {
         id: hostProfileId,
         spaceId,
         nickname: '윤하수정',
-        photoUrl: 'https://example.com/initial.png',
+        photoUrl:
+          'https://yiuhwvartiqlgtsuidag.supabase.co/storage/v1/object/public/profile-photos/profiles/44444444-4444-4444-8444-444444444444.png',
         isHost: true,
         joinedAt: expect.any(String),
       });
@@ -259,7 +272,8 @@ describe.skipIf(!isLocalDb)('Profile & Space Settings API (e2e)', () => {
         .set('Cookie', hostCookie)
         .send({
           nickname: '윤하수정',
-          photoUrl: 'https://example.com/updated.png',
+          photoUrl:
+            'https://yiuhwvartiqlgtsuidag.supabase.co/storage/v1/object/public/profile-photos/profiles/55555555-5555-4555-8555-555555555555.png',
         })
         .expect(200);
 
@@ -267,7 +281,7 @@ describe.skipIf(!isLocalDb)('Profile & Space Settings API (e2e)', () => {
         '윤하수정',
       );
       expect((sameNickAndPhotoRes.body as MeBody).profile.photoUrl).toBe(
-        'https://example.com/updated.png',
+        'https://yiuhwvartiqlgtsuidag.supabase.co/storage/v1/object/public/profile-photos/profiles/55555555-5555-4555-8555-555555555555.png',
       );
 
       const clearPhotoRes = await request(app.getHttpServer())

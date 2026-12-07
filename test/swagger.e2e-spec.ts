@@ -917,6 +917,7 @@ describe('Swagger 설정 (e2e)', () => {
       const docDescription = doc.info?.description ?? '';
       expect(docDescription).toContain('HOST_ONLY_ACTION');
       expect(docDescription).toContain('MEETING_ALREADY_ENDED');
+      expect(docDescription).toContain('CSRF_ORIGIN_DENIED');
     });
 
     it('GET /api/docs-yaml 에서 YAML 문서를 반환한다', async () => {
