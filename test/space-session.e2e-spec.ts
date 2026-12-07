@@ -50,6 +50,8 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
         'ratelimit:space-create:::1',
         'ratelimit:space-create:203.0.113.50',
         'ratelimit:space-create:203.0.113.51',
+        'ratelimit:space-info:127.0.0.1',
+        'ratelimit:space-info:::1',
       );
     }
   }

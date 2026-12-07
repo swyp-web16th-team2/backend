@@ -1,7 +1,7 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException } from '../../common/exceptions/app.exception.js';
 import type { AuthenticatedSession, CreatedSession } from './auth.entity.js';
-import { SESSION_TTL_MS } from './session-cookie.js';
+import { SESSION_MAX_AGE_MS, SESSION_TTL_MS } from './session-cookie.js';
 import { SessionRepository } from './session.repository.js';
 import { generateSessionToken, hashSessionToken } from './session-token.js';
 
@@ -42,7 +42,12 @@ export class SessionService {
     }
 
     const now = new Date();
-    if (session.expiresAt.getTime() <= now.getTime()) {
+    const absoluteExpiresAtMs =
+      session.createdAt.getTime() + SESSION_MAX_AGE_MS;
+    if (
+      session.expiresAt.getTime() <= now.getTime() ||
+      now.getTime() >= absoluteExpiresAtMs
+    ) {
       await this.sessionRepository.deleteById(session.sessionId);
       throw new AppException(
         HttpStatus.UNAUTHORIZED,
@@ -51,7 +56,9 @@ export class SessionService {
       );
     }
 
-    const nextExpiresAt = new Date(now.getTime() + SESSION_TTL_MS);
+    const nextExpiresAt = new Date(
+      Math.min(now.getTime() + SESSION_TTL_MS, absoluteExpiresAtMs),
+    );
     const touched = await this.sessionRepository.touchSession(
       session.sessionId,
       now,
@@ -67,6 +74,7 @@ export class SessionService {
 
     return {
       sessionId: session.sessionId,
+      createdAt: session.createdAt,
       expiresAt: nextExpiresAt,
       profile: session.profile,
       space: session.space,

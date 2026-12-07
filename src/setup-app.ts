@@ -22,6 +22,9 @@ export function resolveTrustProxy(
   if (trimmed === 'false' || trimmed === '0') {
     return false;
   }
+  if (trimmed === 'true') {
+    return true;
+  }
   if (/^\d+$/.test(trimmed)) {
     return Number(trimmed);
   }

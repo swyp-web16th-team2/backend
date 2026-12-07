@@ -105,6 +105,8 @@ export class SpaceController {
   }
 
   @Get(':roomId')
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ keyPrefix: 'space-info', limit: 60, windowMs: 60_000 })
   @ApiOperation({
     summary: '초대장 및 모임 진행 상태 조회',
     description:
@@ -120,6 +122,9 @@ export class SpaceController {
   })
   @ApiNotFoundResponse({
     description: '존재하지 않는 모임 공간 (SPACE_NOT_FOUND)',
+  })
+  @ApiTooManyRequestsResponse({
+    description: '요청 횟수 제한 초과 (TOO_MANY_REQUESTS)',
   })
   async getSpaceInfo(
     @Param('roomId', new ZodValidationPipe(roomIdParamSchema)) roomId: string,

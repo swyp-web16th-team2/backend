@@ -79,6 +79,7 @@ export class SessionRepository {
 
     return {
       sessionId: row.id,
+      createdAt: row.createdAt,
       expiresAt: row.expiresAt,
       profile: {
         id: profile.id,

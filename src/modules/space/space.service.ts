@@ -17,10 +17,17 @@ export class SpaceService {
     private readonly sessionService: SessionService,
   ) {}
 
-  @Transactional()
   async createSpace(command: CreateSpaceCommand): Promise<CreatedSpaceResult> {
+    // DB 트랜잭션 연결을 잡기 전에 CPU 비용이 큰 scrypt 해싱을 먼저 끝낸다.
     const pinHash = await hashPin(command.host.pin);
+    return this.persistCreatedSpace(command, pinHash);
+  }
 
+  @Transactional()
+  async persistCreatedSpace(
+    command: CreateSpaceCommand,
+    pinHash: string,
+  ): Promise<CreatedSpaceResult> {
     const created = await this.spaceRepository.createSpaceWithHostAndMeeting({
       spaceName: command.spaceName,
       scheduledAt: command.scheduledAt,

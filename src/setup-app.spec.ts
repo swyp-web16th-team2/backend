@@ -10,9 +10,10 @@ describe('setupApp / resolveTrustProxy', () => {
     expect(resolveTrustProxy('   ')).toBe('loopback, linklocal, uniquelocal');
   });
 
-  it('TRUST_PROXY 숫자·false·커스텀 문자열을 알맞게 파싱한다', () => {
+  it('TRUST_PROXY 숫자·boolean·커스텀 문자열을 알맞게 파싱한다', () => {
     expect(resolveTrustProxy('false')).toBe(false);
     expect(resolveTrustProxy('0')).toBe(false);
+    expect(resolveTrustProxy('true')).toBe(true);
     expect(resolveTrustProxy('1')).toBe(1);
     expect(resolveTrustProxy('2')).toBe(2);
     expect(resolveTrustProxy('10.0.0.0/8')).toBe('10.0.0.0/8');

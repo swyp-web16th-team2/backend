@@ -6,6 +6,7 @@ describe('MeController', () => {
     const controller = new MeController();
     const session: AuthenticatedSession & { extraInternal?: string } = {
       sessionId: 'session-secret',
+      createdAt: new Date('2026-12-07T00:00:00.000Z'),
       expiresAt: new Date('2026-12-14T00:00:00.000Z'),
       extraInternal: 'must-not-leak',
       profile: {

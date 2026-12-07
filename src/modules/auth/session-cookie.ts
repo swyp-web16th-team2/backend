@@ -2,6 +2,7 @@ import type { CookieOptions, Response } from 'express';
 
 export const SESSION_COOKIE_NAME = 'swyp_session';
 export const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+export const SESSION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 const DEV_NODE_ENVS = new Set(['development', 'test']);
 
 export interface SessionCookieEnvOptions {

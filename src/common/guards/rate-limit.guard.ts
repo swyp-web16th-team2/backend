@@ -73,7 +73,11 @@ export class RateLimitGuard implements CanActivate {
     const response = http.getResponse<Response>();
 
     const key = `ratelimit:${options.keyPrefix}:${this.resolveClientIp(request)}`;
-    const { count, ttlMs } = await this.incrementCounter(key, options.windowMs);
+    const { count, ttlMs } = await this.incrementCounter(
+      key,
+      options.limit,
+      options.windowMs,
+    );
 
     response.setHeader('X-RateLimit-Limit', String(options.limit));
     response.setHeader(
@@ -105,6 +109,7 @@ export class RateLimitGuard implements CanActivate {
 
   private async incrementCounter(
     key: string,
+    limit: number,
     windowMs: number,
   ): Promise<{ count: number; ttlMs: number }> {
     if (this.redis?.configured) {
@@ -130,11 +135,12 @@ export class RateLimitGuard implements CanActivate {
       }
     }
 
-    return this.incrementMemoryCounter(key, windowMs);
+    return this.incrementMemoryCounter(key, limit, windowMs);
   }
 
   private incrementMemoryCounter(
     key: string,
+    limit: number,
     windowMs: number,
   ): { count: number; ttlMs: number } {
     const now = Date.now();
@@ -148,7 +154,13 @@ export class RateLimitGuard implements CanActivate {
     }
 
     if (this.memoryBuckets.size >= MAX_MEMORY_BUCKETS) {
-      this.pruneMemoryBuckets(now);
+      this.pruneExpiredMemoryBuckets(now);
+      if (this.memoryBuckets.size >= MAX_MEMORY_BUCKETS) {
+        return {
+          count: limit + 1,
+          ttlMs: windowMs,
+        };
+      }
     }
 
     const resetAt = now + windowMs;
@@ -159,18 +171,11 @@ export class RateLimitGuard implements CanActivate {
     };
   }
 
-  private pruneMemoryBuckets(now: number): void {
+  private pruneExpiredMemoryBuckets(now: number): void {
     for (const [entryKey, bucket] of this.memoryBuckets) {
       if (bucket.resetAt <= now) {
         this.memoryBuckets.delete(entryKey);
       }
-    }
-    while (this.memoryBuckets.size >= MAX_MEMORY_BUCKETS) {
-      const oldestKey = this.memoryBuckets.keys().next().value;
-      if (oldestKey === undefined) {
-        break;
-      }
-      this.memoryBuckets.delete(oldestKey);
     }
   }
 

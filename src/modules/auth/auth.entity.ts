@@ -38,6 +38,7 @@ export interface SessionMeetingSummary {
 
 export interface AuthenticatedSession {
   sessionId: string;
+  createdAt: Date;
   expiresAt: Date;
   profile: SessionProfile;
   space: SessionSpaceSummary;

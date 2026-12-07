@@ -150,10 +150,56 @@ describe('RateLimitGuard', () => {
     );
   });
 
+  it('메모리 버킷이 가득 차면 기존 활성 버킷을 비우지 않고 새 키를 429로 거부한다', async () => {
+    const guard = new RateLimitGuard(
+      createReflector({
+        keyPrefix: 'space-create',
+        limit: 1,
+        windowMs: 60_000,
+      }),
+      { configured: false } as unknown as RedisService,
+    );
+
+    await expect(
+      guard.canActivate(createHttpContext({ ip: '198.51.100.1' }).context),
+    ).resolves.toBe(true);
+    await expect(
+      guard
+        .canActivate(createHttpContext({ ip: '198.51.100.1' }).context)
+        .catch((e: unknown) => e),
+    ).resolves.toBeInstanceOf(AppException);
+
+    // 나머지 버킷 슬롯(총 10,000개)을 서로 다른 IP로 채운다.
+    for (let i = 2; i <= 10_000; i += 1) {
+      await expect(
+        guard.canActivate(
+          createHttpContext({ ip: `10.0.${i >> 8}.${i & 255}` }).context,
+        ),
+      ).resolves.toBe(true);
+    }
+
+    // 맵이 포화 상태여도 새 IP는 거부되고, 기존 제한된 IP('198.51.100.1')의 버킷도 초기화되지 않는다.
+    const overflowErr = await guard
+      .canActivate(createHttpContext({ ip: '203.0.113.99' }).context)
+      .catch((e: unknown) => e);
+    expect(overflowErr).toBeInstanceOf(AppException);
+    expect((overflowErr as AppException).getStatus()).toBe(
+      HttpStatus.TOO_MANY_REQUESTS,
+    );
+
+    const existingBlockedErr = await guard
+      .canActivate(createHttpContext({ ip: '198.51.100.1' }).context)
+      .catch((e: unknown) => e);
+    expect(existingBlockedErr).toBeInstanceOf(AppException);
+    expect((existingBlockedErr as AppException).getStatus()).toBe(
+      HttpStatus.TOO_MANY_REQUESTS,
+    );
+  });
+
   it('RateLimit 데코레이터는 클래스/메서드에 메타데이터를 설정한다', () => {
     class Sample {
       @RateLimit({ keyPrefix: 'sample', limit: 5, windowMs: 10_000 })
-      handle(): void {}
+      handle(this: void): void {}
     }
     const reflector = new Reflector();
     const guard = new RateLimitGuard(reflector);

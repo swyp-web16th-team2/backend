@@ -2,6 +2,7 @@ import { HttpStatus } from '@nestjs/common';
 import { vi } from 'vitest';
 import { AppException } from '../../common/exceptions/app.exception.js';
 import type { AuthenticatedSession } from './auth.entity.js';
+import { SESSION_MAX_AGE_MS } from './session-cookie.js';
 import type { SessionRepository } from './session.repository.js';
 import { SessionService } from './session.service.js';
 import { hashSessionToken } from './session-token.js';
@@ -25,6 +26,7 @@ function makeSession(
 ): AuthenticatedSession {
   return {
     sessionId: 'session-1',
+    createdAt: new Date(Date.now() - 60_000),
     expiresAt: new Date(Date.now() + 60_000),
     profile: {
       id: 'profile-1',
@@ -140,5 +142,47 @@ describe('SessionService', () => {
       code: 'UNAUTHENTICATED',
       message: '세션이 만료되었거나 유효하지 않습니다.',
     });
+  });
+
+  it('절대 최대 수명(SESSION_MAX_AGE_MS)에 도달한 세션은 삭제하고 401 UNAUTHENTICATED 예외를 던진다', async () => {
+    const repo = createMockRepository();
+    const createdAt = new Date(Date.now() - SESSION_MAX_AGE_MS - 1_000);
+    repo.findByTokenHash.mockResolvedValue(
+      makeSession({
+        sessionId: 'expired-absolute-1',
+        createdAt,
+        expiresAt: new Date(Date.now() + 60_000),
+      }),
+    );
+    repo.deleteById.mockResolvedValue(undefined);
+    const service = new SessionService(repo as unknown as SessionRepository);
+
+    const err = await service
+      .authenticateAndTouch('old-token')
+      .catch((e: unknown) => e);
+
+    expect(repo.deleteById).toHaveBeenCalledWith('expired-absolute-1');
+    expect(err).toBeInstanceOf(AppException);
+    expect((err as AppException).getStatus()).toBe(HttpStatus.UNAUTHORIZED);
+  });
+
+  it('슬라이딩 갱신 만료 시각은 생성 시각 기준 절대 최대 수명(SESSION_MAX_AGE_MS)을 넘지 않는다', async () => {
+    const repo = createMockRepository();
+    const now = Date.now();
+    const createdAt = new Date(now - (SESSION_MAX_AGE_MS - 60_000));
+    repo.findByTokenHash.mockResolvedValue(
+      makeSession({
+        createdAt,
+        expiresAt: new Date(now + 10_000),
+      }),
+    );
+    repo.touchSession.mockResolvedValue(true);
+    const service = new SessionService(repo as unknown as SessionRepository);
+
+    const result = await service.authenticateAndTouch('near-cap-token');
+
+    expect(result.expiresAt.getTime()).toBe(
+      createdAt.getTime() + SESSION_MAX_AGE_MS,
+    );
   });
 });
