@@ -105,6 +105,12 @@ export class HttpExceptionFilter implements ExceptionFilter {
       }
 
       if (exception instanceof AppException) {
+        if (exception.retryAfterSeconds !== undefined) {
+          response.setHeader(
+            'Retry-After',
+            String(exception.retryAfterSeconds),
+          );
+        }
         response.status(status).json(rawResponse);
         return;
       }

@@ -81,4 +81,11 @@ export class SessionService {
       latestMeeting: session.latestMeeting,
     };
   }
+
+  async revokeByRawToken(rawToken: string): Promise<void> {
+    if (!rawToken) {
+      return;
+    }
+    await this.sessionRepository.deleteByTokenHash(hashSessionToken(rawToken));
+  }
 }

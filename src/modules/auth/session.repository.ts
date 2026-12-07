@@ -133,4 +133,10 @@ export class SessionRepository {
       where: { id: sessionId },
     });
   }
+
+  async deleteByTokenHash(tokenHash: string): Promise<void> {
+    await this.txHost.tx.session.deleteMany({
+      where: { tokenHash },
+    });
+  }
 }

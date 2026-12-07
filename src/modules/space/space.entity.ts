@@ -57,3 +57,46 @@ export interface SpaceInvitationInfo {
     status: MeetingStatusValue;
   };
 }
+
+export interface SpaceProfileSummary {
+  id: string;
+  nickname: string;
+  photoUrl: string | null;
+  isHost: boolean;
+  joinedAt: Date;
+}
+
+export interface SpaceProfilesResult {
+  spaceId: string;
+  profiles: SpaceProfileSummary[];
+}
+
+export interface JoinSpaceCommand {
+  roomId: string;
+  nickname: string;
+  pin: string;
+  photoUrl: string | null;
+  previousSessionToken?: string;
+}
+
+export interface LoginSpaceCommand {
+  roomId: string;
+  profileId: string;
+  pin: string;
+  previousSessionToken?: string;
+}
+
+export interface MemberAuthCandidate {
+  id: string;
+  spaceId: string;
+  spaceName: string;
+  nickname: string;
+  photoUrl: string | null;
+  pinHash: string;
+  isHost: boolean;
+  meeting: CreatedSpaceMeeting;
+}
+
+export type MemberAuthLookupResult =
+  | { spaceFound: false }
+  | { spaceFound: true; member: MemberAuthCandidate | null };
