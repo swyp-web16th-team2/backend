@@ -1,5 +1,6 @@
 import {
   Controller,
+  Get,
   HttpCode,
   HttpStatus,
   Param,
@@ -42,6 +43,58 @@ import { SpaceShareService } from './space-share.service.js';
 @Controller('spaces/:roomId/share')
 export class SpaceShareController {
   constructor(private readonly spaceShareService: SpaceShareService) {}
+
+  @Get()
+  @UseGuards(SessionAuthGuard, RateLimitGuard)
+  @RateLimit({ keyPrefix: 'space-share-read', limit: 60, windowMs: 60_000 })
+  @ApiCookieAuth('swyp_session')
+  @ApiOperation({
+    summary: '초대 링크 공유 상태 조회',
+    description:
+      '부수 효과 없이 최신 모임의 `sharedAt` 및 `votingAutoStartAt`만 조회합니다. 소켓 재연결 시 누락된 `kakao:share:success` 이벤트 복구 또는 초기 화면 상태 확인 용도로 사용하세요.',
+  })
+  @ApiParam({
+    name: 'roomId',
+    format: 'uuid',
+    example: '550e8400-e29b-41d4-a716-446655440000',
+    description: '모임 공간 ID (UUID)',
+  })
+  @ApiOkResponse({
+    description:
+      '초대 공유 상태 반환 (모임 상태·공유 여부와 무관하게 읽기 전용)',
+    type: SpaceShareResponseDto,
+    headers: {
+      ...SESSION_SET_COOKIE_HEADER,
+      ...rateLimitSuccessHeaders(60),
+    },
+  })
+  @ApiValidationErrorResponse({
+    description: '잘못된 `roomId` UUID 형식 (`VALIDATION_ERROR`)',
+    detailsExample: [
+      { field: '_root', reason: '올바른 모임 공간 ID(UUID)가 아닙니다.' },
+    ],
+  })
+  @ApiSessionUnauthorizedResponse()
+  @ApiSpaceForbiddenResponse()
+  @ApiErrorResponse({
+    status: 404,
+    description: '모임 정보를 찾을 수 없음 (`MEETING_NOT_FOUND`)',
+    example: {
+      code: 'MEETING_NOT_FOUND',
+      message: '모임 정보를 찾을 수 없습니다.',
+    },
+  })
+  @ApiRateLimitErrorResponse({ limit: 60 })
+  @ApiInternalServerErrorDocResponse()
+  @ApiCookieConfigServiceUnavailableResponse()
+  async getShareStatus(
+    @Param('roomId', new ZodValidationPipe(roomIdParamSchema)) roomId: string,
+    @CurrentSession() session: AuthenticatedSession,
+  ): Promise<SpaceShareResponseDto> {
+    assertSpaceMembership(session, roomId);
+    const result = await this.spaceShareService.getShare(roomId);
+    return this.toResponseDto(result);
+  }
 
   @Post()
   @HttpCode(HttpStatus.OK)

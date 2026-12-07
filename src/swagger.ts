@@ -221,10 +221,10 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
 3. **업로드 \`502\` vs 프록시 \`502\`/\`503\`/\`504\`/\`413\` 구분**
    - \`POST /api/uploads/profile-photo\`는 내부적으로 **Supabase Storage 요청에 10초 타임아웃**을 걸며, 업스트림 네트워크 오류·타임아웃·오류 응답 시 백엔드가 \`502\` + \`{ code: "INTERNAL_SERVER_ERROR", message: "일시적인 오류가 발생했습니다." }\`를 반환합니다.
    - 반면 Nginx/Ingress가 먼저 차단·타임아웃한 \`502\`/\`503\`/\`504\`/\`413\`은 백엔드 JSON이 아닌 HTML/빈 본문일 수 있으므로 2단계 방어가 필수입니다.
-4. **\`429\` 응답 처리 및 \`Retry-After\` 헤더 접근 한계**
+4. **\`429\` 응답 처리 및 \`Retry-After\` 헤더 접근**
    - 먼저 \`body?.code\`로 \`PIN_ATTEMPTS_EXCEEDED\`와 \`TOO_MANY_REQUESTS\`를 구분하세요.
-   - 백엔드는 \`429\`에 \`Retry-After\`(초 단위 정수), \`X-RateLimit-Limit\`, \`X-RateLimit-Remaining\` 헤더를 내려주지만, 현재 CORS 설정에 \`Access-Control-Expose-Headers\`가 별도로 열려 있지 않습니다.
-   - **중요**: **스킴·호스트·포트가 완전히 동일한 출처**(또는 프록시에서 노출 헤더를 추가한 경우)가 아니면, 같은 상위 도메인의 서브도메인 간 호출이라도 브라우저 JS에서는 \`res.headers.get('Retry-After')\`가 \`null\`일 수 있습니다. 값이 읽힐 때만 정수 초로 카운트다운을 표시하고, \`null\`이면 기본 대기(예: 60초) 또는 안내 문구로 폴백하세요.
+   - 백엔드는 \`429\`에 \`Retry-After\`(초 단위 정수), \`X-RateLimit-Limit\`, \`X-RateLimit-Remaining\` 헤더를 내려주며, CORS \`Access-Control-Expose-Headers\`에도 3개 헤더가 포함되어 있습니다.
+   - 다만 앞단 리버스 프록시(Nginx/Ingress 등)가 노출 헤더를 덮어쓰는 환경에서는 브라우저 JS의 \`res.headers.get('Retry-After')\`가 \`null\`일 수 있으므로, 값이 읽힐 때만 정수 초로 카운트다운을 표시하고 \`null\`이면 기본 대기(예: 60초) 또는 안내 문구로 폴백하세요.
 5. **\`401 UNAUTHENTICATED\` vs \`401 INVALID_PIN\` 구분**
    - 보호 API의 \`401 UNAUTHENTICATED\`는 \`SessionAuthGuard\`가 \`Set-Cookie\`로 쿠키를 즉시 삭제하므로, **오직 \`UNAUTHENTICATED\`일 때만** 재시도 루프를 중단하고 전역 인증 상태를 비운 뒤 해당 공간 재입장 화면으로 이동하세요.
    - \`POST /api/spaces/:roomId/session\`의 \`401 INVALID_PIN\`은 기존 쿠키를 삭제하지 않으므로 PIN 입력 화면을 유지하고 재입력을 안내하세요.
@@ -250,7 +250,7 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
 - **연결 & 권장 순서**:
   1. \`socket.on('kakao:share:success', handler)\` 리스너 먼저 등록
   2. Socket.IO 클라이언트(\`socket.io-client\`)로 API 서버 루트(\`path: '/socket.io'\`) 연결
-  3. \`kakao:share:subscribe\`에 **문자열 \`roomId\`(UUID)** emit 후 ack \`{ subscribed: true, spaceId }\` 확인 (UUID 형식만 검증하고 룸에 조인하며, 공간 존재 여부·멤버십은 검증하지 않음. 잘못된 형식이면 \`{ subscribed: false }\`)
+  3. \`kakao:share:subscribe\`에 **문자열 \`roomId\`(UUID)** emit 후 ack \`{ subscribed: true, spaceId }\` 확인 (UUID 형식과 실제 공간 존재 여부를 검증하며, 잘못된 형식이거나 존재하지 않는 공간이면 \`{ subscribed: false }\`)
   4. 카카오 공유 SDK 호출 (\`serverCallbackArgs: { shareRequestId: roomId }\`)
 - **CORS 검증**:
   - HTTP CORS는 브라우저 응답 접근 허용 헤더를 제어하고, Socket.IO는 연결 요청(\`allowRequest\`) 시 \`CORS_ORIGINS\` 목록으로 Origin을 직접 검증합니다(Origin 헤더가 없는 비브라우저 클라이언트는 허용, \`CORS_ORIGINS\`에 \`*\` 포함 시 소켓만 \`credentials: false\`로 처리).
@@ -269,7 +269,7 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
   \`\`\`
 - **재연결 주의사항**:
   - 서버는 단일 인스턴스 메모리 기반 \`connectionStateRecovery\`(최대 120초)를 설정해 두었습니다(Redis Pub/Sub는 이벤트 전파용이며 인스턴스 간 복구 상태를 공유하지는 않음).
-  - 120초 초과 끊김이나 백그라운드 복귀로 \`socket.recovered === false\`인 경우 \`kakao:share:subscribe\`만 다시 emit 하세요. **재연결 시 \`POST /api/spaces/:roomId/share\`를 자동으로 호출하지 마세요** — 모임장이 아직 실제로 공유하지 않은 \`COLLECTING\` 상태라면 그 호출 자체가 \`sharedAt\`을 기록해 버립니다. \`POST /api/spaces/:roomId/share\`는 실제 공유 완료가 확인된 경우에만 호출하세요.`;
+  - 120초 초과 끊김이나 백그라운드 복귀로 \`socket.recovered === false\`인 경우 \`kakao:share:subscribe\`를 다시 emit 하고, 누락된 공유 결과 복구가 필요하면 **읽기 전용 \`GET /api/spaces/:roomId/share\`**를 호출하세요. **재연결 시 \`POST /api/spaces/:roomId/share\`를 자동으로 호출하지 마세요** — 모임장이 아직 실제로 공유하지 않은 \`COLLECTING\` 상태라면 그 호출 자체가 \`sharedAt\`을 기록해 버립니다. \`POST /api/spaces/:roomId/share\`는 실제 공유 완료가 확인된 경우에만 호출하세요.`;
 
 export function setupSwagger(
   app: INestApplication,

@@ -10,6 +10,22 @@ import { SpaceShareRepository } from './space-share.repository.js';
 export class SpaceShareService {
   constructor(private readonly spaceShareRepository: SpaceShareRepository) {}
 
+  async hasSpace(spaceId: string): Promise<boolean> {
+    return this.spaceShareRepository.spaceExists(spaceId);
+  }
+
+  async getShare(spaceId: string): Promise<SpaceShareResult> {
+    const result = await this.spaceShareRepository.findMeetingShare(spaceId);
+    if (!result) {
+      throw new AppException(
+        HttpStatus.NOT_FOUND,
+        'MEETING_NOT_FOUND',
+        '모임 정보를 찾을 수 없습니다.',
+      );
+    }
+    return result;
+  }
+
   async recordShare(
     command: RecordSpaceShareCommand,
   ): Promise<SpaceShareResult> {
