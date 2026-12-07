@@ -8,7 +8,7 @@ const ROOM_ID = '550e8400-e29b-41d4-a716-446655440000';
 const MEETING_ID = '660e8400-e29b-41d4-a716-446655440000';
 
 describe('KakaoShareWebhookService', () => {
-  it('유효한 웹훅이면 SpaceShareService(isHost: true)를 호출하고 Socket.IO 성공 이벤트를 발행한다', async () => {
+  it('유효한 웹훅이면 recordShare 성공 후 중복 키를 저장하고 Socket.IO 이벤트를 발행한다', async () => {
     const sharedAt = new Date('2026-12-07T06:00:00.000Z');
     const votingAutoStartAt = new Date('2026-12-09T06:00:00.000Z');
     const recordShare = vi.fn(async () => ({
@@ -18,12 +18,18 @@ describe('KakaoShareWebhookService', () => {
       votingAutoStartAt,
     }));
     const emitShareSuccess = vi.fn(async () => undefined);
+    const exists = vi.fn(async () => 0);
     const set = vi.fn(async () => 'OK');
 
     const service = new KakaoShareWebhookService(
       { recordShare } as unknown as SpaceShareService,
       { emitShareSuccess } as unknown as KakaoShareGateway,
-      { configured: true, status: 'ready', set } as unknown as RedisService,
+      {
+        configured: true,
+        status: 'ready',
+        exists,
+        set,
+      } as unknown as RedisService,
     );
 
     const result = await service.handleShareWebhook({
@@ -32,10 +38,18 @@ describe('KakaoShareWebhookService', () => {
       resourceId: 'res-1',
     });
 
+    expect(exists).toHaveBeenCalledWith('kakao:webhook:resource:res-1');
     expect(recordShare).toHaveBeenCalledWith({
       spaceId: ROOM_ID,
       isHost: true,
     });
+    expect(set).toHaveBeenCalledWith(
+      'kakao:webhook:resource:res-1',
+      '1',
+      'EX',
+      86_400,
+      'NX',
+    );
     expect(emitShareSuccess).toHaveBeenCalledWith({
       spaceId: ROOM_ID,
       meetingId: MEETING_ID,
@@ -53,15 +67,51 @@ describe('KakaoShareWebhookService', () => {
     });
   });
 
-  it('동일 X-Kakao-Resource-ID 재전송 시 기록·소켓 발행을 생략하고 duplicate=true를 반환한다', async () => {
-    const recordShare = vi.fn();
+  it('recordShare가 일시 실패하면 중복 키를 저장하지 않아 재시도를 막지 않는다', async () => {
+    const recordShare = vi.fn(async () => {
+      throw new Error('transient db failure');
+    });
     const emitShareSuccess = vi.fn();
-    const set = vi.fn(async () => null);
+    const exists = vi.fn(async () => 0);
+    const set = vi.fn();
 
     const service = new KakaoShareWebhookService(
       { recordShare } as unknown as SpaceShareService,
       { emitShareSuccess } as unknown as KakaoShareGateway,
-      { configured: true, status: 'ready', set } as unknown as RedisService,
+      {
+        configured: true,
+        status: 'ready',
+        exists,
+        set,
+      } as unknown as RedisService,
+    );
+
+    await expect(
+      service.handleShareWebhook({
+        spaceId: ROOM_ID,
+        resourceId: 'res-retry',
+      }),
+    ).rejects.toThrow('transient db failure');
+
+    expect(set).not.toHaveBeenCalled();
+    expect(emitShareSuccess).not.toHaveBeenCalled();
+  });
+
+  it('동일 X-Kakao-Resource-ID 재전송 시 기록·소켓 발행을 생략하고 duplicate=true를 반환한다', async () => {
+    const recordShare = vi.fn();
+    const emitShareSuccess = vi.fn();
+    const exists = vi.fn(async () => 1);
+    const set = vi.fn();
+
+    const service = new KakaoShareWebhookService(
+      { recordShare } as unknown as SpaceShareService,
+      { emitShareSuccess } as unknown as KakaoShareGateway,
+      {
+        configured: true,
+        status: 'ready',
+        exists,
+        set,
+      } as unknown as RedisService,
     );
 
     const result = await service.handleShareWebhook({
@@ -71,6 +121,7 @@ describe('KakaoShareWebhookService', () => {
     });
 
     expect(recordShare).not.toHaveBeenCalled();
+    expect(set).not.toHaveBeenCalled();
     expect(emitShareSuccess).not.toHaveBeenCalled();
     expect(result).toEqual({
       duplicate: true,
@@ -90,6 +141,9 @@ describe('KakaoShareWebhookService', () => {
       votingAutoStartAt: null,
     }));
     const emitShareSuccess = vi.fn(async () => undefined);
+    const exists = vi.fn(async () => {
+      throw new Error('redis timeout');
+    });
     const set = vi.fn(async () => {
       throw new Error('redis timeout');
     });
@@ -97,7 +151,12 @@ describe('KakaoShareWebhookService', () => {
     const service = new KakaoShareWebhookService(
       { recordShare } as unknown as SpaceShareService,
       { emitShareSuccess } as unknown as KakaoShareGateway,
-      { configured: true, status: 'ready', set } as unknown as RedisService,
+      {
+        configured: true,
+        status: 'ready',
+        exists,
+        set,
+      } as unknown as RedisService,
     );
 
     const result = await service.handleShareWebhook({

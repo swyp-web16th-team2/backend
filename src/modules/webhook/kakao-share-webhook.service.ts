@@ -25,33 +25,58 @@ export class KakaoShareWebhookService {
     command: HandleKakaoShareWebhookCommand,
   ): Promise<HandleKakaoShareWebhookResult> {
     const resourceId = command.resourceId?.trim();
-    if (resourceId && (await this.isDuplicateResource(resourceId))) {
+    const chatType = command.chatType ?? null;
+
+    if (resourceId && (await this.hasProcessedResource(resourceId))) {
       return {
         duplicate: true,
         spaceId: command.spaceId,
         meetingId: null,
         sharedAt: null,
         votingAutoStartAt: null,
-        chatType: command.chatType ?? null,
+        chatType,
       };
     }
 
     // 선택지 A: 웹훅에는 세션 정보가 없으므로 COLLECTING 최초 공유 시 sharedAt을 1회 기록한다.
+    // 일시 오류 시 카카오 재시도가 막히지 않도록 중복 키는 recordShare 성공 후에만 기록한다.
     const recorded = await this.spaceShareService.recordShare({
       spaceId: command.spaceId,
       isHost: true,
     });
 
-    const chatType = command.chatType ?? null;
-    await this.kakaoShareGateway.emitShareSuccess({
-      spaceId: recorded.spaceId,
-      meetingId: recorded.meetingId,
-      sharedAt: recorded.sharedAt ? recorded.sharedAt.toISOString() : null,
-      votingAutoStartAt: recorded.votingAutoStartAt
-        ? recorded.votingAutoStartAt.toISOString()
-        : null,
-      chatType,
-    });
+    let claimedResourceKey = false;
+    if (resourceId) {
+      const claimStatus = await this.claimResourceKey(resourceId);
+      if (claimStatus === 'already_claimed') {
+        return {
+          duplicate: true,
+          spaceId: command.spaceId,
+          meetingId: null,
+          sharedAt: null,
+          votingAutoStartAt: null,
+          chatType,
+        };
+      }
+      claimedResourceKey = claimStatus === 'claimed';
+    }
+
+    try {
+      await this.kakaoShareGateway.emitShareSuccess({
+        spaceId: recorded.spaceId,
+        meetingId: recorded.meetingId,
+        sharedAt: recorded.sharedAt ? recorded.sharedAt.toISOString() : null,
+        votingAutoStartAt: recorded.votingAutoStartAt
+          ? recorded.votingAutoStartAt.toISOString()
+          : null,
+        chatType,
+      });
+    } catch (error) {
+      if (resourceId && claimedResourceKey) {
+        await this.releaseResourceKey(resourceId);
+      }
+      throw error;
+    }
 
     return {
       duplicate: false,
@@ -63,40 +88,80 @@ export class KakaoShareWebhookService {
     };
   }
 
-  private async isDuplicateResource(resourceId: string): Promise<boolean> {
-    if (!this.redisService.configured || this.redisService.status !== 'ready') {
-      return false;
+  private async hasProcessedResource(resourceId: string): Promise<boolean> {
+    const exists = await this.withRedisTimeout(
+      '조회',
+      this.redisService.exists(`${RESOURCE_DEDUP_PREFIX}${resourceId}`),
+    );
+    return typeof exists === 'number' && exists > 0;
+  }
+
+  private async claimResourceKey(
+    resourceId: string,
+  ): Promise<'claimed' | 'already_claimed' | 'skipped'> {
+    const result = await this.withRedisTimeout(
+      '저장',
+      this.redisService.set(
+        `${RESOURCE_DEDUP_PREFIX}${resourceId}`,
+        '1',
+        'EX',
+        RESOURCE_DEDUP_TTL_SECONDS,
+        'NX',
+      ),
+    );
+    if (result === 'OK') {
+      return 'claimed';
+    }
+    if (result === null) {
+      return 'already_claimed';
+    }
+    return 'skipped';
+  }
+
+  private async releaseResourceKey(resourceId: string): Promise<void> {
+    await this.withRedisTimeout(
+      '삭제',
+      this.redisService.del(`${RESOURCE_DEDUP_PREFIX}${resourceId}`),
+    );
+  }
+
+  private async withRedisTimeout<T>(
+    actionLabel: string,
+    operation: Promise<T> | undefined,
+  ): Promise<T | undefined> {
+    if (
+      !operation ||
+      !this.redisService.configured ||
+      this.redisService.status !== 'ready'
+    ) {
+      return undefined;
     }
 
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const result = await Promise.race([
-        this.redisService.set(
-          `${RESOURCE_DEDUP_PREFIX}${resourceId}`,
-          '1',
-          'EX',
-          RESOURCE_DEDUP_TTL_SECONDS,
-          'NX',
-        ),
-        new Promise<'TIMEOUT'>((resolve) => {
+      const outcome = await Promise.race([
+        operation.then((value) => ({ timedOut: false as const, value })),
+        new Promise<{ timedOut: true }>((resolve) => {
           timer = setTimeout(
-            () => resolve('TIMEOUT'),
+            () => resolve({ timedOut: true }),
             RESOURCE_DEDUP_TIMEOUT_MS,
           );
         }),
       ]);
 
-      if (result === 'TIMEOUT') {
-        this.logger.warn('Redis 웹훅 중복 확인 시간 초과(fail-open)');
-        return false;
+      if (outcome.timedOut) {
+        this.logger.warn(
+          `Redis 웹훅 중복 키 ${actionLabel} 시간 초과(fail-open)`,
+        );
+        return undefined;
       }
 
-      return result === null;
+      return outcome.value;
     } catch (error) {
       this.logger.warn(
-        `Redis 웹훅 중복 확인 실패(fail-open): ${error instanceof Error ? error.message : String(error)}`,
+        `Redis 웹훅 중복 키 ${actionLabel} 실패(fail-open): ${error instanceof Error ? error.message : String(error)}`,
       );
-      return false;
+      return undefined;
     } finally {
       if (timer !== undefined) {
         clearTimeout(timer);

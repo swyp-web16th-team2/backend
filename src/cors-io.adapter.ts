@@ -36,10 +36,11 @@ export class CorsIoAdapter extends IoAdapter {
     port: number | undefined,
     options?: ServerOptions,
   ): Server {
+    const hasWildcardOrigin = this.allowedOrigins.includes('*');
     const serverOptions: Partial<ServerOptions> = {
       ...options,
       cors: {
-        origin: this.allowedOrigins,
+        origin: hasWildcardOrigin ? true : this.allowedOrigins,
         credentials: true,
       },
       connectionStateRecovery: {

@@ -72,9 +72,9 @@
   - `HASH_CHAT_ID`: `z.string().trim().min(1).optional()`
   - Express 기본 JSON/URL-encoded 파서로 두 Content-Type 모두 동일 DTO로 검증한다.
 - **중복 재전송 방지 (`X-Kakao-Resource-ID`) 및 비즈니스 처리:**
-  1. `X-Kakao-Resource-ID` 헤더가 존재하고 `RedisService.configured`가 참이며 현재 연결 상태(`status === 'ready'`)일 때만 Redis `SET kakao:webhook:resource:<id> 1 EX 86400 NX`를 짧은 제한 시간 내(실패 시 fail-open)로 확인한다. 이미 처리한 리소스 ID이면 `{ duplicate: true }`로 즉시 `200 OK`를 반환하고 Socket.IO 이벤트를 재발행하지 않는다.
-  2. `await this.spaceShareService.recordShare({ spaceId: command.spaceId, isHost: true })` 호출 (`COLLECTING`·`VOTING` 허용, `404 MEETING_NOT_FOUND` / `409 MEETING_SHARE_CLOSED` 전파).
-  3. 성공 시 `this.kakaoShareGateway.emitShareSuccess({ ...dto, chatType: command.chatType ?? null })` 호출 후 `200 OK` (`KakaoShareWebhookResponseDto`) 반환.
+  1. `X-Kakao-Resource-ID` 헤더가 존재하고 `RedisService.configured`가 참이며 현재 연결 상태(`status === 'ready'`)일 때 먼저 `EXISTS kakao:webhook:resource:<id>`(실패 시 fail-open)로 이미 처리된 리소스 ID인지 확인한다. 이미 존재하면 `{ duplicate: true }`로 즉시 `200 OK`를 반환하고 DB 기록·소켓 발행을 생략한다.
+  2. `await this.spaceShareService.recordShare({ spaceId: command.spaceId, isHost: true })` 호출 (`COLLECTING`·`VOTING` 허용, `404 MEETING_NOT_FOUND` / `409 MEETING_SHARE_CLOSED` 전파). 일시적 DB 오류 등으로 실패해도 아직 중복 키를 쓰지 않았으므로 카카오 재시도가 막히지 않는다.
+  3. `recordShare` 성공 후 `SET kakao:webhook:resource:<id> 1 EX 86400 NX`로 처리 소유권을 확보(동시 경합으로 이미 점유된 경우 `duplicate: true` 반환)한 뒤 `this.kakaoShareGateway.emitShareSuccess({ ...dto, chatType: command.chatType ?? null })`를 호출하고 `200 OK`를 반환한다(`emitShareSuccess` 실패 시 기록한 중복 키를 즉시 삭제해 재시도를 허용).
 
 ### 4-3. 파일 배치 (`src/modules/webhook/`)
 - `src/cors-io.adapter.ts`: `CorsIoAdapter` (`allowRequest` Origin 검증 + `connectionStateRecovery`)

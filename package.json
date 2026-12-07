@@ -71,6 +71,9 @@
     "onlyBuiltDependencies": [
       "@prisma/engines",
       "prisma"
-    ]
+    ],
+    "overrides": {
+      "ws": "^8.23.1"
+    }
   }
 }

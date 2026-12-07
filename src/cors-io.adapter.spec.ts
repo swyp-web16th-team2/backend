@@ -68,4 +68,25 @@ describe('CorsIoAdapter', () => {
     );
     expect(allowOkCb).toHaveBeenCalledWith(null, true);
   });
+
+  it('CORS_ORIGINS가 * 와일드카드를 포함하면 cors.origin=true 및 모든 Origin을 허용한다', () => {
+    const fakeApp = {
+      getHttpServer: vi.fn(),
+    } as unknown as INestApplication;
+    const adapter = new CorsIoAdapter(fakeApp, '*');
+    const superSpy = vi
+      .spyOn(Object.getPrototypeOf(CorsIoAdapter.prototype), 'createIOServer')
+      .mockReturnValue({ mocked: true });
+
+    adapter.createIOServer(0);
+
+    const passedOptions = superSpy.mock.calls.at(-1)?.[1] as {
+      cors?: { origin: boolean | string[]; credentials: boolean };
+    };
+    expect(passedOptions.cors).toEqual({
+      origin: true,
+      credentials: true,
+    });
+    expect(isSocketOriginAllowed('https://any.example.com', ['*'])).toBe(true);
+  });
 });
