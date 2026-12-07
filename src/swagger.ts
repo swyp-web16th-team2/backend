@@ -294,6 +294,7 @@ export function setupSwagger(
       'Space',
       '모임 공간 생성, 초대장 조회, 신규 참가, PIN 재입장, 출발지·취향·장소 제안, 공유 기록, 히스토리 조회',
     )
+    .addTag('Place', '카카오 로컬 키워드 장소 검색 프록시')
     .addTag('Auth', '현재 세션 복원(/api/me) 및 로그아웃(/api/session)')
     .addTag('Upload', '프로필 사진 이미지 업로드 (Supabase Storage)')
     .addTag(

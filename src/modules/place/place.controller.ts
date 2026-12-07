@@ -1,0 +1,123 @@
+import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import {
+  ApiCookieAuth,
+  ApiOkResponse,
+  ApiOperation,
+  ApiQuery,
+  ApiTags,
+} from '@nestjs/swagger';
+import {
+  RateLimit,
+  RateLimitGuard,
+} from '../../common/guards/rate-limit.guard.js';
+import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
+import {
+  ApiInternalServerErrorDocResponse,
+  ApiMaskedServerErrorResponse,
+  ApiRateLimitErrorResponse,
+  ApiSessionUnauthorizedResponse,
+  ApiValidationErrorResponse,
+  rateLimitSuccessHeaders,
+  SESSION_SET_COOKIE_HEADER,
+} from '../../common/swagger/api-error-responses.decorator.js';
+import { SessionAuthGuard } from '../auth/session-auth.guard.js';
+import {
+  type PlaceSearchQuery,
+  placeSearchQuerySchema,
+} from './dto/place-search.request.dto.js';
+import { PlaceSearchResponseDto } from './dto/place-search.response.dto.js';
+import type { PlaceSearchResult } from './place.entity.js';
+import { PlaceService } from './place.service.js';
+
+@ApiTags('Place')
+@Controller('places')
+export class PlaceController {
+  constructor(private readonly placeService: PlaceService) {}
+
+  @Get('search')
+  @UseGuards(SessionAuthGuard, RateLimitGuard)
+  @RateLimit({ keyPrefix: 'place-search', limit: 60, windowMs: 60_000 })
+  @ApiCookieAuth('swyp_session')
+  @ApiOperation({
+    summary: '장소·역·지역 키워드 검색 (출발 위치 및 희망 장소 제안용)',
+    description:
+      '카카오 로컬 키워드 검색 API를 프록시해 출발 위치(`FEAT-014`)와 가고 싶은 특정 장소 제안(`FEAT-007`/`SPEC-008`)에서 바로 선택할 수 있는 표준 장소 목록을 반환합니다. 반환된 항목의 필드는 `PUT /api/spaces/:roomId/my-input` 요청 스펙과 호환됩니다.',
+  })
+  @ApiQuery({
+    name: 'q',
+    required: true,
+    type: String,
+    example: '서울숲',
+    description: '장소·역·지역 검색어 (1~100자)',
+  })
+  @ApiQuery({
+    name: 'page',
+    required: false,
+    type: Number,
+    example: 1,
+    description: '페이지 번호 (1~45, 기본 1)',
+  })
+  @ApiQuery({
+    name: 'size',
+    required: false,
+    type: Number,
+    example: 15,
+    description: '페이지당 결과 수 (1~15, 기본 15)',
+  })
+  @ApiOkResponse({
+    description: '장소 검색 결과 목록 및 페이지 메타 정보',
+    type: PlaceSearchResponseDto,
+    headers: {
+      ...SESSION_SET_COOKIE_HEADER,
+      ...rateLimitSuccessHeaders(60),
+    },
+  })
+  @ApiValidationErrorResponse({
+    description:
+      '검색어 누락 또는 잘못된 `page`/`size` 값 (`VALIDATION_ERROR`)',
+    detailsExample: [{ field: 'q', reason: '검색어를 입력해 주세요.' }],
+  })
+  @ApiSessionUnauthorizedResponse()
+  @ApiRateLimitErrorResponse({ limit: 60 })
+  @ApiInternalServerErrorDocResponse()
+  @ApiMaskedServerErrorResponse(
+    502,
+    '카카오 로컬 검색 API 호출 실패 또는 5초 타임아웃. HTTP 상태는 502이지만 5xx 마스킹 정책에 따라 본문 `code`는 `INTERNAL_SERVER_ERROR`로 내려옵니다.',
+  )
+  @ApiMaskedServerErrorResponse(
+    503,
+    '장소 검색 API 키(`KAKAO_REST_API_KEY`) 또는 세션 쿠키(`PIN_PEPPER`) 설정 누락. HTTP 상태는 503이지만 5xx 마스킹 정책에 따라 본문 `code`는 `INTERNAL_SERVER_ERROR`로 내려옵니다.',
+  )
+  async searchPlaces(
+    @Query(new ZodValidationPipe(placeSearchQuerySchema))
+    query: PlaceSearchQuery,
+  ): Promise<PlaceSearchResponseDto> {
+    const result = await this.placeService.searchPlaces({
+      q: query.q,
+      page: query.page,
+      size: query.size,
+    });
+    return this.toResponseDto(result);
+  }
+
+  private toResponseDto(result: PlaceSearchResult): PlaceSearchResponseDto {
+    return {
+      items: result.items.map((item) => ({
+        externalPlaceId: item.externalPlaceId,
+        name: item.name,
+        address: item.address,
+        district: item.district,
+        category: item.category,
+        subwayLine: item.subwayLine,
+        latitude: item.latitude,
+        longitude: item.longitude,
+      })),
+      meta: {
+        page: result.meta.page,
+        size: result.meta.size,
+        totalCount: result.meta.totalCount,
+        isEnd: result.meta.isEnd,
+      },
+    };
+  }
+}

@@ -183,7 +183,7 @@ export class SpaceMyInputController {
     summary: '내 출발 위치·오늘의 취향·희망 장소 제안 저장/수정',
     description:
       '출발 위치, 오늘의 취향 3개(`FIXED_TASTES` 30종 중 중복 없는 3개, 서버가 배열 순서를 정렬하지 않고 그대로 저장·반환), 선택적 희망 장소(0~1개)를 단일 트랜잭션으로 저장하거나 덮어씁니다. 최신 모임이 `COLLECTING` 상태일 때만 수정할 수 있습니다.\n\n' +
-      '- **장소 제안 포함 요청**: `proposedPlace` 객체를 전달하면 `placeProposalSkipped: false`로 저장됩니다. 같은 모임에 동일한 `externalPlaceId` 후보가 이미 있으면 기존 후보 데이터를 재사용합니다.\n' +
+      '- **장소 제안 포함 요청**: `proposedPlace` 객체를 전달하면 `placeProposalSkipped: false`로 저장됩니다. 같은 모임에 동일한 `externalPlaceId` 후보가 이미 있으면 기존 후보 데이터를 재사용하며, `externalPlaceId`가 `null`/생략인 경우에도 동일 모임의 기존 직접 제안(`USER`) 후보 중 공백·대소문자를 정규화한 `name`·`address`가 일치하는 후보가 있으면 기존 후보를 재사용합니다.\n' +
       '- **장소 제안 건너뛰기 요청**: `proposedPlace`를 `null`로 보내거나 생략하면 `proposedPlace: null, placeProposalSkipped: true`로 저장되며, 기존에 제안했던 후보가 변경/제거되고 `USER` 소스이며 다른 참여자의 참조가 없으면 자동 삭제됩니다.\n' +
       '```json\n' +
       '// 건너뛰기 요청 예시\n' +
