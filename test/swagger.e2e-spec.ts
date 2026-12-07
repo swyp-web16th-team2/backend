@@ -226,4 +226,28 @@ describe('Swagger 설정 (e2e)', () => {
         .expect('Hello World!');
     });
   });
+
+  describe('운영 환경에서도 allowPublic(SWAGGER_PUBLIC=true)이면 인증 없이 열린다', () => {
+    let app: INestApplication<App>;
+
+    beforeAll(async () => {
+      app = await createTestApp({
+        swagger: {
+          user: 'swyp-admin',
+          password: 'super-secret:password',
+          nodeEnv: 'production',
+          allowPublic: true,
+        },
+      });
+    });
+
+    afterAll(async () => {
+      await app.close();
+    });
+
+    it('GET /api/docs 와 /api/docs-json 이 인증 없이 200을 반환한다', async () => {
+      await request(app.getHttpServer()).get('/api/docs').expect(200);
+      await request(app.getHttpServer()).get('/api/docs-json').expect(200);
+    });
+  });
 });

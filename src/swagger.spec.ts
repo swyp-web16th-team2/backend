@@ -84,5 +84,16 @@ describe('Swagger Basic Auth 유틸', () => {
         }),
       ).toEqual({ kind: 'misconfigured' });
     });
+
+    it('allowPublic이 true면 운영 환경이나 계정이 설정돼 있어도 open 모드를 반환한다', () => {
+      expect(
+        resolveSwaggerAuthMode({
+          user: 'swyp',
+          password: 'secret',
+          nodeEnv: 'production',
+          allowPublic: true,
+        }),
+      ).toEqual({ kind: 'open' });
+    });
   });
 });

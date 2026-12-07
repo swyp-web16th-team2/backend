@@ -15,6 +15,7 @@ export interface SetupSwaggerOptions {
   user?: string;
   password?: string;
   nodeEnv?: string;
+  allowPublic?: boolean;
 }
 
 function sha256(value: string): Buffer {
@@ -60,6 +61,14 @@ type SwaggerAuthMode =
 export function resolveSwaggerAuthMode(
   options?: SetupSwaggerOptions,
 ): SwaggerAuthMode {
+  const allowPublic =
+    options && 'allowPublic' in options
+      ? options.allowPublic === true
+      : process.env.SWAGGER_PUBLIC?.trim().toLowerCase() === 'true';
+  if (allowPublic) {
+    return { kind: 'open' };
+  }
+
   const user = options?.user ?? process.env.SWAGGER_USER ?? '';
   const password = options?.password ?? process.env.SWAGGER_PASSWORD ?? '';
   const nodeEnv = options?.nodeEnv ?? process.env.NODE_ENV;
