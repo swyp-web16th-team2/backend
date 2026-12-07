@@ -41,7 +41,7 @@ export class CorsIoAdapter extends IoAdapter {
       ...options,
       cors: {
         origin: hasWildcardOrigin ? true : this.allowedOrigins,
-        credentials: true,
+        credentials: !hasWildcardOrigin,
       },
       connectionStateRecovery: {
         maxDisconnectionDuration: CONNECTION_STATE_RECOVERY_MS,

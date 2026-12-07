@@ -69,7 +69,7 @@ describe('CorsIoAdapter', () => {
     expect(allowOkCb).toHaveBeenCalledWith(null, true);
   });
 
-  it('CORS_ORIGINS가 * 와일드카드를 포함하면 cors.origin=true 및 모든 Origin을 허용한다', () => {
+  it('CORS_ORIGINS가 * 와일드카드를 포함하면 cors.origin=true, credentials=false로 설정한다', () => {
     const fakeApp = {
       getHttpServer: vi.fn(),
     } as unknown as INestApplication;
@@ -85,7 +85,7 @@ describe('CorsIoAdapter', () => {
     };
     expect(passedOptions.cors).toEqual({
       origin: true,
-      credentials: true,
+      credentials: false,
     });
     expect(isSocketOriginAllowed('https://any.example.com', ['*'])).toBe(true);
   });
