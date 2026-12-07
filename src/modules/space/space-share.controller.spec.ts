@@ -91,4 +91,25 @@ describe('SpaceShareController', () => {
     expect('internal' in res).toBe(false);
     expect(recordShare).toHaveBeenNthCalledWith(2, { spaceId, isHost: true });
   });
+
+  it('GET /spaces/:roomId/share는 멤버십 확인 후 읽기 전용 공유 상태를 반환한다', async () => {
+    const getShare = vi.fn().mockResolvedValue({
+      spaceId,
+      meetingId: 'meeting-1',
+      sharedAt: new Date('2026-12-07T06:00:00.000Z'),
+      votingAutoStartAt: new Date('2026-12-09T06:00:00.000Z'),
+    } satisfies SpaceShareResult);
+    const service = { getShare } as unknown as SpaceShareService;
+    const controller = new SpaceShareController(service);
+
+    await expect(
+      controller.getShareStatus(spaceId, hostSession),
+    ).resolves.toEqual({
+      spaceId,
+      meetingId: 'meeting-1',
+      sharedAt: '2026-12-07T06:00:00.000Z',
+      votingAutoStartAt: '2026-12-09T06:00:00.000Z',
+    });
+    expect(getShare).toHaveBeenCalledWith(spaceId);
+  });
 });

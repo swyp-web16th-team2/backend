@@ -24,6 +24,36 @@ export class SpaceShareRepository {
     >,
   ) {}
 
+  async spaceExists(spaceId: string): Promise<boolean> {
+    const space = await this.txHost.tx.space.findUnique({
+      where: { id: spaceId },
+      select: { id: true },
+    });
+    return space !== null;
+  }
+
+  async findMeetingShare(spaceId: string): Promise<SpaceShareResult | null> {
+    const meeting = await this.txHost.tx.meeting.findFirst({
+      where: { spaceId },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        sharedAt: true,
+      },
+    });
+
+    if (!meeting) {
+      return null;
+    }
+
+    return {
+      spaceId,
+      meetingId: meeting.id,
+      sharedAt: meeting.sharedAt,
+      votingAutoStartAt: computeVotingAutoStartAt(meeting.sharedAt),
+    };
+  }
+
   async recordMeetingShare(
     command: RecordSpaceShareCommand,
   ): Promise<SpaceShareResult | null> {

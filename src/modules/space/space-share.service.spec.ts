@@ -54,4 +54,45 @@ describe('SpaceShareService', () => {
       code: 'MEETING_NOT_FOUND',
     });
   });
+
+  it('getShare는 repository 결과를 반환하거나 null이면 404 MEETING_NOT_FOUND를 던진다', async () => {
+    const sharedAt = new Date('2026-12-07T06:00:00.000Z');
+    const expected: SpaceShareResult = {
+      spaceId: 'space-1',
+      meetingId: 'meeting-1',
+      sharedAt,
+      votingAutoStartAt: computeVotingAutoStartAt(sharedAt),
+    };
+
+    const findMeetingShare = vi
+      .fn()
+      .mockResolvedValueOnce(expected)
+      .mockResolvedValueOnce(null);
+    const repo = { findMeetingShare } as unknown as SpaceShareRepository;
+    const service = new SpaceShareService(repo);
+
+    await expect(service.getShare('space-1')).resolves.toEqual(expected);
+    expect(findMeetingShare).toHaveBeenCalledWith('space-1');
+
+    const err = await service
+      .getShare('space-1')
+      .catch((error: unknown) => error);
+    expect(err).toBeInstanceOf(AppException);
+    expect((err as AppException).getStatus()).toBe(HttpStatus.NOT_FOUND);
+    expect((err as AppException).getResponse()).toMatchObject({
+      code: 'MEETING_NOT_FOUND',
+    });
+  });
+
+  it('hasSpace는 spaceExists 결과를 그대로 반환한다', async () => {
+    const spaceExists = vi
+      .fn()
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(false);
+    const repo = { spaceExists } as unknown as SpaceShareRepository;
+    const service = new SpaceShareService(repo);
+
+    await expect(service.hasSpace('space-1')).resolves.toBe(true);
+    await expect(service.hasSpace('space-2')).resolves.toBe(false);
+  });
 });
