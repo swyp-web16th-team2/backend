@@ -1,0 +1,69 @@
+import { HttpStatus, Injectable } from '@nestjs/common';
+import { AppException } from '../../common/exceptions/app.exception.js';
+import type { AuthenticatedSession, CreatedSession } from './auth.entity.js';
+import { SESSION_TTL_MS } from './session-cookie.js';
+import { SessionRepository } from './session.repository.js';
+import { generateSessionToken, hashSessionToken } from './session-token.js';
+
+@Injectable()
+export class SessionService {
+  constructor(private readonly sessionRepository: SessionRepository) {}
+
+  async createSessionForProfile(profileId: string): Promise<CreatedSession> {
+    const { rawToken, tokenHash } = generateSessionToken();
+    const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
+
+    await this.sessionRepository.create({
+      profileId,
+      tokenHash,
+      expiresAt,
+    });
+
+    return { rawToken, expiresAt };
+  }
+
+  async authenticateAndTouch(rawToken: string): Promise<AuthenticatedSession> {
+    if (!rawToken) {
+      throw new AppException(
+        HttpStatus.UNAUTHORIZED,
+        'UNAUTHENTICATED',
+        '인증이 필요합니다.',
+      );
+    }
+
+    const tokenHash = hashSessionToken(rawToken);
+    const session = await this.sessionRepository.findByTokenHash(tokenHash);
+    if (!session) {
+      throw new AppException(
+        HttpStatus.UNAUTHORIZED,
+        'UNAUTHENTICATED',
+        '세션이 만료되었거나 유효하지 않습니다.',
+      );
+    }
+
+    const now = new Date();
+    if (session.expiresAt.getTime() <= now.getTime()) {
+      await this.sessionRepository.deleteById(session.sessionId);
+      throw new AppException(
+        HttpStatus.UNAUTHORIZED,
+        'UNAUTHENTICATED',
+        '세션이 만료되었거나 유효하지 않습니다.',
+      );
+    }
+
+    const nextExpiresAt = new Date(now.getTime() + SESSION_TTL_MS);
+    await this.sessionRepository.touchSession(
+      session.sessionId,
+      now,
+      nextExpiresAt,
+    );
+
+    return {
+      sessionId: session.sessionId,
+      expiresAt: nextExpiresAt,
+      profile: session.profile,
+      space: session.space,
+      latestMeeting: session.latestMeeting,
+    };
+  }
+}
