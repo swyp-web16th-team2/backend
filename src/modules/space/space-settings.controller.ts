@@ -81,7 +81,7 @@ export class SpaceSettingsController {
         summary: '다른 모임 공간 세션',
         value: {
           code: 'SPACE_ACCESS_DENIED',
-          message: '해당 모임 공간에 접근할 권한이 없습니다.',
+          message: '해당 모임 공간에 속한 프로필이 아닙니다.',
         },
       },
       HOST_ONLY_ACTION: {

@@ -859,6 +859,64 @@ describe('Swagger 설정 (e2e)', () => {
       expect(
         myInputSchema?.properties?.proposedPlace?.description,
       ).toBeTruthy();
+
+      const myInputPutDesc =
+        (
+          paths['/api/spaces/{roomId}/my-input']?.put as
+            { description?: string } | undefined
+        )?.description ?? '';
+      expect(myInputPutDesc).not.toContain('// 건너뛰기');
+      expect(myInputPutDesc).toContain('externalPlaceId: null');
+
+      const placesSearchOp = paths['/api/places/search']?.get;
+      const placesSearch503 = placesSearchOp?.responses?.['503'] as
+        { description?: string } | undefined;
+      expect(placesSearch503?.description).toContain('KAKAO_REST_API_KEY');
+      expect(placesSearch503?.description).not.toContain('PIN_PEPPER');
+      const pageParam = (
+        placesSearchOp?.parameters as
+          | Array<{
+              name: string;
+              schema?: {
+                type?: string;
+                minimum?: number;
+                maximum?: number;
+                default?: number;
+              };
+            }>
+          | undefined
+      )?.find((p) => p.name === 'page');
+      expect(pageParam?.schema).toMatchObject({
+        type: 'integer',
+        minimum: 1,
+        maximum: 45,
+        default: 1,
+      });
+
+      const patchMeSchema = paths['/api/me']?.patch?.requestBody?.content?.[
+        'application/json'
+      ]?.schema as {
+        properties?: Record<string, { description?: string }>;
+      };
+      expect(patchMeSchema?.properties?.photoUrl?.description).toContain(
+        '기존 사진 유지',
+      );
+
+      const spaceSettingsSchema = doc.components?.schemas?.[
+        'SpaceSettingsResponseDto'
+      ] as {
+        required?: string[];
+        properties?: Record<string, { nullable?: boolean; anyOf?: unknown[] }>;
+      };
+      expect(spaceSettingsSchema?.required).toContain('meeting');
+      expect(spaceSettingsSchema?.properties?.meeting?.nullable).toBe(true);
+      expect(
+        Array.isArray(spaceSettingsSchema?.properties?.meeting?.anyOf),
+      ).toBe(true);
+
+      const docDescription = doc.info?.description ?? '';
+      expect(docDescription).toContain('HOST_ONLY_ACTION');
+      expect(docDescription).toContain('MEETING_ALREADY_ENDED');
     });
 
     it('GET /api/docs-yaml 에서 YAML 문서를 반환한다', async () => {

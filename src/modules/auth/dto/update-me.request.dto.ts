@@ -4,10 +4,15 @@ import {
   photoUrlSchema,
 } from '../../space/dto/space-validation.js';
 
+const updatePhotoUrlSchema = photoUrlSchema.meta({
+  description:
+    '프로필 이미지 URL (선택 입력, `null` 전달 시 사진 삭제, 필드 생략 시 기존 사진 유지, `http://` 또는 `https://`만 허용)',
+});
+
 export const updateMeProfileRequestSchema = z
   .object({
     nickname: nicknameSchema.optional(),
-    photoUrl: photoUrlSchema,
+    photoUrl: updatePhotoUrlSchema,
   })
   .refine(
     (body) => body.nickname !== undefined || body.photoUrl !== undefined,

@@ -11,6 +11,7 @@ import {
   MyInputProposedPlaceDto,
   MyInputStartingPointDto,
 } from './modules/space/dto/my-input.response.dto.js';
+import { SpaceMeetingSummaryDto } from './modules/space/dto/space.response.dto.js';
 
 const SWAGGER_PATH = 'docs';
 const SWAGGER_PROTECTED_PATHS = [
@@ -139,7 +140,7 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
   - \`HttpOnly\`이므로 \`document.cookie\`로는 읽을 수 없습니다. 새로고침·초기 진입 시 \`GET /api/me\`를 호출해 로그인 여부와 현재 모임 상태를 확인하세요.
 - **조건부 응답 헤더 주의**:
   - 보호 엔드포인트는 \`SessionAuthGuard\`가 먼저 쿠키를 갱신한 뒤 컨트롤러·다른 가드·파이프가 실행되므로, 인증 후 발생한 \`400\`·\`403\`·\`404\`·\`409\`·\`429\`·\`500\` 응답에도 갱신된 \`Set-Cookie\`가 함께 내려갈 수 있습니다.
-  - IP 레이트 리밋 가드(\`RateLimitGuard\`)를 통과한 뒤 발생한 \`4xx\`/\`5xx\` 응답에도 \`X-RateLimit-Limit\` / \`X-RateLimit-Remaining\` 헤더가 남을 수 있으며, 가드 이전 JSON·multipart 파싱 오류에는 붙지 않습니다.
+  - IP 레이트 리밋 가드(\`RateLimitGuard\`)를 통과한 뒤 발생한 \`4xx\`/\`5xx\` 응답(파일 업로드 \`multipart\` 파싱 오류 포함)에도 \`X-RateLimit-Limit\` / \`X-RateLimit-Remaining\` 헤더가 남을 수 있으며, 가드 이전 JSON 파싱 오류에는 붙지 않습니다.
 - **CORS 허용 출처**: \`CORS_ORIGINS\` 환경 변수 목록에 포함된 Origin만 브라우저 HTTP 응답 접근이 허용됩니다(로컬 기본값: \`http://localhost:3000\`, \`http://localhost:5173\`, \`credentials: true\`).
 - **일시 / 타임존 규약**:
   - 요청(\`scheduledAt\`): **타임존 오프셋 포함 ISO 8601 필수** (예: \`2026-12-20T18:00:00+09:00\` 또는 \`Z\`). \`<input type="datetime-local">\` 원문처럼 오프셋이 없는 문자열은 거부되므로 화면에서 오프셋을 붙여 전송하세요.
@@ -190,20 +191,22 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
 | 401 | \`UNAUTHENTICATED\` | \`swyp_session\` 쿠키 누락(\`인증이 필요합니다.\`) 또는 만료·폐기됨(\`세션이 만료되었거나 유효하지 않습니다.\`) — 응답 \`Set-Cookie\`로 쿠키 자동 삭제 | 재시도 루프 중단 후 전역 인증 상태 초기화 및 해당 공간 재입장/생성 화면 이동 |
 | 401 | \`INVALID_PIN\` | PIN 불일치 또는 공간에 존재하지 않는 \`profileId\` (쿠키 미삭제, 보안상 프로필 존재 여부 비노출) | PIN 입력 화면을 유지하고 "PIN을 다시 확인해 주세요" 안내 |
 | 401 | \`KAKAO_WEBHOOK_UNAUTHORIZED\` | 카카오 웹훅 \`Authorization: KakaoAK ...\` 검증 실패 (쿠키 미삭제) | 서버 간 연동 키(\`KAKAO_ADMIN_KEY\`) 확인 |
-| 403 | \`SPACE_ACCESS_DENIED\` | 유효한 \`swyp_session\`이지만 요청한 \`:roomId\` 공간 소속이 아님 | \`GET /api/me\`의 현재 \`space.id\`와 URL \`:roomId\`를 비교해 해당 공간 재입장/참가 유도 |
-| 404 | \`SPACE_NOT_FOUND\` | 존재하지 않는 \`roomId\` 모임 공간(또는 초대장·참가·재입장에서 필요한 공간/모임장/최신 모임 정보 누락) | 유효하지 않은 초대 링크 안내 화면 표시 |
-| 404 | \`MEETING_NOT_FOUND\` | 내 공간에 최신 모임 회차가 없음(\`my-input\`, \`share\`) | 모임 정보 없음 안내 화면 표시 |
+| 403 | \`SPACE_ACCESS_DENIED\` | 유효한 \`swyp_session\`이지만 요청한 \`:roomId\` 공간 소속이 아님 (문자열 일치 검사) | \`GET /api/me\`의 현재 \`space.id\`와 URL \`:roomId\`(소문자 UUID)를 비교해 해당 공간 재입장/참가 유도 |
+| 403 | \`HOST_ONLY_ACTION\` | 모임장(\`isHost === true\`)이 아닌 일반 모임원이 \`PATCH /api/spaces/:roomId\` 요청 | 모임장 전용 설정 버튼 비활성화 및 권한 없음 안내 |
+| 404 | \`SPACE_NOT_FOUND\` | 존재하지 않는 \`roomId\` 모임 공간(또는 초대장·참가·재입장·설정 수정·랜덤 닉네임 조회 대상 누락) | 유효하지 않은 초대 링크 안내 화면 표시 |
+| 404 | \`MEETING_NOT_FOUND\` | 대상 공간에 최신 모임 회차가 없음(\`my-input\`, \`share\`, \`PATCH /spaces/:roomId\`, \`webhooks/kakao-share\`) | 모임 정보 없음 안내 화면 표시 |
 | 404 | \`NOT_FOUND\` | 등록되지 않은 API 경로/메서드 요청 | 요청 URL 경로 확인 |
 | 409 | \`SPACE_FULL\` | 모임 공간 정원 **8명 도달**(\`currentMembers >= 8\`)로 신규 참가 불가 (\`MEETING_JOIN_CLOSED\` 이후 검사) | 정원 마감 안내 후 기존 모임원이면 PIN 재입장 탭 유도 |
-| 409 | \`NICKNAME_TAKEN\` | 동일 모임 공간 내 닉네임 중복 | 다른 닉네임 입력 유도 |
+| 409 | \`NICKNAME_TAKEN\` | 동일 모임 공간 내 닉네임 중복 (생성·참가·프로필 수정) | 다른 닉네임 입력 유도 |
 | 409 | \`MEETING_JOIN_CLOSED\` | \`VOTE_CLOSED\` 이후 상태로 신규 모임원 참가 불가 (만석과 동시에 겹치면 \`SPACE_FULL\`보다 우선 반환) | 신규 참가 불가 안내 후 기존 모임원 PIN 재입장 유도 |
 | 409 | \`MEETING_INPUT_CLOSED\` | \`COLLECTING\` 상태가 아니어서 출발지·취향·장소 제안 수정 불가 | 최신 상태(\`GET /api/me\`) 다시 조회해 읽기 전용/투표 화면으로 전환 |
 | 409 | \`MEETING_SHARE_CLOSED\` | \`VOTE_CLOSED\` 이후 상태로 초대 공유 기록 불가 | 최신 상태(\`GET /api/me\`) 다시 조회해 현재 단계 화면으로 전환 |
+| 409 | \`MEETING_ALREADY_ENDED\` | \`ENDED\` 상태 모임 회차의 \`meetingName\` 또는 \`scheduledAt\` 수정 시도 (\`spaceName\` 단독 수정은 허용) | 종료된 모임 안내 및 수정 차단 |
 | 413 | \`PAYLOAD_TOO_LARGE\` | 업로드 파일 **5 MiB 도달/초과**(\`>= 5,242,880\` 바이트, 허용은 5 MiB 미만), 또는 JSON/URL-encoded 기본 본문 한도(100 KiB) 초과 | 5 MiB 미만 이미지 선택 또는 요청 크기 축소 안내 |
 | 415 | \`UNSUPPORTED_MEDIA_TYPE\` | 업로드에서 \`multipart/form-data\` 외의 \`multipart/*\` 타입 요청, 또는 지원하지 않는 본문 인코딩·문자셋 | \`FormData\`로 올바른 \`Content-Type\` 전송 확인 |
 | 429 | \`PIN_ATTEMPTS_EXCEEDED\` | \`roomId + profileId\` 기준 IP 가드·Zod 통과 후 PIN 검증 전 차감. 60초 창 내 1~5회 실패는 \`401 INVALID_PIN\`, 5회차에 60초 잠금 재고정 후 **6회차 시도부터 PIN이 맞아도 \`429\`** 반환 | \`Retry-After\` 헤더(읽힐 때) 또는 60초 대기 후 재입력 유도 |
 | 429 | \`TOO_MANY_REQUESTS\` | IP 기준 분당 레이트 리밋 초과 (PIN 엔드포인트에서는 IP 가드가 먼저 걸리면 이 코드 반환) | \`Retry-After\` 헤더(읽힐 때) 또는 잠시 대기 후 재시도 안내 |
-| 500 / 502 / 503 | \`INTERNAL_SERVER_ERROR\` | 서버 예외·DB 오류(500), 외부 스토리지 장애·10초 타임아웃(502), 서버 보안/저장소 설정 누락(503) | \`code\` 기준으로 "일시적인 오류가 발생했습니다." 안내 및 재시도 버튼 제공 |
+| 500 / 502 / 503 | \`INTERNAL_SERVER_ERROR\` | 서버 예외·DB 오류(500), Supabase Storage 장애·10초 타임아웃 또는 카카오 장소 검색 장애·5초 타임아웃(502), 서버 보안/저장소/카카오 키(\`KAKAO_REST_API_KEY\`, \`KAKAO_ADMIN_KEY\`) 설정 누락(503) | \`code\` 기준으로 "일시적인 오류가 발생했습니다." 안내 및 재시도 버튼 제공 |
 
 ---
 
@@ -233,9 +236,10 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
 
 ## 4. 화면별 API 호출 순서 & 스페이스/프로필 전환 규약
 
-- **모임 개설**: (선택) \`GET /api/nicknames/random\` · \`POST /api/uploads/profile-photo\` → \`POST /api/spaces\` (세션 쿠키 발급, 기존 쿠키 미폐기) → 내 입력 저장 \`PUT /api/spaces/:roomId/my-input\` → 카카오톡 공유 연동
-- **초대 링크 신규 참가**: \`GET /api/spaces/:roomId\`(초대장·\`isFull\`·상태 확인) → (선택) \`GET /api/nicknames/random?roomId=:roomId\` · \`POST /api/uploads/profile-photo\` → \`POST /api/spaces/:roomId/profiles\` (기존 세션 폐기 후 새 쿠키 발급) → \`PUT /api/spaces/:roomId/my-input\`
+- **모임 개설**: (선택) \`GET /api/nicknames/random\` · \`POST /api/uploads/profile-photo\` → \`POST /api/spaces\` (세션 쿠키 발급, 기존 쿠키 미폐기) → (선택) \`GET /api/places/search\` → 내 입력 저장 \`PUT /api/spaces/:roomId/my-input\` → 카카오톡 공유 연동
+- **초대 링크 신규 참가**: \`GET /api/spaces/:roomId\`(초대장·\`isFull\`·상태 확인) → (선택) \`GET /api/nicknames/random?roomId=:roomId\` · \`POST /api/uploads/profile-photo\` → \`POST /api/spaces/:roomId/profiles\` (기존 세션 폐기 후 새 쿠키 발급) → (선택) \`GET /api/places/search\` → \`PUT /api/spaces/:roomId/my-input\`
 - **기존 모임원 PIN 재입장**: \`GET /api/spaces/:roomId/profiles\`(프로필 목록 선택) → \`POST /api/spaces/:roomId/session\`(PIN 검증·기존 세션 폐기 후 새 쿠키 발급, 정원·상태 무관 허용) → \`GET /api/spaces/:roomId/my-input\` (참고: 입력 **수정** \`PUT\`은 \`COLLECTING\`에서만 허용)
+- **프로필 · 모임 설정 수정**: 내 닉네임·사진 변경 \`PATCH /api/me\` (사진 삭제는 \`photoUrl: null\`), 모임장 전용 공간명·모임명·일시 변경 \`PATCH /api/spaces/:roomId\`
 - **새로고침 / 앱 재진입 복원**: \`GET /api/me\` → \`200\`이면 \`profile\`, \`space\`, \`meeting\`(\`null\`일 수도 있는 정상 200)으로 화면 복원, \`401 UNAUTHENTICATED\`면 비로그인 처리
 - **다중 스페이스 · 프로필 전환**: 동일 API 호스트에서는 \`swyp_session\` 쿠키가 1개만 유지됩니다. \`GET /api/me\`로 현재 쿠키 소속 \`space.id\`를 확인하고, 다른 공간(\`403 SPACE_ACCESS_DENIED\`)이나 다른 프로필로 전환할 때는 필요 시 \`DELETE /api/session\`(204) 후 대상 공간의 신규 참가/PIN 재입장을 호출하고 \`GET /api/me\`를 다시 조회하세요.
 - **지난 모임 히스토리**: \`GET /api/spaces/:roomId/history\` (최근 1년 이내 \`ENDED\` 모임, 없으면 \`items: []\`)
@@ -245,19 +249,19 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
 
 ## 5. 실시간 이벤트 (Socket.IO — 카카오톡 공유 완료 수신)
 
-모임장이 카카오톡 공유를 완료하면 카카오 서버가 \`POST /api/webhooks/kakao-share\`를 호출하고, 백엔드가 구독 중인 프론트엔드 클라이언트에 Socket.IO 이벤트를 전파합니다.
+모임장이 카카오톡 공유를 완료하면 카카오 서버가 \`POST /api/webhooks/kakao-share\`를 호출하고, 백엔드가 구독 중인 프론트엔드 클라이언트에 Socket.IO 이벤트를 전파합니다. (카카오 디벨로퍼스 콘솔에는 웹훅 URL \`https://<api-domain>/api/webhooks/kakao-share\`를 **POST 메서드**로 등록해야 하며, 카카오 사양상 3초 이내 2xx 응답이 필요합니다.)
 
 - **연결 & 권장 순서**:
   1. \`socket.on('kakao:share:success', handler)\` 리스너 먼저 등록
   2. Socket.IO 클라이언트(\`socket.io-client\`)로 API 서버 루트(\`path: '/socket.io'\`) 연결
-  3. \`kakao:share:subscribe\`에 **문자열 \`roomId\`(UUID)** emit 후 ack \`{ subscribed: true, spaceId }\` 확인 (UUID 형식과 실제 공간 존재 여부를 검증하며, 잘못된 형식이거나 존재하지 않는 공간이면 \`{ subscribed: false }\`)
+  3. \`kakao:share:subscribe\`에 **문자열 \`roomId\`(UUID)** emit 후 ack \`{ subscribed: true, spaceId }\` 확인 (UUID 형식과 실제 공간 존재 여부만 검증하며 세션·공간 멤버십은 확인하지 않음. 잘못된 형식이거나 존재하지 않는 공간이면 \`{ subscribed: false }\`)
   4. 카카오 공유 SDK 호출 (\`serverCallbackArgs: { shareRequestId: roomId }\`)
 - **CORS 검증**:
   - HTTP CORS는 브라우저 응답 접근 허용 헤더를 제어하고, Socket.IO는 연결 요청(\`allowRequest\`) 시 \`CORS_ORIGINS\` 목록으로 Origin을 직접 검증합니다(Origin 헤더가 없는 비브라우저 클라이언트는 허용, \`CORS_ORIGINS\`에 \`*\` 포함 시 소켓만 \`credentials: false\`로 처리).
   - 미허용 Origin은 연결이 거부되며 클라이언트에는 전송 방식에 따라 \`websocket error\` / \`xhr poll error\` 등 다양한 \`connect_error\` 메시지가 전달될 수 있으므로 **메시지 문자열로 분기하지 말고 \`connect_error\` 이벤트 기준으로 처리하세요.**
 - **수신 이벤트 (\`kakao:share:success\`)**:
-  - 이 이벤트는 웹훅(\`POST /api/webhooks/kakao-share\`) 처리 경로에서만 발행되며, \`sharedAt\`, \`votingAutoStartAt\`, \`chatType\`은 상황에 따라 \`null\`일 수 있습니다.
-  - 웹훅 중복 방지는 \`X-Kakao-Resource-ID\`가 전달되고 Redis가 가용(300ms 내 응답)할 때만 동작하므로 프론트엔드 수신 핸들러도 멱등하게 처리하세요.
+  - 이 이벤트는 웹훅(\`POST /api/webhooks/kakao-share\`) 처리 경로에서만 발행되며(웹훅 요청에는 세션 정보가 없어 검증된 콜백은 공유 기록 시 \`isHost: true\` 기준으로 처리), \`sharedAt\`, \`votingAutoStartAt\`, \`chatType\`은 상황에 따라 \`null\`일 수 있습니다.
+  - 웹훅 중복 방지는 \`X-Kakao-Resource-ID\`가 전달되고 Redis가 가용(개별 조회·저장 명령당 300ms 내 응답)할 때만 동작하므로 프론트엔드 수신 핸들러도 멱등하게 처리하세요.
   \`\`\`json
   {
     "spaceId": "550e8400-e29b-41d4-a716-446655440000",
@@ -292,10 +296,13 @@ export function setupSwagger(
     .setVersion('0.0.1')
     .addTag(
       'Space',
-      '모임 공간 생성, 초대장 조회, 신규 참가, PIN 재입장, 출발지·취향·장소 제안, 공유 기록, 히스토리 조회',
+      '모임 공간 생성, 초대장 조회, 랜덤 닉네임 추천, 신규 참가, PIN 재입장, 모임·공간 설정 수정, 출발지·취향·장소 제안, 공유 기록, 히스토리 조회',
     )
     .addTag('Place', '카카오 로컬 키워드 장소 검색 프록시')
-    .addTag('Auth', '현재 세션 복원(/api/me) 및 로그아웃(/api/session)')
+    .addTag(
+      'Auth',
+      '현재 세션 복원(/api/me), 내 프로필 수정(PATCH /api/me), 로그아웃(/api/session)',
+    )
     .addTag('Upload', '프로필 사진 이미지 업로드 (Supabase Storage)')
     .addTag(
       'Webhook',
@@ -335,6 +342,7 @@ export function setupSwagger(
           ErrorResponseDto,
           ErrorDetailDto,
           MeMeetingDto,
+          SpaceMeetingSummaryDto,
           MyInputStartingPointDto,
           MyInputProposedPlaceDto,
         ],

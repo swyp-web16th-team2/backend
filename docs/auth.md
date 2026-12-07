@@ -1,4 +1,19 @@
-# 인증 설계: 무로그인 프로필 + PIN 세션
+# 인증 설계 및 구현 현황: 무로그인 프로필 + PIN 세션
+
+> **[현행화 안내 (`SW2-131` 구현 완료 기준)]**  
+> 아래 1~9절에는 `SW2-124` 최초 설계안 원문이 보존되어 있으며, **실제 구현으로 확정·변경된 사항**은 다음과 같습니다:
+> - **PIN 해시**: `Argon2id` 대신 **`scrypt` + 프로필별 16바이트 random salt + `HMAC-SHA256(PIN_PEPPER)`** (`src/modules/auth/pin-hash.ts`)
+> - **세션 만료**: **`7일` 슬라이딩 만료 + 최초 발급 시점 기준 `30일` 최대 상한** (`min(현재 + 7일, 최초 생성 + 30일)`)
+> - **PIN 제한**: **IP 기준 분당 20회**(`TOO_MANY_REQUESTS`) + **공간·프로필(`roomId + profileId`) 기준 60초 내 5회 실패 시 60초 잠금**(`PIN_ATTEMPTS_EXCEEDED`)
+> - **모임장 식별 & 스키마**: `Profile.role` 컬럼 대신 **`Space.ownerProfileId`**로 모임장을 식별하며, `scheduledAt`·`expectedMembers`·상태(`COLLECTING`~`ENDED`)는 **`Meeting`** 모델에 저장 (`prisma/schema.prisma`)
+> - **API 경로 차이**:
+>   - 내 프로필 수정: 초안 `PATCH /api/me/profile` → **실제 구현 `PATCH /api/me`**
+>   - 모임 설정 수정: `PATCH /api/spaces/:roomId` 구현 완료 (모임장 아닐 시 `FORBIDDEN` 대신 **`403 HOST_ONLY_ACTION`**)
+>   - 공개 프로필 목록 (`GET /api/spaces/:roomId/profiles`): `{ id, nickname, photoUrl, isHost, joinedAt }` 반환
+>   - 로그아웃 (`DELETE /api/session`): 쿠키가 없거나 만료돼도 **`204 No Content`** 반환
+>   - 프로필 사진 업로드 (`POST /api/uploads/profile-photo`): 서버 경유 업로드 후 공개 `photoUrl` 반환 방식 확정
+>   - 쿠키 `SameSite`: 프론트 선개발 기간(`github.io` ↔ `duckdns.org`)에는 `SESSION_COOKIE_SAME_SITE=none`(Secure 강제)을 사용하며, 도메인 통합 후 `lax`로 복구 예정 (`infra/apps/backend/deployment.yaml`)
+> - 정확한 최신 HTTP 계약은 `/api/docs` (Swagger)를 기준으로 확인하세요.
 
 이 문서는 **SW2-124(비회원 링크 참여 인증 방식 설계)** 의 설계안입니다. Riido task의 원래 문구는 "게스트 토큰/초대코드 설계안과 보안 검토"였는데, 이후 팀에서 **로그인 없이 스페이스 안 프로필 + 4자리 PIN**으로 참여자를 식별하는 방향이 논의되어 그 기준으로 정리했습니다.
 

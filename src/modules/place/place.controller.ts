@@ -46,23 +46,37 @@ export class PlaceController {
   @ApiQuery({
     name: 'q',
     required: true,
-    type: String,
-    example: '서울숲',
-    description: '장소·역·지역 검색어 (1~100자)',
+    schema: {
+      type: 'string',
+      minLength: 1,
+      maxLength: 100,
+      example: '서울숲',
+    },
+    description: '장소·역·지역 검색어 (앞뒤 공백 제거 후 1~100자)',
   })
   @ApiQuery({
     name: 'page',
     required: false,
-    type: Number,
-    example: 1,
-    description: '페이지 번호 (1~45, 기본 1)',
+    schema: {
+      type: 'integer',
+      minimum: 1,
+      maximum: 45,
+      default: 1,
+      example: 1,
+    },
+    description: '페이지 번호 (정수 1~45, 기본 1)',
   })
   @ApiQuery({
     name: 'size',
     required: false,
-    type: Number,
-    example: 15,
-    description: '페이지당 결과 수 (1~15, 기본 15)',
+    schema: {
+      type: 'integer',
+      minimum: 1,
+      maximum: 15,
+      default: 15,
+      example: 15,
+    },
+    description: '페이지당 결과 수 (정수 1~15, 기본 15)',
   })
   @ApiOkResponse({
     description: '장소 검색 결과 목록 및 페이지 메타 정보',
@@ -86,7 +100,7 @@ export class PlaceController {
   )
   @ApiMaskedServerErrorResponse(
     503,
-    '장소 검색 API 키(`KAKAO_REST_API_KEY`) 또는 세션 쿠키(`PIN_PEPPER`) 설정 누락. HTTP 상태는 503이지만 5xx 마스킹 정책에 따라 본문 `code`는 `INTERNAL_SERVER_ERROR`로 내려옵니다.',
+    '카카오 로컬 검색 API 키(`KAKAO_REST_API_KEY`) 누락 또는 세션 쿠키 설정(`SESSION_COOKIE_SAME_SITE`) 오류. HTTP 상태는 503이지만 5xx 마스킹 정책에 따라 본문 `code`는 `INTERNAL_SERVER_ERROR`로 내려옵니다.',
   )
   async searchPlaces(
     @Query(new ZodValidationPipe(placeSearchQuerySchema))
