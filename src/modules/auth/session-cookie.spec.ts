@@ -57,4 +57,58 @@ describe('session-cookie', () => {
       );
     }
   });
+
+  it('sameSite가 none이면 development/test 환경에서도 Secure를 강제한다', () => {
+    const cookie = vi.fn();
+    const clearCookie = vi.fn();
+    const res = { cookie, clearCookie } as unknown as Response;
+
+    setSessionCookie(res, 'raw-token', { nodeEnv: 'test', sameSite: 'none' });
+    clearSessionCookie(res, { nodeEnv: 'development', sameSite: 'NONE' });
+
+    expect(cookie).toHaveBeenCalledWith(
+      SESSION_COOKIE_NAME,
+      'raw-token',
+      expect.objectContaining({
+        httpOnly: true,
+        sameSite: 'none',
+        secure: true,
+        path: '/api',
+      }),
+    );
+    expect(clearCookie).toHaveBeenCalledWith(
+      SESSION_COOKIE_NAME,
+      expect.objectContaining({
+        httpOnly: true,
+        sameSite: 'none',
+        secure: true,
+        path: '/api',
+      }),
+    );
+  });
+
+  it('sameSite가 strict면 strict로 설정하고, 잘못된 값이면 503 예외를 던진다', () => {
+    const cookie = vi.fn();
+    const res = { cookie } as unknown as Response;
+
+    setSessionCookie(res, 'raw-token', {
+      nodeEnv: 'production',
+      sameSite: 'strict',
+    });
+    expect(cookie).toHaveBeenCalledWith(
+      SESSION_COOKIE_NAME,
+      'raw-token',
+      expect.objectContaining({
+        sameSite: 'strict',
+        secure: true,
+      }),
+    );
+
+    expect(() =>
+      setSessionCookie(res, 'raw-token', {
+        nodeEnv: 'production',
+        sameSite: 'invalid',
+      }),
+    ).toThrow('세션 쿠키 설정이 올바르지 않습니다.');
+  });
 });

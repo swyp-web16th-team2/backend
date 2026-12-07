@@ -17,7 +17,7 @@
 - 응답 DTO는 `{ ...entity }` 스프레드 금지, 모든 필드를 1개씩 명시 매핑하고 `pinHash`·`tokenHash`는 절대 반환하지 않는다.
 - 모든 입력 검증 실패는 `ZodValidationPipe`로 `400 VALIDATION_ERROR` 반환.
 - `spaceName`·`nickname` 글자 수(2~8자)는 이모지·특수문자(`SPEC-001`)를 정확히 세기 위해 `Intl.Segmenter` 그래핌 클러스터 기준으로 검증한다.
-- 세션 쿠키: `swyp_session`, `HttpOnly`, `SameSite=Lax`, `Path=/api`, `Secure: NODE_ENV !== 'development' && NODE_ENV !== 'test'`, TTL 7일(사용 시 갱신).
+- 세션 쿠키: `swyp_session`, `HttpOnly`, `SameSite` 기본 `Lax`(`SESSION_COOKIE_SAME_SITE=lax|strict|none` 전환 가능), `Path=/api`, `Secure: sameSite === 'none' || (NODE_ENV !== 'development' && NODE_ENV !== 'test')`, TTL 7일(사용 시 갱신, 절대 상한 30일).
 - `PIN_PEPPER`: `NODE_ENV`가 `development`·`test`가 아니면(미설정 포함) 미설정 시 PIN 해시/검증 호출 시 `503 PIN_PEPPER_NOT_CONFIGURED`로 fail-closed(앱 부팅·`/health`는 중단하지 않음).
 - `Dockerfile`이 `node:22-alpine` + `--ignore-scripts`이므로 네이티브 C++ 애드온(`argon2`, `bcrypt`)을 추가하지 않고 `node:crypto` `scrypt`를 사용한다.
 
