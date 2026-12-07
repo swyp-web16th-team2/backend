@@ -119,7 +119,7 @@ describe('Swagger 설정 (e2e)', () => {
       });
     });
 
-    it('모든 엔드포인트의 에러 스키마·통신 실패 가이드·DTO/요청 메타데이터 및 18개 operation 계약이 일관되게 생성된다', async () => {
+    it('모든 엔드포인트의 에러 스키마·통신 실패 가이드·DTO/요청 메타데이터 및 19개 operation 계약이 일관되게 생성된다', async () => {
       const res = await request(app.getHttpServer())
         .get('/api/docs-json')
         .expect(200);
@@ -344,6 +344,18 @@ describe('Swagger 설정 (e2e)', () => {
           method: 'delete',
           expectedStatuses: ['204', '500', '503'],
           expectedErrorCodes: ['INTERNAL_SERVER_ERROR'],
+        },
+        {
+          path: '/api/nicknames/random',
+          method: 'get',
+          expectedStatuses: ['200', '400', '404', '429', '500'],
+          expectedErrorCodes: [
+            'VALIDATION_ERROR',
+            'SPACE_NOT_FOUND',
+            'TOO_MANY_REQUESTS',
+            'INTERNAL_SERVER_ERROR',
+          ],
+          rateLimit: 60,
         },
         {
           path: '/api/spaces',
