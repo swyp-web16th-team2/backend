@@ -27,12 +27,14 @@ export class SpaceMeetingSummaryDto {
   scheduledAt!: string;
 
   @ApiProperty({
+    type: 'integer',
     example: 4,
     description: '모임장이 설정한 목표 예상 인원 (2~8명)',
   })
   expectedMembers!: number;
 
   @ApiProperty({
+    type: 'integer',
     example: 1,
     description: '현재 모임 공간에 가입한 실제 참여자 수 (최대 8명)',
   })
@@ -62,6 +64,7 @@ export class SpaceHostProfileDto {
 
   @ApiProperty({
     type: String,
+    format: 'uri',
     nullable: true,
     example:
       'https://yiuhwvartiqlgtsuidag.supabase.co/storage/v1/object/public/profile-photos/profiles/550e8400-e29b-41d4-a716-446655440000.png',
@@ -157,6 +160,7 @@ export class SpaceProfileListItemDto {
 
   @ApiProperty({
     type: String,
+    format: 'uri',
     nullable: true,
     example:
       'https://yiuhwvartiqlgtsuidag.supabase.co/storage/v1/object/public/profile-photos/profiles/550e8400-e29b-41d4-a716-446655440000.png',

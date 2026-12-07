@@ -12,6 +12,7 @@ import {
   ApiHeader,
   ApiOkResponse,
   ApiOperation,
+  ApiSecurity,
   ApiTags,
 } from '@nestjs/swagger';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
@@ -40,23 +41,18 @@ export class KakaoShareWebhookController {
   @Post()
   @HttpCode(HttpStatus.OK)
   @UseGuards(KakaoWebhookAuthGuard)
+  @ApiSecurity('kakao_admin_key')
   @ApiConsumes('application/json', 'application/x-www-form-urlencoded')
   @ApiOperation({
     summary: '카카오톡 공유 웹훅 수신 (카카오 서버 콜백 전용)',
     description:
-      '**프론트엔드에서 직접 호출하는 API가 아니며**, 카카오 플랫폼 서버가 카카오톡 공유 완료 후 전송하는 콜백(JSON 또는 `application/x-www-form-urlencoded`)을 수신합니다. 프론트엔드는 카카오 공유 SDK 호출 시 `serverCallbackArgs: { shareRequestId: roomId }`를 전달하고, Socket.IO `kakao:share:subscribe` 이벤트로 `roomId`를 구독한 뒤 서버의 `kakao:share:success` 이벤트를 수신해 UI를 갱신하세요.',
-  })
-  @ApiHeader({
-    name: 'Authorization',
-    required: true,
-    description: '카카오 어드민 키 인증 헤더 (`KakaoAK <KAKAO_ADMIN_KEY>`)',
-    example: 'KakaoAK your-kakao-admin-key',
+      '**프론트엔드에서 직접 호출하는 API가 아니며**, 카카오 플랫폼 서버가 카카오톡 공유 완료 후 전송하는 콜백(JSON 또는 `application/x-www-form-urlencoded`)을 수신합니다. 프론트엔드는 ① `kakao:share:success` 리스너 등록 → ② Socket.IO 연결 → ③ `kakao:share:subscribe`에 **문자열 `roomId`** emit 후 `{ subscribed: true, spaceId }` ack 확인 → ④ 카카오 공유 SDK 호출 시 `serverCallbackArgs: { shareRequestId: roomId }` 전달 순서로 연동하세요. `X-Kakao-Resource-ID`, `CHAT_TYPE`, `HASH_CHAT_ID`는 카카오 콜백 사양상 전달될 수 있지만 서버 구현상 선택 값입니다(중복 방지는 `X-Kakao-Resource-ID`가 있고 Redis가 300ms 내 응답할 때만 동작).',
   })
   @ApiHeader({
     name: 'X-Kakao-Resource-ID',
     required: false,
     description:
-      '카카오 웹훅 고유 리소스 ID (24시간 Redis 중복 재전송 방지용, Redis 장애 시 fail-open으로 통과)',
+      '카카오 웹훅 고유 리소스 ID (선택, 24시간 Redis 중복 재전송 방지용 — 헤더 누락·Redis 미준비/300ms 타임아웃 시 fail-open으로 통과)',
     example: 'kakao-resource-id-12345',
   })
   @ApiOkResponse({

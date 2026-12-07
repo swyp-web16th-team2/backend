@@ -17,7 +17,7 @@ export const createSpaceRequestSchema = z
       })
       .meta({
         description:
-          '모임 약속 일시 (타임존 오프셋 포함 ISO 8601 형식 필수, 예: `+09:00` 또는 `Z`)',
+          '모임 약속 일시 (타임존 오프셋 포함 ISO 8601 형식 필수, 예: `2026-12-20T18:00:00+09:00` → 응답은 UTC `2026-12-20T09:00:00.000Z`로 반환). 오프셋이 없는 `<input type="datetime-local">` 원문은 400으로 거부됩니다.',
         examples: ['2026-12-20T18:00:00+09:00'],
       }),
     expectedMembers: z
@@ -42,6 +42,19 @@ export const createSpaceRequestSchema = z
   })
   .meta({
     description: '모임 공간 및 초기 모임 생성 요청 본문',
+    examples: [
+      {
+        spaceName: '강남번개',
+        scheduledAt: '2026-12-20T18:00:00+09:00',
+        expectedMembers: 4,
+        host: {
+          nickname: '윤하',
+          pin: '0123',
+          photoUrl:
+            'https://yiuhwvartiqlgtsuidag.supabase.co/storage/v1/object/public/profile-photos/profiles/550e8400-e29b-41d4-a716-446655440000.png',
+        },
+      },
+    ],
   });
 
 export type CreateSpaceRequestBody = z.infer<typeof createSpaceRequestSchema>;

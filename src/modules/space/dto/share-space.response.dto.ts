@@ -31,7 +31,7 @@ export class SpaceShareResponseDto {
     nullable: true,
     example: '2026-12-09T06:00:00.000Z',
     description:
-      '`sharedAt` 기준 48시간 뒤 자동 투표 전환 예정 시각 (ISO 8601 UTC, `sharedAt`이 `null`이면 `null`)',
+      '`sharedAt + 48시간`으로 계산된 자동 투표 전환 예정 시각 (서버 계산 값, ISO 8601 UTC, `sharedAt`이 `null`이면 `null`)',
   })
   votingAutoStartAt!: string | null;
 }

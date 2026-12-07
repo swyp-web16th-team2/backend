@@ -9,7 +9,7 @@ export const spaceNameSchema = z
   })
   .meta({
     description:
-      '모임 공간 및 첫 모임 이름 (앞뒤 공백 제거 후 2~8자, 이모지 1개는 1자로 계산)',
+      '모임 공간 및 첫 모임 이름 (앞뒤 공백 제거 후 사용자 인식 문자(grapheme) 2~8자, 이모지 1개는 1자로 계산)',
     examples: ['강남번개'],
   });
 
@@ -21,7 +21,7 @@ export const nicknameSchema = z
   })
   .meta({
     description:
-      '모임 공간 내 참여자 닉네임 (앞뒤 공백 제거 후 2~8자, 이모지 1개는 1자로 계산, 공간 내 중복 불가)',
+      '모임 공간 내 참여자 닉네임 (앞뒤 공백 제거 후 사용자 인식 문자(grapheme) 2~8자, 이모지 1개는 1자로 계산, 공간 내 중복 불가)',
     examples: ['윤하'],
   });
 
@@ -30,8 +30,9 @@ export const pinSchema = z
   .trim()
   .regex(/^[0-9]{4}$/, 'PIN은 숫자 4자리여야 합니다.')
   .meta({
-    description: '재입장 인증용 숫자 4자리 PIN (앞뒤 공백 제거 후 숫자 4자리)',
-    examples: ['1234'],
+    description:
+      '재입장 인증용 숫자 4자리 PIN (앞뒤 공백 제거 후 숫자 4자리, 앞자리 `0`이 사라지지 않도록 반드시 문자열로 전송)',
+    examples: ['0123'],
   });
 
 export const photoUrlSchema = z

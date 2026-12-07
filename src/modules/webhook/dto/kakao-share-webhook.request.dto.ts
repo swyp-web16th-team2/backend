@@ -15,7 +15,7 @@ export const kakaoShareWebhookRequestSchema = z
       .optional()
       .meta({
         description:
-          '카카오톡 공유 채팅방 유형 (선택, 예: DirectChat, MultiChat, MemoChat, OpenDirectChat, OpenMultiChat)',
+          '카카오톡 공유 채팅방 유형 (카카오 콜백 사양상 전달될 수 있으며 서버 검증은 선택 문자열, 예: DirectChat, MultiChat, MemoChat, OpenDirectChat, OpenMultiChat)',
         examples: ['DirectChat'],
       }),
     HASH_CHAT_ID: z
@@ -24,13 +24,21 @@ export const kakaoShareWebhookRequestSchema = z
       .min(1)
       .optional()
       .meta({
-        description: '카카오가 전달하는 채팅방 해시 ID (선택)',
+        description:
+          '카카오가 전달하는 채팅방 해시 ID (카카오 콜백 사양상 전달될 수 있으며 서버 검증은 선택 문자열)',
         examples: ['hash-chat-id-example'],
       }),
   })
   .meta({
     description:
       '카카오톡 공유 웹훅 요청 본문 (JSON 또는 application/x-www-form-urlencoded)',
+    examples: [
+      {
+        shareRequestId: '550e8400-e29b-41d4-a716-446655440000',
+        CHAT_TYPE: 'DirectChat',
+        HASH_CHAT_ID: 'hash-chat-id-example',
+      },
+    ],
   });
 
 export type KakaoShareWebhookRequestBody = z.infer<

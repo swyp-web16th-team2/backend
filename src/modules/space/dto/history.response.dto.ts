@@ -57,14 +57,17 @@ export class SpaceHistoryItemDto {
   endedAt!: string | null;
 
   @ApiProperty({
+    type: 'integer',
     example: 3,
     description: '모임장이 설정했던 목표 예상 인원',
   })
   expectedMembers!: number;
 
   @ApiProperty({
+    type: 'integer',
     example: 3,
-    description: '해당 모임에 실제로 입력을 제출한 참여자 수',
+    description:
+      '해당 모임에 입력 레코드를 제출한 참여자 수 (실제 오프라인 참석 인원과 다를 수 있음)',
   })
   participantCount!: number;
 
@@ -86,7 +89,7 @@ export class SpaceHistoryResponseDto {
   @ApiProperty({
     type: [SpaceHistoryItemDto],
     description:
-      '최근 1년 이내 종료(`ENDED`)된 모임 이력 목록 (`scheduledAt` 최신순 정렬, 없으면 빈 배열 `[]`)',
+      'UTC 기준 최근 1년(`endedAt`이 있으면 `endedAt`, `null`이면 `scheduledAt` 기준) 이내 종료(`ENDED`)되고 확정 장소 정보가 있는 모임 이력 목록 (`scheduledAt` 내림차순, 동률 시 `createdAt` 내림차순 정렬, 없으면 빈 배열 `[]`)',
   })
   items!: SpaceHistoryItemDto[];
 }

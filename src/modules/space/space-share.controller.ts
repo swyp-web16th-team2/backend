@@ -19,6 +19,7 @@ import {
 } from '../../common/guards/rate-limit.guard.js';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import {
+  ApiCookieConfigServiceUnavailableResponse,
   ApiErrorResponse,
   ApiInternalServerErrorDocResponse,
   ApiRateLimitErrorResponse,
@@ -50,7 +51,7 @@ export class SpaceShareController {
   @ApiOperation({
     summary: '초대 링크 공유 완료 기록',
     description:
-      '초대 링크 복사/공유 완료 시 또는 Socket.IO 재연결 후 공유 상태 동기화 시 호출합니다. `COLLECTING` 상태에서 모임장이 처음 호출할 때만 `sharedAt`을 1회 기록하고 48시간 뒤 자동 투표 전환 시각(`votingAutoStartAt`)을 반환하며, 모임원이 호출하거나 이미 기록된 뒤 재호출하면 기존 상태를 그대로 반환합니다(요청 본문 없음).',
+      '초대 링크 복사/공유가 실제로 완료되었을 때만 호출하세요(요청 본문 없음). `COLLECTING` 상태에서 모임장이 처음 공유할 때만 `sharedAt`을 1회 기록하고 계산된 `votingAutoStartAt`(`sharedAt + 48시간`)을 반환합니다. 모임원 호출이나 이미 `sharedAt`이 기록된 뒤 재호출 시에는 기존 값을 유지하며, `VOTING` 상태에서 기존 기록이 없었다면 모임장 호출도 `null`을 반환하고, `VOTE_CLOSED`·`CONFIRMED`·`ENDED` 상태에서는 `409 MEETING_SHARE_CLOSED`를 반환합니다. **주의: 모임장이 미공유 상태일 수 있으므로 소켓 재연결 시 자동으로 호출하지 마세요.**',
   })
   @ApiParam({
     name: 'roomId',
@@ -59,8 +60,48 @@ export class SpaceShareController {
     description: '모임 공간 ID (UUID)',
   })
   @ApiOkResponse({
-    description: '초대 공유 상태 반환',
+    description: '초대 공유 상태 반환 (역할·모임 상태별 4가지 응답)',
     type: SpaceShareResponseDto,
+    examples: {
+      memberBeforeHostShare: {
+        summary: '모임장 공유 전에 일반 모임원이 호출한 경우',
+        value: {
+          spaceId: '550e8400-e29b-41d4-a716-446655440000',
+          meetingId: '660e8400-e29b-41d4-a716-446655440000',
+          sharedAt: null,
+          votingAutoStartAt: null,
+        },
+      },
+      hostFirstShareInCollecting: {
+        summary: 'COLLECTING 상태에서 모임장이 최초로 공유 기록한 경우',
+        value: {
+          spaceId: '550e8400-e29b-41d4-a716-446655440000',
+          meetingId: '660e8400-e29b-41d4-a716-446655440000',
+          sharedAt: '2026-12-07T06:00:00.000Z',
+          votingAutoStartAt: '2026-12-09T06:00:00.000Z',
+        },
+      },
+      alreadyShared: {
+        summary:
+          '이미 기록된 뒤 재호출하거나 모임원이 후속 호출한 경우 (기존 시각 유지)',
+        value: {
+          spaceId: '550e8400-e29b-41d4-a716-446655440000',
+          meetingId: '660e8400-e29b-41d4-a716-446655440000',
+          sharedAt: '2026-12-07T06:00:00.000Z',
+          votingAutoStartAt: '2026-12-09T06:00:00.000Z',
+        },
+      },
+      votingWithoutPriorShare: {
+        summary:
+          'VOTING 상태에서 이전 공유 기록이 없는 경우 (모임장도 null 반환)',
+        value: {
+          spaceId: '550e8400-e29b-41d4-a716-446655440000',
+          meetingId: '660e8400-e29b-41d4-a716-446655440000',
+          sharedAt: null,
+          votingAutoStartAt: null,
+        },
+      },
+    },
     headers: {
       ...SESSION_SET_COOKIE_HEADER,
       ...rateLimitSuccessHeaders(20),
@@ -93,6 +134,7 @@ export class SpaceShareController {
   })
   @ApiRateLimitErrorResponse({ limit: 20 })
   @ApiInternalServerErrorDocResponse()
+  @ApiCookieConfigServiceUnavailableResponse()
   async shareSpace(
     @Param('roomId', new ZodValidationPipe(roomIdParamSchema)) roomId: string,
     @CurrentSession() session: AuthenticatedSession,

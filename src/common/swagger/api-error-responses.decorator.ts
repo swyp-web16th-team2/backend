@@ -14,7 +14,7 @@ import { ErrorResponseDto } from './error-response.dto.js';
 export const SESSION_SET_COOKIE_HEADER: Record<string, HeaderObject> = {
   'Set-Cookie': {
     description:
-      'HttpOnly 세션 쿠키 발급 또는 슬라이딩 만료(7일, 최대 30일) 갱신 (`swyp_session=<token>; Path=/api; HttpOnly; SameSite=Lax; Secure`). 브라우저 요청 시 `credentials: "include"` 필수.',
+      'HttpOnly 세션 쿠키 발급 또는 슬라이딩 만료(`min(현재 + 7일, 최초 생성 + 30일)`) 갱신 (`swyp_session=<token>; Path=/api; HttpOnly; SameSite=Lax; Secure`). `Secure`는 `SameSite=None`이거나 `NODE_ENV`가 미설정 또는 `development`·`test` 외인 경우 자동 적용됩니다. 브라우저 요청 시 `credentials: "include"` 필수. 인증 가드가 성공한 뒤 후속 오류(400·403·404·409·429·500)가 발생해도 이미 갱신된 `Set-Cookie`가 함께 내려갈 수 있습니다.',
     schema: {
       type: 'string',
       example:
@@ -26,7 +26,7 @@ export const SESSION_SET_COOKIE_HEADER: Record<string, HeaderObject> = {
 export const SESSION_CLEAR_COOKIE_HEADER: Record<string, HeaderObject> = {
   'Set-Cookie': {
     description:
-      '브라우저에 저장된 `swyp_session` 쿠키 즉시 삭제 (`Path=/api; Max-Age=0`)',
+      '브라우저에 저장된 `swyp_session` 쿠키 즉시 삭제 (Express `res.clearCookie` 동작: `Path=/api`와 과거 `Expires=Thu, 01 Jan 1970 00:00:00 GMT` 설정, `Max-Age` 미포함)',
     schema: {
       type: 'string',
       example:
@@ -41,12 +41,12 @@ export function rateLimitSuccessHeaders(
   return {
     'X-RateLimit-Limit': {
       description:
-        '분당 허용 요청 상한 횟수 (교차 출처에서는 Access-Control-Expose-Headers 미설정으로 JS에서 읽히지 않을 수 있음)',
+        '분당 허용 요청 상한 횟수 (가드 통과 후 발생한 4xx/5xx 응답에도 포함되며, 가드 이전 파싱 오류에는 미포함. 스킴·호스트·포트가 완전히 동일한 출처이거나 프록시 노출 설정이 없으면 교차 출처 JS에서 읽히지 않을 수 있음)',
       schema: { type: 'integer', example: limit },
     },
     'X-RateLimit-Remaining': {
       description:
-        '현재 윈도우 내 남은 요청 가능 횟수 (교차 출처에서는 Access-Control-Expose-Headers 미설정으로 JS에서 읽히지 않을 수 있음)',
+        '현재 윈도우 내 남은 요청 가능 횟수 (가드 통과 후 발생한 4xx/5xx 응답에도 포함되며, 가드 이전 파싱 오류에는 미포함. 교차 출처 JS에서는 읽히지 않을 수 있음)',
       schema: { type: 'integer', example: Math.max(0, limit - 1) },
     },
   };
@@ -101,7 +101,8 @@ export function ApiValidationErrorResponse(
 
   if (options.includeMalformedJson) {
     examples.malformedJson = {
-      summary: '잘못된 JSON 본문 형식 (BAD_REQUEST)',
+      summary:
+        '잘못된 JSON 본문 형식 (BAD_REQUEST, Node/파서 버전에 따라 영어 메시지 문구가 달라질 수 있음)',
       value: {
         code: 'BAD_REQUEST',
         message: "Expected property name or '}' in JSON at position 1",
@@ -167,20 +168,23 @@ export interface ApiRateLimitErrorResponseOptions {
 export function ApiRateLimitErrorResponse(
   options: ApiRateLimitErrorResponseOptions,
 ): MethodDecorator {
+  const hasExtraLimit = Boolean(options.extraExamples);
   const headers: Record<string, HeaderObject> = {
     'Retry-After': {
-      description:
-        '재시도까지 대기할 권장 초(seconds). 교차 출처에서는 Access-Control-Expose-Headers 미설정으로 JS에서 읽히지 않을 수 있으므로 없으면 기본 대기 시간(60초)으로 폴백하세요.',
+      description: hasExtraLimit
+        ? '재시도까지 대기할 권장 초(seconds). IP 제한 초과(`TOO_MANY_REQUESTS`) 시 IP 윈도우 잔여 초, PIN 잠금(`PIN_ATTEMPTS_EXCEEDED`) 시 PIN 잠금 잔여 초(최대 60초)가 내려옵니다. 교차 출처에서는 Access-Control-Expose-Headers 미설정으로 JS에서 읽히지 않을 수 있으므로 없으면 기본 대기 시간(60초)으로 폴백하세요.'
+        : '재시도까지 대기할 권장 초(seconds). 스킴·호스트·포트가 완전히 동일한 출처가 아니면 Access-Control-Expose-Headers 미설정으로 JS에서 읽히지 않을 수 있으므로 없으면 기본 대기 시간(60초)으로 폴백하세요.',
       schema: { type: 'integer', example: 60 },
     },
     'X-RateLimit-Limit': {
       description:
-        '분당 허용 요청 상한 횟수 (교차 출처에서는 JS에서 읽히지 않을 수 있음)',
+        'IP 기준 분당 허용 요청 상한 횟수 (스킴·호스트·포트가 다르거나 프록시 노출 설정이 없으면 교차 출처 JS에서 읽히지 않을 수 있음)',
       schema: { type: 'integer', example: options.limit },
     },
     'X-RateLimit-Remaining': {
-      description:
-        '남은 요청 가능 횟수 (초과 시 `0`, 교차 출처에서는 JS에서 읽히지 않을 수 있음)',
+      description: hasExtraLimit
+        ? 'IP 기준 남은 요청 가능 횟수. IP 제한 초과(`TOO_MANY_REQUESTS`)일 때만 `0`이며, IP 한도 내에서 `PIN_ATTEMPTS_EXCEEDED`가 먼저 발생하면 남은 IP 잔여량(예: 새 IP 버킷 6번째 요청이면 `14`)이 그대로 내려옵니다.'
+        : '남은 요청 가능 횟수 (`TOO_MANY_REQUESTS` 초과 시 `0`, 교차 출처 JS에서는 읽히지 않을 수 있음)',
       schema: { type: 'integer', example: 0 },
     },
   };
@@ -241,4 +245,13 @@ export function ApiMaskedServerErrorResponse(
       message: '일시적인 오류가 발생했습니다.',
     },
   });
+}
+
+export function ApiCookieConfigServiceUnavailableResponse(
+  includePinPepper = false,
+): MethodDecorator {
+  const description = includePinPepper
+    ? '서버 보안 설정 오류 (`SESSION_COOKIE_SAME_SITE` 값 오류 또는 비개발 환경 `PIN_PEPPER` 누락). HTTP 상태는 503이지만 5xx 마스킹 정책에 따라 본문 `code`는 `INTERNAL_SERVER_ERROR`로 내려옵니다.'
+    : '서버 세션 쿠키 설정 오류 (`SESSION_COOKIE_SAME_SITE` 값이 `lax`/`strict`/`none` 외의 잘못된 값). HTTP 상태는 503이지만 5xx 마스킹 정책에 따라 본문 `code`는 `INTERNAL_SERVER_ERROR`로 내려옵니다.';
+  return ApiMaskedServerErrorResponse(503, description);
 }

@@ -67,7 +67,7 @@ export const tastesInputSchema = z
   })
   .meta({
     description:
-      '오늘의 취향 목록 (고정 30종 중 중복 없이 정확히 3개 선택 필수)',
+      '오늘의 취향 목록 (고정 30종 중 중복 없이 정확히 3개 선택 필수. 서버가 배열 순서를 정렬하지 않고 요청 순서 그대로 저장·반환합니다)',
     uniqueItems: true,
     examples: [['맛집', '카페', '야경']],
   });
@@ -102,7 +102,7 @@ export const proposedPlaceInputSchema = z
     }),
     externalPlaceId: optionalNullableTrimmedString('외부 장소 ID는', 100).meta({
       description:
-        '외부 지도 장소 ID (선택 입력, `null`/생략 가능, 빈 문자열 불가, 최대 100자. 같은 모임에 동일한 externalPlaceId 후보가 이미 있으면 기존 후보를 재사용합니다)',
+        '외부 지도 장소 ID (선택 입력, `null`/생략 가능, 빈 문자열 불가, 최대 100자. 같은 모임에 동일한 externalPlaceId 후보가 이미 있으면 기존 후보 데이터를 재사용합니다)',
       examples: ['kakao-123'],
     }),
   })
@@ -116,12 +116,32 @@ export const upsertMyInputRequestSchema = z
     tastes: tastesInputSchema,
     proposedPlace: proposedPlaceInputSchema.nullable().optional().meta({
       description:
-        '희망 장소 제안 (0~1개 선택. `null` 또는 생략 시 장소 제안 건너뛰기(`placeProposalSkipped: true`)로 저장되며, 기존 제안 후보가 다른 참여자에게 참조되지 않으면 자동 정리됨)',
+        '희망 장소 제안 (0~1개 선택. `null` 또는 생략 시 장소 제안 건너뛰기(`placeProposalSkipped: true`)로 저장되며, 기존 제안 후보가 다른 후보로 바뀌거나 제거되었을 때 그 이전 후보가 `USER` 소스이고 다른 참여자의 제안 입력 참조가 남아 있지 않으면 자동 삭제됩니다)',
     }),
   })
   .meta({
     description:
       '내 출발 위치·오늘의 취향·희망 장소 제안 일괄 저장/수정 요청 본문',
+    examples: [
+      {
+        startingPoint: {
+          name: '강남역',
+          address: '서울 강남구 강남대로 396',
+          latitude: 37.4979,
+          longitude: 127.0276,
+        },
+        tastes: ['맛집', '카페', '야경'],
+        proposedPlace: {
+          name: '서울숲공원',
+          address: '서울 성동구 뚝섬로 273',
+          category: '공원',
+          subwayLine: '서울숲역',
+          latitude: 37.5444,
+          longitude: 127.0374,
+          externalPlaceId: 'kakao-123',
+        },
+      },
+    ],
   });
 
 export type UpsertMyInputRequestBody = z.infer<

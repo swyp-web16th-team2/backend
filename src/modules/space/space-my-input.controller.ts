@@ -12,6 +12,7 @@ import {
 } from '../../common/guards/rate-limit.guard.js';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import {
+  ApiCookieConfigServiceUnavailableResponse,
   ApiErrorResponse,
   ApiInternalServerErrorDocResponse,
   ApiRateLimitErrorResponse,
@@ -55,8 +56,89 @@ export class SpaceMyInputController {
     description: '모임 공간 ID (UUID)',
   })
   @ApiOkResponse({
-    description: '내 입력 정보 조회 성공',
+    description: '내 입력 정보 조회 성공 (미입력·제안 포함·건너뛰기 상태 구분)',
     type: MyInputResponseDto,
+    examples: {
+      notSubmittedYet: {
+        summary:
+          '최초 미입력 상태 (progress에 다른 참여자 완료 수는 반영될 수 있음)',
+        value: {
+          spaceId: '550e8400-e29b-41d4-a716-446655440000',
+          meetingId: '660e8400-e29b-41d4-a716-446655440000',
+          meetingStatus: 'COLLECTING',
+          completed: false,
+          startingPoint: null,
+          tastes: [],
+          tasteCompletedAt: null,
+          proposedPlace: null,
+          placeProposalSkipped: false,
+          placeProposalCompletedAt: null,
+          progress: {
+            expectedMembers: 4,
+            completedMembers: 1,
+          },
+        },
+      },
+      completedWithPlace: {
+        summary: '출발지·취향·희망 장소 제안 모두 저장된 상태',
+        value: {
+          spaceId: '550e8400-e29b-41d4-a716-446655440000',
+          meetingId: '660e8400-e29b-41d4-a716-446655440000',
+          meetingStatus: 'COLLECTING',
+          completed: true,
+          startingPoint: {
+            name: '강남역',
+            address: '서울 강남구 강남대로 396',
+            latitude: 37.4979,
+            longitude: 127.0276,
+            completedAt: '2026-12-07T06:05:00.000Z',
+          },
+          tastes: ['맛집', '카페', '야경'],
+          tasteCompletedAt: '2026-12-07T06:05:00.000Z',
+          proposedPlace: {
+            candidateId: '880e8400-e29b-41d4-a716-446655440000',
+            name: '서울숲공원',
+            category: '공원',
+            address: '서울 성동구 뚝섬로 273',
+            subwayLine: '서울숲역',
+            latitude: 37.5444,
+            longitude: 127.0374,
+            externalPlaceId: 'kakao-123',
+          },
+          placeProposalSkipped: false,
+          placeProposalCompletedAt: '2026-12-07T06:05:00.000Z',
+          progress: {
+            expectedMembers: 4,
+            completedMembers: 2,
+          },
+        },
+      },
+      completedPlaceSkipped: {
+        summary: '희망 장소 제안을 건너뛰기로 저장한 상태',
+        value: {
+          spaceId: '550e8400-e29b-41d4-a716-446655440000',
+          meetingId: '660e8400-e29b-41d4-a716-446655440000',
+          meetingStatus: 'COLLECTING',
+          completed: true,
+          startingPoint: {
+            name: '강남역',
+            address: '서울 강남구 강남대로 396',
+            latitude: 37.4979,
+            longitude: 127.0276,
+            completedAt: '2026-12-07T06:05:00.000Z',
+          },
+          tastes: ['맛집', '카페', '야경'],
+          tasteCompletedAt: '2026-12-07T06:05:00.000Z',
+          proposedPlace: null,
+          placeProposalSkipped: true,
+          placeProposalCompletedAt: '2026-12-07T06:05:00.000Z',
+          progress: {
+            expectedMembers: 4,
+            completedMembers: 2,
+          },
+        },
+      },
+    },
     headers: {
       ...SESSION_SET_COOKIE_HEADER,
       ...rateLimitSuccessHeaders(60),
@@ -80,6 +162,7 @@ export class SpaceMyInputController {
   })
   @ApiRateLimitErrorResponse({ limit: 60 })
   @ApiInternalServerErrorDocResponse()
+  @ApiCookieConfigServiceUnavailableResponse()
   async getMyInput(
     @Param('roomId', new ZodValidationPipe(roomIdParamSchema)) roomId: string,
     @CurrentSession() session: AuthenticatedSession,
@@ -99,7 +182,17 @@ export class SpaceMyInputController {
   @ApiOperation({
     summary: '내 출발 위치·오늘의 취향·희망 장소 제안 저장/수정',
     description:
-      '출발 위치, 오늘의 취향 3개, 선택적 희망 장소(0~1개)를 단일 트랜잭션으로 저장하거나 덮어씁니다. `proposedPlace`를 `null` 또는 생략하면 건너뛰기(`placeProposalSkipped: true`)로 기록되며, 최신 모임이 `COLLECTING` 상태일 때만 수정할 수 있습니다.',
+      '출발 위치, 오늘의 취향 3개(`FIXED_TASTES` 30종 중 중복 없는 3개, 서버가 배열 순서를 정렬하지 않고 그대로 저장·반환), 선택적 희망 장소(0~1개)를 단일 트랜잭션으로 저장하거나 덮어씁니다. 최신 모임이 `COLLECTING` 상태일 때만 수정할 수 있습니다.\n\n' +
+      '- **장소 제안 포함 요청**: `proposedPlace` 객체를 전달하면 `placeProposalSkipped: false`로 저장됩니다. 같은 모임에 동일한 `externalPlaceId` 후보가 이미 있으면 기존 후보 데이터를 재사용합니다.\n' +
+      '- **장소 제안 건너뛰기 요청**: `proposedPlace`를 `null`로 보내거나 생략하면 `proposedPlace: null, placeProposalSkipped: true`로 저장되며, 기존에 제안했던 후보가 변경/제거되고 `USER` 소스이며 다른 참여자의 참조가 없으면 자동 삭제됩니다.\n' +
+      '```json\n' +
+      '// 건너뛰기 요청 예시\n' +
+      '{\n' +
+      '  "startingPoint": { "name": "강남역", "address": "서울 강남구 강남대로 396", "latitude": 37.4979, "longitude": 127.0276 },\n' +
+      '  "tastes": ["맛집", "카페", "야경"],\n' +
+      '  "proposedPlace": null\n' +
+      '}\n' +
+      '```',
   })
   @ApiParam({
     name: 'roomId',
@@ -108,8 +201,69 @@ export class SpaceMyInputController {
     description: '모임 공간 ID (UUID)',
   })
   @ApiOkResponse({
-    description: '내 입력 저장 완료',
+    description: '내 입력 저장 완료 (장소 제안 포함 / 건너뛰기 2가지 상태)',
     type: MyInputResponseDto,
+    examples: {
+      savedWithPlace: {
+        summary: '희망 장소 제안을 포함해 저장한 응답',
+        value: {
+          spaceId: '550e8400-e29b-41d4-a716-446655440000',
+          meetingId: '660e8400-e29b-41d4-a716-446655440000',
+          meetingStatus: 'COLLECTING',
+          completed: true,
+          startingPoint: {
+            name: '강남역',
+            address: '서울 강남구 강남대로 396',
+            latitude: 37.4979,
+            longitude: 127.0276,
+            completedAt: '2026-12-07T06:05:00.000Z',
+          },
+          tastes: ['맛집', '카페', '야경'],
+          tasteCompletedAt: '2026-12-07T06:05:00.000Z',
+          proposedPlace: {
+            candidateId: '880e8400-e29b-41d4-a716-446655440000',
+            name: '서울숲공원',
+            category: '공원',
+            address: '서울 성동구 뚝섬로 273',
+            subwayLine: '서울숲역',
+            latitude: 37.5444,
+            longitude: 127.0374,
+            externalPlaceId: 'kakao-123',
+          },
+          placeProposalSkipped: false,
+          placeProposalCompletedAt: '2026-12-07T06:05:00.000Z',
+          progress: {
+            expectedMembers: 4,
+            completedMembers: 1,
+          },
+        },
+      },
+      savedPlaceSkipped: {
+        summary: '희망 장소 제안을 null/생략으로 건너뛰기 저장한 응답',
+        value: {
+          spaceId: '550e8400-e29b-41d4-a716-446655440000',
+          meetingId: '660e8400-e29b-41d4-a716-446655440000',
+          meetingStatus: 'COLLECTING',
+          completed: true,
+          startingPoint: {
+            name: '강남역',
+            address: '서울 강남구 강남대로 396',
+            latitude: 37.4979,
+            longitude: 127.0276,
+            completedAt: '2026-12-07T06:05:00.000Z',
+          },
+          tastes: ['맛집', '카페', '야경'],
+          tasteCompletedAt: '2026-12-07T06:05:00.000Z',
+          proposedPlace: null,
+          placeProposalSkipped: true,
+          placeProposalCompletedAt: '2026-12-07T06:05:00.000Z',
+          progress: {
+            expectedMembers: 4,
+            completedMembers: 1,
+          },
+        },
+      },
+    },
     headers: {
       ...SESSION_SET_COOKIE_HEADER,
       ...rateLimitSuccessHeaders(20),
@@ -150,6 +304,7 @@ export class SpaceMyInputController {
   })
   @ApiRateLimitErrorResponse({ limit: 20 })
   @ApiInternalServerErrorDocResponse()
+  @ApiCookieConfigServiceUnavailableResponse()
   async upsertMyInput(
     @Param('roomId', new ZodValidationPipe(roomIdParamSchema)) roomId: string,
     @Body({

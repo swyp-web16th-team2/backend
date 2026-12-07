@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, getSchemaPath } from '@nestjs/swagger';
 import {
   MEETING_STATUS_SWAGGER_DESCRIPTION,
   MEETING_STATUS_VALUES,
@@ -28,6 +28,7 @@ export class MeProfileDto {
 
   @ApiProperty({
     type: String,
+    format: 'uri',
     nullable: true,
     example:
       'https://yiuhwvartiqlgtsuidag.supabase.co/storage/v1/object/public/profile-photos/profiles/550e8400-e29b-41d4-a716-446655440000.png',
@@ -106,12 +107,14 @@ export class MeMeetingDto {
   scheduledAt!: string;
 
   @ApiProperty({
+    type: 'integer',
     example: 4,
     description: '모임장이 설정한 목표 예상 인원 (2~8명)',
   })
   expectedMembers!: number;
 
   @ApiProperty({
+    type: 'integer',
     example: 1,
     description: '현재 모임 공간에 가입한 실제 참여자 수 (최대 8명)',
   })
@@ -145,8 +148,11 @@ export class MeResponseDto {
   space!: MeSpaceDto;
 
   @ApiProperty({
-    type: MeMeetingDto,
     nullable: true,
+    anyOf: [
+      { $ref: getSchemaPath(MeMeetingDto) },
+      { type: 'object', nullable: true, enum: [null] },
+    ],
     description:
       '소속 공간의 최신 모임 진행 상태 (생성된 모임이 없으면 `null`)',
   })

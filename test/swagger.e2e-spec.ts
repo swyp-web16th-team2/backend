@@ -119,7 +119,7 @@ describe('Swagger 설정 (e2e)', () => {
       });
     });
 
-    it('모든 엔드포인트의 에러 스키마·통신 실패 가이드·DTO/요청 메타데이터가 일관되게 생성된다', async () => {
+    it('모든 엔드포인트의 에러 스키마·통신 실패 가이드·DTO/요청 메타데이터 및 15개 operation 계약이 일관되게 생성된다', async () => {
       const res = await request(app.getHttpServer())
         .get('/api/docs-json')
         .expect(200);
@@ -127,22 +127,31 @@ describe('Swagger 설정 (e2e)', () => {
       const doc = res.body as {
         info?: { description?: string };
         tags?: Array<{ name: string; description?: string }>;
-        components?: { schemas?: Record<string, Record<string, unknown>> };
+        components?: {
+          securitySchemes?: Record<string, Record<string, unknown>>;
+          schemas?: Record<string, Record<string, unknown>>;
+        };
         paths?: Record<
           string,
           Record<
             string,
             {
+              security?: Array<Record<string, string[]>>;
+              parameters?: Array<{ name?: string; in?: string }>;
               requestBody?: {
                 content?: Record<string, { schema?: Record<string, unknown> }>;
               };
               responses?: Record<
                 string,
                 {
+                  headers?: Record<
+                    string,
+                    { description?: string; schema?: { example?: unknown } }
+                  >;
                   content?: Record<
                     string,
                     {
-                      schema?: { $ref?: string };
+                      schema?: Record<string, unknown>;
                       example?: unknown;
                       examples?: Record<string, { value?: unknown }>;
                     }
@@ -162,6 +171,17 @@ describe('Swagger 설정 (e2e)', () => {
       expect(infoDescription).toContain('Access-Control-Expose-Headers');
       expect(infoDescription).toContain('kakao:share:subscribe');
       expect(infoDescription).toContain('kakao:share:success');
+      expect(infoDescription).toContain('6회차');
+      expect(infoDescription).toContain('5,242,880');
+      expect(infoDescription).toContain('자동으로 호출하지 마세요');
+
+      expect(doc.components?.securitySchemes?.kakao_admin_key).toEqual({
+        type: 'apiKey',
+        in: 'header',
+        name: 'Authorization',
+        description:
+          '카카오 웹훅 어드민 키 인증 헤더 (접두사 `KakaoAK ` 포함 입력, 예: `KakaoAK <KAKAO_ADMIN_KEY>`)',
+      });
 
       const tagNames = (doc.tags ?? []).map((tag) => tag.name);
       expect(tagNames).toEqual(
@@ -182,6 +202,9 @@ describe('Swagger 설정 (e2e)', () => {
       const schemas = doc.components?.schemas ?? {};
       expect(schemas.ErrorResponseDto).toBeDefined();
       expect(schemas.ErrorDetailDto).toBeDefined();
+      expect(schemas.MeMeetingDto).toBeDefined();
+      expect(schemas.MyInputStartingPointDto).toBeDefined();
+      expect(schemas.MyInputProposedPlaceDto).toBeDefined();
 
       const webhookResponseProps = (
         schemas.KakaoShareWebhookResponseDto as {
@@ -200,99 +223,544 @@ describe('Swagger 설정 (e2e)', () => {
         });
       }
 
-      const paths = doc.paths ?? {};
-      for (const [pathKey, methods] of Object.entries(paths)) {
-        if (pathKey === '/api/swagger-test/zod') {
-          continue;
+      const nullableObjectChecks: Array<{
+        schemaName: string;
+        propName: string;
+        refTarget: string;
+      }> = [
+        {
+          schemaName: 'MeResponseDto',
+          propName: 'meeting',
+          refTarget: 'MeMeetingDto',
+        },
+        {
+          schemaName: 'MyInputResponseDto',
+          propName: 'startingPoint',
+          refTarget: 'MyInputStartingPointDto',
+        },
+        {
+          schemaName: 'MyInputResponseDto',
+          propName: 'proposedPlace',
+          refTarget: 'MyInputProposedPlaceDto',
+        },
+      ];
+      for (const { schemaName, propName, refTarget } of nullableObjectChecks) {
+        const schemaObj = schemas[schemaName] as {
+          required?: string[];
+          properties?: Record<string, Record<string, unknown>>;
+        };
+        expect(schemaObj.required).toContain(propName);
+        const propSchema = schemaObj.properties?.[propName];
+        expect(propSchema?.type).toBeUndefined();
+        expect(propSchema?.nullable).toBe(true);
+        expect(propSchema?.anyOf).toEqual([
+          { $ref: `#/components/schemas/${refTarget}` },
+          { type: 'object', nullable: true, enum: [null] },
+        ]);
+      }
+
+      for (const [dtoName, propName] of [
+        ['MeProfileDto', 'photoUrl'],
+        ['SpaceHostProfileDto', 'photoUrl'],
+        ['SpaceProfileListItemDto', 'photoUrl'],
+      ] as const) {
+        const dtoProps = (
+          schemas[dtoName] as {
+            properties?: Record<string, Record<string, unknown>>;
+          }
+        )?.properties;
+        expect(dtoProps?.[propName]).toMatchObject({
+          type: 'string',
+          format: 'uri',
+          nullable: true,
+        });
+      }
+
+      for (const [dtoName, propNames] of [
+        ['MeMeetingDto', ['expectedMembers', 'currentMembers']],
+        ['SpaceMeetingSummaryDto', ['expectedMembers', 'currentMembers']],
+        ['SpaceInvitationMeetingDto', ['expectedMembers', 'currentMembers']],
+        ['MeetingInputProgressDto', ['expectedMembers', 'completedMembers']],
+        ['SpaceHistoryItemDto', ['expectedMembers', 'participantCount']],
+      ] as const) {
+        const dtoProps = (
+          schemas[dtoName] as {
+            properties?: Record<string, Record<string, unknown>>;
+          }
+        )?.properties;
+        for (const propName of propNames) {
+          expect(dtoProps?.[propName]?.type).toBe('integer');
         }
-        for (const operation of Object.values(methods)) {
-          for (const [status, response] of Object.entries(
-            operation.responses ?? {},
-          )) {
-            const statusCode = Number(status);
-            if (
-              Number.isNaN(statusCode) ||
-              statusCode < 400 ||
-              (pathKey === '/health' && statusCode === 503)
-            ) {
-              continue;
-            }
-            const jsonContent = response.content?.['application/json'];
-            expect(jsonContent?.schema?.$ref).toBe(
-              '#/components/schemas/ErrorResponseDto',
+      }
+
+      const paths = doc.paths ?? {};
+      const realOperations: Array<{
+        path: string;
+        method: 'get' | 'post' | 'put' | 'delete';
+        expectedStatuses: string[];
+        expectedErrorCodes: string[];
+        rateLimit?: number;
+        setsCookieOnSuccess?: boolean;
+        authProtected?: boolean;
+      }> = [
+        {
+          path: '/',
+          method: 'get',
+          expectedStatuses: ['200', '500'],
+          expectedErrorCodes: ['INTERNAL_SERVER_ERROR'],
+        },
+        {
+          path: '/health',
+          method: 'get',
+          expectedStatuses: ['200', '503'],
+          expectedErrorCodes: [],
+        },
+        {
+          path: '/api/me',
+          method: 'get',
+          expectedStatuses: ['200', '401', '500', '503'],
+          expectedErrorCodes: ['UNAUTHENTICATED', 'INTERNAL_SERVER_ERROR'],
+          setsCookieOnSuccess: true,
+          authProtected: true,
+        },
+        {
+          path: '/api/session',
+          method: 'delete',
+          expectedStatuses: ['204', '500', '503'],
+          expectedErrorCodes: ['INTERNAL_SERVER_ERROR'],
+        },
+        {
+          path: '/api/spaces',
+          method: 'post',
+          expectedStatuses: ['201', '400', '429', '500', '503'],
+          expectedErrorCodes: [
+            'VALIDATION_ERROR',
+            'BAD_REQUEST',
+            'TOO_MANY_REQUESTS',
+            'INTERNAL_SERVER_ERROR',
+          ],
+          rateLimit: 10,
+          setsCookieOnSuccess: true,
+        },
+        {
+          path: '/api/spaces/{roomId}',
+          method: 'get',
+          expectedStatuses: ['200', '400', '404', '429', '500'],
+          expectedErrorCodes: [
+            'VALIDATION_ERROR',
+            'SPACE_NOT_FOUND',
+            'TOO_MANY_REQUESTS',
+            'INTERNAL_SERVER_ERROR',
+          ],
+          rateLimit: 60,
+        },
+        {
+          path: '/api/spaces/{roomId}/profiles',
+          method: 'get',
+          expectedStatuses: ['200', '400', '404', '429', '500'],
+          expectedErrorCodes: [
+            'VALIDATION_ERROR',
+            'SPACE_NOT_FOUND',
+            'TOO_MANY_REQUESTS',
+            'INTERNAL_SERVER_ERROR',
+          ],
+          rateLimit: 60,
+        },
+        {
+          path: '/api/spaces/{roomId}/profiles',
+          method: 'post',
+          expectedStatuses: ['201', '400', '404', '409', '429', '500', '503'],
+          expectedErrorCodes: [
+            'VALIDATION_ERROR',
+            'BAD_REQUEST',
+            'SPACE_NOT_FOUND',
+            'SPACE_FULL',
+            'NICKNAME_TAKEN',
+            'MEETING_JOIN_CLOSED',
+            'TOO_MANY_REQUESTS',
+            'INTERNAL_SERVER_ERROR',
+          ],
+          rateLimit: 20,
+          setsCookieOnSuccess: true,
+        },
+        {
+          path: '/api/spaces/{roomId}/session',
+          method: 'post',
+          expectedStatuses: ['200', '400', '401', '404', '429', '500', '503'],
+          expectedErrorCodes: [
+            'VALIDATION_ERROR',
+            'BAD_REQUEST',
+            'INVALID_PIN',
+            'SPACE_NOT_FOUND',
+            'PIN_ATTEMPTS_EXCEEDED',
+            'TOO_MANY_REQUESTS',
+            'INTERNAL_SERVER_ERROR',
+          ],
+          rateLimit: 20,
+          setsCookieOnSuccess: true,
+        },
+        {
+          path: '/api/spaces/{roomId}/my-input',
+          method: 'get',
+          expectedStatuses: [
+            '200',
+            '400',
+            '401',
+            '403',
+            '404',
+            '429',
+            '500',
+            '503',
+          ],
+          expectedErrorCodes: [
+            'VALIDATION_ERROR',
+            'UNAUTHENTICATED',
+            'SPACE_ACCESS_DENIED',
+            'MEETING_NOT_FOUND',
+            'TOO_MANY_REQUESTS',
+            'INTERNAL_SERVER_ERROR',
+          ],
+          rateLimit: 60,
+          setsCookieOnSuccess: true,
+          authProtected: true,
+        },
+        {
+          path: '/api/spaces/{roomId}/my-input',
+          method: 'put',
+          expectedStatuses: [
+            '200',
+            '400',
+            '401',
+            '403',
+            '404',
+            '409',
+            '429',
+            '500',
+            '503',
+          ],
+          expectedErrorCodes: [
+            'VALIDATION_ERROR',
+            'BAD_REQUEST',
+            'UNAUTHENTICATED',
+            'SPACE_ACCESS_DENIED',
+            'MEETING_NOT_FOUND',
+            'MEETING_INPUT_CLOSED',
+            'TOO_MANY_REQUESTS',
+            'INTERNAL_SERVER_ERROR',
+          ],
+          rateLimit: 20,
+          setsCookieOnSuccess: true,
+          authProtected: true,
+        },
+        {
+          path: '/api/spaces/{roomId}/history',
+          method: 'get',
+          expectedStatuses: ['200', '400', '401', '403', '429', '500', '503'],
+          expectedErrorCodes: [
+            'VALIDATION_ERROR',
+            'UNAUTHENTICATED',
+            'SPACE_ACCESS_DENIED',
+            'TOO_MANY_REQUESTS',
+            'INTERNAL_SERVER_ERROR',
+          ],
+          rateLimit: 60,
+          setsCookieOnSuccess: true,
+          authProtected: true,
+        },
+        {
+          path: '/api/spaces/{roomId}/share',
+          method: 'post',
+          expectedStatuses: [
+            '200',
+            '400',
+            '401',
+            '403',
+            '404',
+            '409',
+            '429',
+            '500',
+            '503',
+          ],
+          expectedErrorCodes: [
+            'VALIDATION_ERROR',
+            'UNAUTHENTICATED',
+            'SPACE_ACCESS_DENIED',
+            'MEETING_NOT_FOUND',
+            'MEETING_SHARE_CLOSED',
+            'TOO_MANY_REQUESTS',
+            'INTERNAL_SERVER_ERROR',
+          ],
+          rateLimit: 20,
+          setsCookieOnSuccess: true,
+          authProtected: true,
+        },
+        {
+          path: '/api/uploads/profile-photo',
+          method: 'post',
+          expectedStatuses: [
+            '201',
+            '400',
+            '413',
+            '415',
+            '429',
+            '500',
+            '502',
+            '503',
+          ],
+          expectedErrorCodes: [
+            'VALIDATION_ERROR',
+            'BAD_REQUEST',
+            'PAYLOAD_TOO_LARGE',
+            'UNSUPPORTED_MEDIA_TYPE',
+            'TOO_MANY_REQUESTS',
+            'INTERNAL_SERVER_ERROR',
+          ],
+          rateLimit: 10,
+        },
+        {
+          path: '/api/webhooks/kakao-share',
+          method: 'post',
+          expectedStatuses: ['200', '400', '401', '404', '409', '500', '503'],
+          expectedErrorCodes: [
+            'VALIDATION_ERROR',
+            'BAD_REQUEST',
+            'KAKAO_WEBHOOK_UNAUTHORIZED',
+            'MEETING_NOT_FOUND',
+            'MEETING_SHARE_CLOSED',
+            'INTERNAL_SERVER_ERROR',
+          ],
+        },
+      ];
+
+      const listedActualOps = Object.entries(paths)
+        .filter(([p]) => p !== '/api/swagger-test/zod')
+        .flatMap(([p, methods]) => Object.keys(methods).map((m) => `${m} ${p}`))
+        .sort();
+      expect(listedActualOps).toEqual(
+        realOperations.map((op) => `${op.method} ${op.path}`).sort(),
+      );
+
+      for (const spec of realOperations) {
+        const op = paths[spec.path]?.[spec.method];
+        expect(op).toBeDefined();
+        const responses = op?.responses ?? {};
+        expect(Object.keys(responses).sort()).toEqual(
+          [...spec.expectedStatuses].sort(),
+        );
+
+        const collectedCodes = new Set<string>();
+        for (const [status, response] of Object.entries(responses)) {
+          const statusCode = Number(status);
+          if (
+            statusCode < 400 ||
+            (spec.path === '/health' && statusCode === 503)
+          ) {
+            continue;
+          }
+          const jsonContent = response.content?.['application/json'];
+          expect(jsonContent?.schema?.$ref).toBe(
+            '#/components/schemas/ErrorResponseDto',
+          );
+
+          const values: Array<{ code?: string; message?: string }> = [];
+          if (jsonContent?.example !== undefined) {
+            values.push(
+              jsonContent.example as { code?: string; message?: string },
             );
-            const hasExample =
-              jsonContent?.example !== undefined ||
-              (jsonContent?.examples !== undefined &&
-                Object.keys(jsonContent.examples).length > 0);
-            expect(hasExample).toBe(true);
+          }
+          if (jsonContent?.examples !== undefined) {
+            for (const entry of Object.values(jsonContent.examples)) {
+              if (entry.value !== undefined) {
+                values.push(entry.value as { code?: string; message?: string });
+              }
+            }
+          }
+          expect(values.length).toBeGreaterThan(0);
+          for (const val of values) {
+            expect(typeof val.code).toBe('string');
+            expect(typeof val.message).toBe('string');
+            if (val.code) {
+              collectedCodes.add(val.code);
+            }
           }
         }
+        expect([...collectedCodes].sort()).toEqual(
+          [...spec.expectedErrorCodes].sort(),
+        );
+
+        const successStatus = spec.expectedStatuses.find((s) =>
+          ['200', '201', '204'].includes(s),
+        )!;
+        const successResponse = responses[successStatus];
+
+        if (spec.rateLimit !== undefined) {
+          expect(
+            successResponse?.headers?.['X-RateLimit-Limit']?.schema?.example,
+          ).toBe(spec.rateLimit);
+          expect(
+            successResponse?.headers?.['X-RateLimit-Remaining']?.schema
+              ?.example,
+          ).toBe(spec.rateLimit - 1);
+          const rateLimit429 = responses['429'];
+          expect(rateLimit429?.headers?.['Retry-After']).toBeDefined();
+          expect(
+            rateLimit429?.headers?.['X-RateLimit-Limit']?.schema?.example,
+          ).toBe(spec.rateLimit);
+          expect(
+            rateLimit429?.headers?.['X-RateLimit-Remaining'],
+          ).toBeDefined();
+        } else {
+          expect(
+            successResponse?.headers?.['X-RateLimit-Limit'],
+          ).toBeUndefined();
+          expect(responses['429']).toBeUndefined();
+        }
+
+        if (spec.setsCookieOnSuccess) {
+          expect(successResponse?.headers?.['Set-Cookie']).toBeDefined();
+        }
+
+        if (spec.authProtected) {
+          expect(op?.security).toEqual([{ swyp_session: [] }]);
+          const unauth401 = responses['401'];
+          expect(unauth401?.headers?.['Set-Cookie']).toBeDefined();
+          const unauthExamples =
+            unauth401?.content?.['application/json']?.examples ?? {};
+          const messages = Object.values(unauthExamples).map(
+            (entry) => (entry.value as { message?: string })?.message,
+          );
+          expect(messages).toEqual(
+            expect.arrayContaining([
+              '인증이 필요합니다.',
+              '세션이 만료되었거나 유효하지 않습니다.',
+            ]),
+          );
+        }
       }
 
-      const join409Examples =
-        paths['/api/spaces/{roomId}/profiles']?.post?.responses?.['409']
-          ?.content?.['application/json']?.examples ?? {};
-      const join409Codes = Object.values(join409Examples).map(
-        (entry) => (entry.value as { code?: string })?.code,
-      );
-      expect(join409Codes).toEqual(
-        expect.arrayContaining([
-          'SPACE_FULL',
-          'NICKNAME_TAKEN',
-          'MEETING_JOIN_CLOSED',
-        ]),
-      );
+      expect(
+        paths['/']?.get?.responses?.['200']?.content?.['text/html'],
+      ).toBeDefined();
+      expect(
+        paths['/']?.get?.responses?.['200']?.content?.['application/json'],
+      ).toBeUndefined();
+      expect(
+        paths['/']?.get?.responses?.['500']?.content?.['application/json'],
+      ).toBeDefined();
 
-      const login429Examples =
-        paths['/api/spaces/{roomId}/session']?.post?.responses?.['429']
-          ?.content?.['application/json']?.examples ?? {};
-      const login429Codes = Object.values(login429Examples).map(
-        (entry) => (entry.value as { code?: string })?.code,
-      );
-      expect(login429Codes).toEqual(
-        expect.arrayContaining(['PIN_ATTEMPTS_EXCEEDED', 'TOO_MANY_REQUESTS']),
-      );
+      expect(
+        paths['/api/session']?.delete?.responses?.['204']?.content,
+      ).toBeUndefined();
+      const logoutClearCookie =
+        paths['/api/session']?.delete?.responses?.['204']?.headers?.[
+          'Set-Cookie'
+        ];
+      expect(logoutClearCookie?.description).not.toContain('Max-Age=0');
+      expect(logoutClearCookie?.description).toContain('Expires');
 
-      for (const status of ['502', '503']) {
-        const uploadErrExample = paths['/api/uploads/profile-photo']?.post
-          ?.responses?.[status]?.content?.['application/json']?.example as
-          { code?: string } | undefined;
-        expect(uploadErrExample?.code).toBe('INTERNAL_SERVER_ERROR');
-      }
+      expect(
+        paths['/health']?.get?.responses?.['503']?.content?.['application/json']
+          ?.schema,
+      ).toMatchObject({
+        type: 'object',
+        properties: {
+          status: { enum: ['degraded'] },
+          db: { enum: ['up', 'down'] },
+          redis: { enum: ['up', 'down'] },
+        },
+      });
 
-      const webhookContent =
-        paths['/api/webhooks/kakao-share']?.post?.requestBody?.content ?? {};
+      const webhookOp = paths['/api/webhooks/kakao-share']?.post;
+      expect(webhookOp?.security).toEqual([{ kakao_admin_key: [] }]);
+      expect(
+        (webhookOp?.parameters ?? []).some(
+          (param) =>
+            param.in === 'header' &&
+            param.name?.toLowerCase() === 'authorization',
+        ),
+      ).toBe(false);
+      const webhookContent = webhookOp?.requestBody?.content ?? {};
       expect(webhookContent['application/json']).toBeDefined();
       expect(webhookContent['application/x-www-form-urlencoded']).toBeDefined();
 
-      const createSpaceProps = (
-        paths['/api/spaces']?.post?.requestBody?.content?.['application/json']
-          ?.schema as {
-          properties?: Record<
-            string,
-            { description?: string; example?: unknown }
-          >;
-        }
-      )?.properties;
-      expect(createSpaceProps?.spaceName?.description).toBeTruthy();
-      expect(createSpaceProps?.spaceName?.example).toBe('강남번개');
-      expect(createSpaceProps?.scheduledAt?.description).toBeTruthy();
-      expect(createSpaceProps?.expectedMembers?.example).toBe(4);
+      expect(
+        Object.keys(
+          paths['/api/spaces/{roomId}/my-input']?.get?.responses?.['200']
+            ?.content?.['application/json']?.examples ?? {},
+        ),
+      ).toEqual(
+        expect.arrayContaining([
+          'notSubmittedYet',
+          'completedWithPlace',
+          'completedPlaceSkipped',
+        ]),
+      );
+      expect(
+        Object.keys(
+          paths['/api/spaces/{roomId}/my-input']?.put?.responses?.['200']
+            ?.content?.['application/json']?.examples ?? {},
+        ),
+      ).toEqual(
+        expect.arrayContaining(['savedWithPlace', 'savedPlaceSkipped']),
+      );
+      expect(
+        Object.keys(
+          paths['/api/spaces/{roomId}/share']?.post?.responses?.['200']
+            ?.content?.['application/json']?.examples ?? {},
+        ),
+      ).toEqual(
+        expect.arrayContaining([
+          'memberBeforeHostShare',
+          'hostFirstShareInCollecting',
+          'alreadyShared',
+          'votingWithoutPriorShare',
+        ]),
+      );
+      expect(
+        Object.keys(
+          paths['/api/spaces/{roomId}/history']?.get?.responses?.['200']
+            ?.content?.['application/json']?.examples ?? {},
+        ),
+      ).toEqual(expect.arrayContaining(['withHistory', 'emptyHistory']));
 
-      const myInputProps = (
-        paths['/api/spaces/{roomId}/my-input']?.put?.requestBody?.content?.[
-          'application/json'
-        ]?.schema as {
-          properties?: Record<
-            string,
-            { description?: string; example?: unknown }
-          >;
-        }
-      )?.properties;
-      expect(myInputProps?.tastes?.description).toBeTruthy();
-      expect(myInputProps?.tastes?.example).toEqual(['맛집', '카페', '야경']);
-      expect(myInputProps?.proposedPlace?.description).toBeTruthy();
+      const createSpaceSchema = paths['/api/spaces']?.post?.requestBody
+        ?.content?.['application/json']?.schema as {
+        example?: Record<string, unknown>;
+        properties?: Record<
+          string,
+          { description?: string; example?: unknown }
+        >;
+      };
+      expect(createSpaceSchema?.example).toBeDefined();
+      expect(
+        createSpaceSchema?.properties?.spaceName?.description,
+      ).toBeTruthy();
+      expect(createSpaceSchema?.properties?.spaceName?.example).toBe(
+        '강남번개',
+      );
+      expect(
+        createSpaceSchema?.properties?.scheduledAt?.description,
+      ).toBeTruthy();
+      expect(createSpaceSchema?.properties?.expectedMembers?.example).toBe(4);
+
+      const myInputSchema = paths['/api/spaces/{roomId}/my-input']?.put
+        ?.requestBody?.content?.['application/json']?.schema as {
+        example?: Record<string, unknown>;
+        properties?: Record<
+          string,
+          { description?: string; example?: unknown }
+        >;
+      };
+      expect(myInputSchema?.example).toBeDefined();
+      expect(myInputSchema?.properties?.tastes?.description).toBeTruthy();
+      expect(myInputSchema?.properties?.tastes?.example).toEqual([
+        '맛집',
+        '카페',
+        '야경',
+      ]);
+      expect(
+        myInputSchema?.properties?.proposedPlace?.description,
+      ).toBeTruthy();
     });
 
     it('GET /api/docs-yaml 에서 YAML 문서를 반환한다', async () => {

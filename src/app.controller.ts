@@ -12,11 +12,15 @@ export class AppController {
   @ApiOperation({
     summary: '루트 확인',
     description:
-      '서버 동작 여부 확인용 루트 엔드포인트입니다. 전역 `/api` 접두사 제외 경로(`GET /`)입니다.',
+      '서버 동작 여부 확인용 루트 엔드포인트입니다. 전역 `/api` 접두사 제외 경로(`GET /`)이며, 성공 응답은 `text/html` 문자열입니다.',
   })
   @ApiOkResponse({
-    description: '서버 정상 응답 (text/html 또는 문자열)',
-    schema: { type: 'string', example: 'Hello World!' },
+    description: '서버 정상 응답 (`text/html`)',
+    content: {
+      'text/html': {
+        schema: { type: 'string', example: 'Hello World!' },
+      },
+    },
   })
   @ApiInternalServerErrorDocResponse()
   getHello(): string {

@@ -40,7 +40,7 @@ export class KakaoShareWebhookResponseDto {
     nullable: true,
     example: '2026-12-09T06:00:00.000Z',
     description:
-      '`sharedAt` 기준 48시간 뒤 자동 투표 전환 예정 시각 (중복 재전송 또는 `sharedAt` 미기록 시 `null`)',
+      '`sharedAt + 48시간`으로 계산된 자동 투표 전환 예정 시각 (서버 계산 값, 중복 재전송 또는 `sharedAt` 미기록 시 `null`)',
   })
   votingAutoStartAt!: string | null;
 

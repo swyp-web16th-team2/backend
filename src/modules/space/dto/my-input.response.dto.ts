@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, getSchemaPath } from '@nestjs/swagger';
 import {
   MEETING_STATUS_SWAGGER_DESCRIPTION,
   MEETING_STATUS_VALUES,
@@ -98,12 +98,14 @@ export class MyInputProposedPlaceDto {
 
 export class MeetingInputProgressDto {
   @ApiProperty({
+    type: 'integer',
     example: 4,
     description: '모임장이 설정한 목표 예상 인원 (2~8명)',
   })
   expectedMembers!: number;
 
   @ApiProperty({
+    type: 'integer',
     example: 1,
     description:
       '출발지·취향·장소 제안(건너뛰기 포함) 3가지를 모두 완료한 현재 인원 수 (`expectedMembers`를 초과할 수도 있음)',
@@ -141,8 +143,11 @@ export class MyInputResponseDto {
   completed!: boolean;
 
   @ApiProperty({
-    type: MyInputStartingPointDto,
     nullable: true,
+    anyOf: [
+      { $ref: getSchemaPath(MyInputStartingPointDto) },
+      { type: 'object', nullable: true, enum: [null] },
+    ],
     description: '저장된 출발 위치 (아직 미입력 시 `null`)',
   })
   startingPoint!: MyInputStartingPointDto | null;
@@ -152,7 +157,7 @@ export class MyInputResponseDto {
     enum: [...FIXED_TASTES],
     example: ['맛집', '카페', '야경'],
     description:
-      '선택한 오늘의 취향 3개 목록 (최초 미입력 시 빈 배열 `[]` 반환)',
+      '선택한 오늘의 취향 3개 목록 (최초 미입력 시 빈 배열 `[]` 반환, 저장 시 전달한 순서를 그대로 유지해 반환)',
   })
   tastes!: string[];
 
@@ -166,8 +171,11 @@ export class MyInputResponseDto {
   tasteCompletedAt!: string | null;
 
   @ApiProperty({
-    type: MyInputProposedPlaceDto,
     nullable: true,
+    anyOf: [
+      { $ref: getSchemaPath(MyInputProposedPlaceDto) },
+      { type: 'object', nullable: true, enum: [null] },
+    ],
     description: '저장된 희망 장소 제안 (미입력 또는 건너뛰기 선택 시 `null`)',
   })
   proposedPlace!: MyInputProposedPlaceDto | null;
