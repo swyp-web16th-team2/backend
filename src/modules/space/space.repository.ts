@@ -186,6 +186,26 @@ export class SpaceRepository {
     };
   }
 
+  async findProfileNicknamesBySpaceId(
+    roomId: string,
+  ): Promise<string[] | null> {
+    const space = await this.txHost.tx.space.findUnique({
+      where: { id: roomId },
+      select: {
+        id: true,
+        profiles: {
+          select: { nickname: true },
+        },
+      },
+    });
+
+    if (!space) {
+      return null;
+    }
+
+    return space.profiles.map((profile) => profile.nickname);
+  }
+
   async lockSpaceAndJoinMember(
     input: JoinSpaceMemberInput,
   ): Promise<CreatedSpaceWithoutSession> {

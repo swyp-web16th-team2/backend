@@ -8,6 +8,8 @@ import { SpaceHistoryService } from './space-history.service.js';
 import { SpaceMyInputController } from './space-my-input.controller.js';
 import { SpaceMyInputRepository } from './space-my-input.repository.js';
 import { SpaceMyInputService } from './space-my-input.service.js';
+import { SpaceNicknameController } from './space-nickname.controller.js';
+import { SpaceNicknameService } from './space-nickname.service.js';
 import { SpaceSettingsController } from './space-settings.controller.js';
 import { SpaceSettingsRepository } from './space-settings.repository.js';
 import { SpaceSettingsService } from './space-settings.service.js';
@@ -21,6 +23,7 @@ import { SpaceService } from './space.service.js';
   imports: [AuthModule],
   controllers: [
     SpaceController,
+    SpaceNicknameController,
     SpaceMyInputController,
     SpaceHistoryController,
     SpaceShareController,
@@ -29,6 +32,7 @@ import { SpaceService } from './space.service.js';
   providers: [
     SpaceRepository,
     SpaceService,
+    SpaceNicknameService,
     SpaceMyInputRepository,
     SpaceMyInputService,
     SpaceHistoryRepository,
