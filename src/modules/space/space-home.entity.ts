@@ -76,12 +76,15 @@ export function computeDDay(scheduledAt: Date, now: Date): number {
   return kstDayNumber(scheduledAt) - kstDayNumber(now);
 }
 
-/** 모임 시각이 지났는지. 종료 버튼 노출(canEnd)과 종료 API가 같은 기준을 쓴다. */
-export function isMeetingTimePassed(scheduledAt: Date, now: Date): boolean {
-  return now.getTime() >= scheduledAt.getTime();
+/**
+ * 모임 날짜(KST)가 지났는지. 피그마 기준 '약속 당일 24시부터' 종료 버튼이 보인다.
+ * 종료 버튼 노출(canEnd)과 종료 API가 같은 기준을 쓴다.
+ */
+export function isMeetingDayPassed(scheduledAt: Date, now: Date): boolean {
+  return kstDayNumber(now) > kstDayNumber(scheduledAt);
 }
 
-/** 모임장 + 확정 상태 + 모임 시각 지남이면 종료할 수 있다. */
+/** 모임장 + 확정 상태 + 모임 날짜 지남이면 종료할 수 있다. */
 export function canEndMeeting(
   meeting: Pick<MeetingEndTarget, 'status' | 'scheduledAt'>,
   isHost: boolean,
@@ -90,6 +93,6 @@ export function canEndMeeting(
   return (
     isHost &&
     meeting.status === 'CONFIRMED' &&
-    isMeetingTimePassed(meeting.scheduledAt, now)
+    isMeetingDayPassed(meeting.scheduledAt, now)
   );
 }

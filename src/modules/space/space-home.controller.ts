@@ -53,7 +53,7 @@ export class SpaceHomeController {
   @ApiOperation({
     summary: '모임 공간 홈 상태 조회',
     description:
-      '현재 모임(가장 최근에 만든 모임)의 상태와 D-Day를 조회합니다. 확정(CONFIRMED) 이후에는 확정 장소도 함께 반환하고, 모임장이 모임 시각 이후에 보면 canEnd가 true가 됩니다.',
+      '현재 모임(가장 최근에 만든 모임)의 상태와 D-Day를 조회합니다. 확정(CONFIRMED) 이후에는 확정 장소도 함께 반환하고, 모임장이 모임 다음 날(KST 0시)부터 보면 canEnd가 true가 됩니다.',
   })
   @ApiParam({ name: 'roomId', format: 'uuid', description: '모임 공간 ID' })
   @ApiOkResponse({ description: '홈 상태', type: SpaceHomeResponseDto })
@@ -93,7 +93,7 @@ export class SpaceHomeController {
   @ApiOperation({
     summary: '모임 종료',
     description:
-      '모임장이 확정(CONFIRMED)된 모임을 모임 시각 이후에 종료(ENDED)합니다. 이미 종료된 모임에 다시 요청하면 에러 없이 현재 상태를 반환합니다.',
+      '모임장이 확정(CONFIRMED)된 모임을 모임 다음 날(KST 0시)부터 종료(ENDED)합니다. 이미 종료된 모임에 다시 요청하면 에러 없이 현재 상태를 반환합니다.',
   })
   @ApiParam({ name: 'roomId', format: 'uuid', description: '모임 공간 ID' })
   @ApiParam({ name: 'meetingId', format: 'uuid', description: '모임 ID' })
@@ -117,7 +117,7 @@ export class SpaceHomeController {
   })
   @ApiConflictResponse({
     description:
-      '장소가 확정되지 않음 (MEETING_NOT_CONFIRMED) 또는 아직 모임 시각 전 (MEETING_NOT_FINISHED)',
+      '장소가 확정되지 않음 (MEETING_NOT_CONFIRMED) 또는 아직 모임 날짜가 지나지 않음 (MEETING_NOT_FINISHED)',
   })
   @ApiTooManyRequestsResponse({
     description: '요청 횟수 제한 초과 (TOO_MANY_REQUESTS)',

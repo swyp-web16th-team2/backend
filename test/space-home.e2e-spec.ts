@@ -9,6 +9,7 @@ import { PrismaService } from './../src/db/prisma.service.js';
 import { RedisService } from './../src/redis/redis.service.js';
 import { setupApp } from './../src/setup-app.js';
 
+const TWO_DAYS_MS = 2 * 24 * 60 * 60 * 1000;
 const dbUrl = process.env.DATABASE_URL ?? '';
 const isLocalDb =
   /^postgres(ql)?:\/\/[^@]+@(localhost|127\.0\.0\.1)(:\d+)?\//.test(dbUrl);
@@ -176,9 +177,9 @@ describe.skipIf(!isLocalDb)('Space Home API (e2e)', () => {
     expect(end.body).toMatchObject({ code: 'MEETING_NOT_CONFIRMED' });
   });
 
-  it('확정 후 모임 시각 전이면 canEnd false, 종료 요청은 409 MEETING_NOT_FINISHED', async () => {
+  it('확정 후 모임 당일이면 canEnd false, 종료 요청은 409 MEETING_NOT_FINISHED', async () => {
     const host = await createSpaceAsHost();
-    await confirmMeeting(host.meetingId, new Date(Date.now() + 60 * 60 * 1000));
+    await confirmMeeting(host.meetingId, new Date());
 
     const home = await request(app.getHttpServer())
       .get(`/api/spaces/${host.spaceId}/home`)
@@ -202,10 +203,10 @@ describe.skipIf(!isLocalDb)('Space Home API (e2e)', () => {
     expect(end.body).toMatchObject({ code: 'MEETING_NOT_FINISHED' });
   });
 
-  it('모임 시각 이후 모임원은 403 HOST_ONLY, 모임장은 종료할 수 있고 재요청은 같은 결과를 반환한다', async () => {
+  it('모임 다음 날부터 모임원은 403 HOST_ONLY, 모임장은 종료할 수 있고 재요청은 같은 결과를 반환한다', async () => {
     const host = await createSpaceAsHost();
     const memberCookie = await joinSpace(host.spaceId, '모임원');
-    await confirmMeeting(host.meetingId, new Date(Date.now() - 60 * 60 * 1000));
+    await confirmMeeting(host.meetingId, new Date(Date.now() - TWO_DAYS_MS));
 
     const memberHome = await request(app.getHttpServer())
       .get(`/api/spaces/${host.spaceId}/home`)
@@ -255,7 +256,7 @@ describe.skipIf(!isLocalDb)('Space Home API (e2e)', () => {
   it('다른 스페이스의 meetingId로 종료하면 404 MEETING_NOT_FOUND', async () => {
     const spaceA = await createSpaceAsHost('방장A');
     const spaceB = await createSpaceAsHost('방장B');
-    await confirmMeeting(spaceB.meetingId, new Date(Date.now() - 60 * 60 * 1000));
+    await confirmMeeting(spaceB.meetingId, new Date(Date.now() - TWO_DAYS_MS));
 
     const res = await request(app.getHttpServer())
       .post(`/api/spaces/${spaceA.spaceId}/meetings/${spaceB.meetingId}/end`)

@@ -4,7 +4,7 @@ import {
   canEndMeeting,
   computeDDay,
   type EndMeetingCommand,
-  isMeetingTimePassed,
+  isMeetingDayPassed,
   type MeetingEndResult,
   type MeetingEndTarget,
   type SpaceHomeResult,
@@ -95,11 +95,11 @@ export class SpaceHomeService {
       );
     }
 
-    if (!isMeetingTimePassed(meeting.scheduledAt, now)) {
+    if (!isMeetingDayPassed(meeting.scheduledAt, now)) {
       throw new AppException(
         HttpStatus.CONFLICT,
         'MEETING_NOT_FINISHED',
-        '모임 시간이 지난 뒤에 종료할 수 있습니다.',
+        '모임 날짜가 지난 뒤(다음 날 0시부터) 종료할 수 있습니다.',
       );
     }
 

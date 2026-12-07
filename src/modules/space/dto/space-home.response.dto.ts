@@ -68,7 +68,7 @@ export class SpaceHomeResponseDto {
 
   @ApiProperty({
     description:
-      '모임 종료 버튼 노출 여부. 모임장 + CONFIRMED + 모임 시각이 지났을 때만 true',
+      '모임 종료 버튼 노출 여부. 모임장 + CONFIRMED + 모임 날짜(KST)가 지났을 때(다음 날 0시부터)만 true',
   })
   canEnd!: boolean;
 

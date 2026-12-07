@@ -12,8 +12,8 @@ const spaceId = '11111111-1111-4111-8111-111111111111';
 const meetingId = '33333333-3333-4333-8333-333333333333';
 // 2026-12-07 20:00 KST
 const now = new Date('2026-12-07T11:00:00.000Z');
-// 2026-12-07 18:00 KST (now보다 2시간 전)
-const scheduledAt = new Date('2026-12-07T09:00:00.000Z');
+// 2026-12-06 18:00 KST (어제 모임)
+const scheduledAt = new Date('2026-12-06T09:00:00.000Z');
 
 const place = {
   name: '서울숲',
@@ -67,7 +67,7 @@ async function expectAppError(
 }
 
 describe('SpaceHomeService.getHome', () => {
-  it('확정된 모임이면 장소와 D-Day를 포함하고, 모임장이 모임 시각 이후에 보면 canEnd가 true', async () => {
+  it('확정된 모임이면 장소와 D-Day를 포함하고, 모임장이 모임 다음 날 보면 canEnd가 true', async () => {
     const service = createService({
       findHomeSnapshot: vi.fn().mockResolvedValue(snapshot()),
     });
@@ -80,7 +80,7 @@ describe('SpaceHomeService.getHome', () => {
       meetingName: '연말 모임',
       status: 'CONFIRMED',
       scheduledAt,
-      dDay: 0,
+      dDay: -1,
       isHost: true,
       confirmedPlace: place,
       canEnd: true,
@@ -166,7 +166,7 @@ describe('SpaceHomeService.endMeeting', () => {
     );
   });
 
-  it('모임 시각 전이면 409 MEETING_NOT_FINISHED', async () => {
+  it('모임 당일이면 409 MEETING_NOT_FINISHED', async () => {
     const markMeetingEnded = vi.fn();
     const service = createService({
       findMeetingInSpace: vi.fn().mockResolvedValue(
