@@ -51,13 +51,11 @@ function createMockSessionService(): {
 }
 
 function createMockPinAttemptLimiter(): {
-  assertNotLocked: ReturnType<typeof vi.fn>;
-  recordFailure: ReturnType<typeof vi.fn>;
+  consumeAttempt: ReturnType<typeof vi.fn>;
   clearFailures: ReturnType<typeof vi.fn>;
 } {
   return {
-    assertNotLocked: vi.fn().mockResolvedValue(undefined),
-    recordFailure: vi.fn().mockResolvedValue(undefined),
+    consumeAttempt: vi.fn().mockResolvedValue(undefined),
     clearFailures: vi.fn().mockResolvedValue(undefined),
   };
 }
@@ -276,7 +274,7 @@ describe('SpaceService', () => {
       previousSessionToken: 'old-token',
     });
 
-    expect(pinAttemptLimiter.assertNotLocked).toHaveBeenCalledWith(
+    expect(pinAttemptLimiter.consumeAttempt).toHaveBeenCalledWith(
       'space-1',
       'profile-2',
     );
@@ -288,7 +286,7 @@ describe('SpaceService', () => {
     expect(result.session.rawToken).toBe('rejoin-token');
   });
 
-  it('loginToSpace는 PIN이 틀리거나 프로필이 없으면 recordFailure 후 401 INVALID_PIN을 던진다', async () => {
+  it('loginToSpace는 PIN이 틀리거나 프로필이 없으면 clearFailures 없이 401 INVALID_PIN을 던진다', async () => {
     const { spaceRepo, pinAttemptLimiter, service } = makeSpaceService();
     const pinHash = await hashPin('4321');
     spaceRepo.findMemberAuthById.mockResolvedValueOnce({
@@ -327,10 +325,11 @@ describe('SpaceService', () => {
       code: 'INVALID_PIN',
       message: '프로필 또는 PIN이 올바르지 않습니다.',
     });
-    expect(pinAttemptLimiter.recordFailure).toHaveBeenCalledWith(
+    expect(pinAttemptLimiter.consumeAttempt).toHaveBeenCalledWith(
       'space-1',
       'profile-2',
     );
+    expect(pinAttemptLimiter.clearFailures).not.toHaveBeenCalled();
 
     spaceRepo.findMemberAuthById.mockResolvedValueOnce({
       spaceFound: true,

@@ -13,15 +13,19 @@ const PIN_LOCK_WINDOW_MS = 60_000;
 const MAX_MEMORY_BUCKETS = 10_000;
 const WARN_INTERVAL_MS = 60_000;
 
-const PIN_FAILURE_LUA_SCRIPT = `
+// 확인과 카운트 증가를 한 번의 Lua 실행으로 묶어 동시 추측 레이스를 막고,
+// 최대 횟수에 도달한 시점에 잠금 만료 시간을 새로 고정해 온전한 잠금 구간을 보장한다.
+const PIN_CONSUME_ATTEMPT_LUA_SCRIPT = `
 local current = redis.call('INCR', KEYS[1])
-if current == 1 then
-  redis.call('PEXPIRE', KEYS[1], ARGV[1])
+local windowMs = tonumber(ARGV[1])
+local maxAttempts = tonumber(ARGV[2])
+if current == 1 or current == maxAttempts then
+  redis.call('PEXPIRE', KEYS[1], windowMs)
 end
 local ttl = redis.call('PTTL', KEYS[1])
 if ttl < 0 then
-  redis.call('PEXPIRE', KEYS[1], ARGV[1])
-  ttl = tonumber(ARGV[1])
+  redis.call('PEXPIRE', KEYS[1], windowMs)
+  ttl = windowMs
 end
 return { current, ttl }
 `;
@@ -43,11 +47,11 @@ export class PinAttemptLimiter {
     private readonly redis?: RedisService,
   ) {}
 
-  async assertNotLocked(spaceId: string, profileId: string): Promise<void> {
+  async consumeAttempt(spaceId: string, profileId: string): Promise<void> {
     const key = this.buildKey(spaceId, profileId);
-    const state = await this.readState(key);
-    if (state.count >= MAX_PIN_ATTEMPTS) {
-      const retryAfterSeconds = Math.max(1, Math.ceil(state.ttlMs / 1000));
+    const { count, ttlMs } = await this.incrementAttempt(key);
+    if (count > MAX_PIN_ATTEMPTS) {
+      const retryAfterSeconds = Math.max(1, Math.ceil(ttlMs / 1000));
       throw new AppException(
         HttpStatus.TOO_MANY_REQUESTS,
         'PIN_ATTEMPTS_EXCEEDED',
@@ -56,25 +60,6 @@ export class PinAttemptLimiter {
         { retryAfterSeconds },
       );
     }
-  }
-
-  async recordFailure(spaceId: string, profileId: string): Promise<void> {
-    const key = this.buildKey(spaceId, profileId);
-    if (this.redis?.configured) {
-      try {
-        await this.redis.eval(
-          PIN_FAILURE_LUA_SCRIPT,
-          1,
-          key,
-          String(PIN_LOCK_WINDOW_MS),
-        );
-        return;
-      } catch (error) {
-        this.warnRedisFallback(error);
-      }
-    }
-
-    this.recordMemoryFailure(key);
   }
 
   async clearFailures(spaceId: string, profileId: string): Promise<void> {
@@ -97,83 +82,87 @@ export class PinAttemptLimiter {
     return `pinattempt:${spaceId}:${profileId}`;
   }
 
-  private async readState(
+  private async incrementAttempt(
     key: string,
   ): Promise<{ count: number; ttlMs: number }> {
     if (this.redis?.configured) {
       try {
-        const rawCount = await this.redis.get(key);
-        if (rawCount === null) {
-          return { count: 0, ttlMs: 0 };
+        const result = await this.redis.eval(
+          PIN_CONSUME_ATTEMPT_LUA_SCRIPT,
+          1,
+          key,
+          String(PIN_LOCK_WINDOW_MS),
+          String(MAX_PIN_ATTEMPTS),
+        );
+        if (Array.isArray(result) && result.length >= 2) {
+          const count = Number(result[0]);
+          const ttlMs = Number(result[1]);
+          if (Number.isFinite(count) && count > 0) {
+            return {
+              count,
+              ttlMs:
+                Number.isFinite(ttlMs) && ttlMs > 0
+                  ? ttlMs
+                  : PIN_LOCK_WINDOW_MS,
+            };
+          }
         }
-        const count = Number(rawCount);
-        if (!Number.isFinite(count) || count <= 0) {
-          return { count: 0, ttlMs: 0 };
-        }
-        if (count < MAX_PIN_ATTEMPTS) {
-          return { count, ttlMs: 0 };
-        }
-        const pttl = await this.redis.pttl(key);
-        const ttlMs = pttl > 0 ? pttl : PIN_LOCK_WINDOW_MS;
-        return { count, ttlMs };
       } catch (error) {
         this.warnRedisFallback(error);
       }
     }
 
-    return this.readMemoryState(key);
+    return this.incrementMemoryAttempt(key);
   }
 
-  private readMemoryState(key: string): { count: number; ttlMs: number } {
-    const now = Date.now();
-    const existing = this.memoryBuckets.get(key);
-    if (!existing) {
-      if (this.memoryBuckets.size >= MAX_MEMORY_BUCKETS) {
-        this.pruneExpiredMemoryBuckets(now);
-        if (this.memoryBuckets.size >= MAX_MEMORY_BUCKETS) {
-          return { count: MAX_PIN_ATTEMPTS, ttlMs: PIN_LOCK_WINDOW_MS };
-        }
-      }
-      return { count: 0, ttlMs: 0 };
-    }
-
-    if (existing.resetAt <= now) {
-      this.memoryBuckets.delete(key);
-      return { count: 0, ttlMs: 0 };
-    }
-
-    return {
-      count: existing.count,
-      ttlMs: existing.resetAt - now,
-    };
-  }
-
-  private recordMemoryFailure(key: string): void {
+  private incrementMemoryAttempt(key: string): {
+    count: number;
+    ttlMs: number;
+  } {
     const now = Date.now();
     const existing = this.memoryBuckets.get(key);
     if (existing && existing.resetAt > now) {
       existing.count += 1;
-      return;
+      if (existing.count === MAX_PIN_ATTEMPTS) {
+        existing.resetAt = now + PIN_LOCK_WINDOW_MS;
+      }
+      // LRU 순서를 유지해 새 키 유입 시 가장 오래 사용되지 않은 버킷부터 축출한다.
+      this.memoryBuckets.delete(key);
+      this.memoryBuckets.set(key, existing);
+      return {
+        count: existing.count,
+        ttlMs: Math.max(1, existing.resetAt - now),
+      };
+    }
+
+    if (existing) {
+      this.memoryBuckets.delete(key);
     }
 
     if (this.memoryBuckets.size >= MAX_MEMORY_BUCKETS) {
-      this.pruneExpiredMemoryBuckets(now);
-      if (this.memoryBuckets.size >= MAX_MEMORY_BUCKETS) {
-        return;
-      }
+      this.pruneMemoryBuckets(now);
     }
 
-    this.memoryBuckets.set(key, {
+    const resetAt = now + PIN_LOCK_WINDOW_MS;
+    this.memoryBuckets.set(key, { count: 1, resetAt });
+    return {
       count: 1,
-      resetAt: now + PIN_LOCK_WINDOW_MS,
-    });
+      ttlMs: PIN_LOCK_WINDOW_MS,
+    };
   }
 
-  private pruneExpiredMemoryBuckets(now: number): void {
+  private pruneMemoryBuckets(now: number): void {
     for (const [entryKey, bucket] of this.memoryBuckets) {
       if (bucket.resetAt <= now) {
         this.memoryBuckets.delete(entryKey);
       }
+    }
+    while (this.memoryBuckets.size >= MAX_MEMORY_BUCKETS) {
+      const oldestKey = this.memoryBuckets.keys().next().value;
+      if (oldestKey === undefined) {
+        break;
+      }
+      this.memoryBuckets.delete(oldestKey);
     }
   }
 

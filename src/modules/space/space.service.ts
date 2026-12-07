@@ -117,7 +117,8 @@ export class SpaceService {
   }
 
   async loginToSpace(command: LoginSpaceCommand): Promise<CreatedSpaceResult> {
-    await this.pinAttemptLimiter.assertNotLocked(
+    // verifyPin(scrypt) 실행 전에 시도를 원자적으로 먼저 차감해 동시 요청 레이스를 차단한다.
+    await this.pinAttemptLimiter.consumeAttempt(
       command.roomId,
       command.profileId,
     );
@@ -135,10 +136,6 @@ export class SpaceService {
     }
 
     if (!lookup.member) {
-      await this.pinAttemptLimiter.recordFailure(
-        command.roomId,
-        command.profileId,
-      );
       throw new AppException(
         HttpStatus.UNAUTHORIZED,
         'INVALID_PIN',
@@ -148,10 +145,6 @@ export class SpaceService {
 
     const matched = await verifyPin(command.pin, lookup.member.pinHash);
     if (!matched) {
-      await this.pinAttemptLimiter.recordFailure(
-        command.roomId,
-        command.profileId,
-      );
       throw new AppException(
         HttpStatus.UNAUTHORIZED,
         'INVALID_PIN',

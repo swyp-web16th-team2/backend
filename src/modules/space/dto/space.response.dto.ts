@@ -31,7 +31,7 @@ export class SpaceHostProfileDto {
   @ApiProperty({ example: '윤하' })
   nickname!: string;
 
-  @ApiPropertyOptional({ type: String, nullable: true })
+  @ApiProperty({ type: String, nullable: true })
   photoUrl!: string | null;
 
   @ApiProperty({ example: true })
@@ -78,7 +78,7 @@ export class SpaceProfileListItemDto {
   @ApiProperty({ example: '윤하' })
   nickname!: string;
 
-  @ApiPropertyOptional({ type: String, nullable: true })
+  @ApiProperty({ type: String, nullable: true })
   photoUrl!: string | null;
 
   @ApiProperty({ example: true })

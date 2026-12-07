@@ -5,20 +5,19 @@ import type { RedisService } from '../../redis/redis.service.js';
 import { PinAttemptLimiter } from './pin-attempt.limiter.js';
 
 describe('PinAttemptLimiter', () => {
-  it('메모리 폴백에서 5회 실패까지는 통과시키고 6회차 검사 시 429 PIN_ATTEMPTS_EXCEEDED로 잠근다', async () => {
+  it('메모리 폴백에서 5회 시도까지는 통과시키고 6회차부터 429 PIN_ATTEMPTS_EXCEEDED로 잠근다', async () => {
     const limiter = new PinAttemptLimiter({
       configured: false,
     } as unknown as RedisService);
 
     for (let i = 0; i < 5; i += 1) {
       await expect(
-        limiter.assertNotLocked('space-1', 'profile-1'),
+        limiter.consumeAttempt('space-1', 'profile-1'),
       ).resolves.toBeUndefined();
-      await limiter.recordFailure('space-1', 'profile-1');
     }
 
     const err = await limiter
-      .assertNotLocked('space-1', 'profile-1')
+      .consumeAttempt('space-1', 'profile-1')
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(AppException);
     expect((err as AppException).getStatus()).toBe(
@@ -32,47 +31,59 @@ describe('PinAttemptLimiter', () => {
 
     // 다른 프로필이나 clearFailures 이후에는 잠기지 않아야 한다.
     await expect(
-      limiter.assertNotLocked('space-1', 'profile-2'),
+      limiter.consumeAttempt('space-1', 'profile-2'),
     ).resolves.toBeUndefined();
 
     await limiter.clearFailures('space-1', 'profile-1');
     await expect(
-      limiter.assertNotLocked('space-1', 'profile-1'),
+      limiter.consumeAttempt('space-1', 'profile-1'),
     ).resolves.toBeUndefined();
   });
 
-  it('Redis가 설정된 경우 get/eval/del로 실패 횟수를 관리하고 실패 시 메모리로 폴백한다', async () => {
-    const getMock = vi
+  it('메모리 버킷이 가득 차면 가장 오래된 항목을 비워 새 정상 사용자가 429에 잠기지 않는다', async () => {
+    const limiter = new PinAttemptLimiter({
+      configured: false,
+    } as unknown as RedisService);
+
+    for (let i = 0; i < 10_000; i += 1) {
+      await expect(
+        limiter.consumeAttempt('space-fill', `profile-${i}`),
+      ).resolves.toBeUndefined();
+    }
+
+    // 새 정상 프로필은 잠기지 않고 1회차로 정상 카운트돼야 한다.
+    await expect(
+      limiter.consumeAttempt('space-new', 'unseen-profile'),
+    ).resolves.toBeUndefined();
+  });
+
+  it('Redis가 설정된 경우 원자적 Lua eval로 시도를 예약/검증하고 실패 시 메모리로 폴백한다', async () => {
+    const evalMock = vi
       .fn()
-      .mockResolvedValueOnce('4')
-      .mockResolvedValueOnce('5')
+      .mockResolvedValueOnce([5, 60_000])
+      .mockResolvedValueOnce([6, 42_000])
       .mockRejectedValueOnce(new Error('redis down'));
-    const pttlMock = vi.fn().mockResolvedValueOnce(42_000);
-    const evalMock = vi.fn().mockResolvedValueOnce([5, 60_000]);
     const delMock = vi.fn().mockResolvedValueOnce(1);
 
     const limiter = new PinAttemptLimiter({
       configured: true,
-      get: getMock,
-      pttl: pttlMock,
       eval: evalMock,
       del: delMock,
     } as unknown as RedisService);
 
     await expect(
-      limiter.assertNotLocked('space-1', 'profile-1'),
+      limiter.consumeAttempt('space-1', 'profile-1'),
     ).resolves.toBeUndefined();
-
-    await limiter.recordFailure('space-1', 'profile-1');
     expect(evalMock).toHaveBeenCalledWith(
       expect.any(String),
       1,
       'pinattempt:space-1:profile-1',
       '60000',
+      '5',
     );
 
     const err = await limiter
-      .assertNotLocked('space-1', 'profile-1')
+      .consumeAttempt('space-1', 'profile-1')
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(AppException);
     expect((err as AppException).retryAfterSeconds).toBe(42);
@@ -80,9 +91,9 @@ describe('PinAttemptLimiter', () => {
     await limiter.clearFailures('space-1', 'profile-1');
     expect(delMock).toHaveBeenCalledWith('pinattempt:space-1:profile-1');
 
-    // Redis get 실패 시에도 메모리 버킷으로 정상 폴백
+    // Redis eval 실패 시에도 메모리 폴백으로 정상 동작
     await expect(
-      limiter.assertNotLocked('space-1', 'profile-2'),
+      limiter.consumeAttempt('space-1', 'profile-2'),
     ).resolves.toBeUndefined();
   });
 });

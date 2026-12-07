@@ -566,20 +566,20 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
       data: { status: 'CONFIRMED' },
     });
 
-    // 틀린 PIN 5회 -> 401 INVALID_PIN
-    for (let i = 0; i < 5; i += 1) {
-      const failRes = await request(app.getHttpServer())
-        .post(`/api/spaces/${spaceId}/session`)
-        .set('X-Forwarded-For', '203.0.113.60')
-        .send({ profileId: profile.id, pin: '0000' })
-        .expect(401);
-      expect(failRes.body).toEqual({
-        code: 'INVALID_PIN',
-        message: '프로필 또는 PIN이 올바르지 않습니다.',
-      });
-    }
+    // 동시 8건 틀린 PIN 요청을 보내도 5건까지만 401로 처리되고 나머지 3건은 429로 즉시 차단된다
+    const parallelFails = await Promise.all(
+      Array.from({ length: 8 }, (_, idx) =>
+        request(app.getHttpServer())
+          .post(`/api/spaces/${spaceId}/session`)
+          .set('X-Forwarded-For', `203.0.113.${60 + idx}`)
+          .send({ profileId: profile.id, pin: '0000' }),
+      ),
+    );
+    const parallelStatuses = parallelFails.map((r) => r.status);
+    expect(parallelStatuses.filter((s) => s === 401)).toHaveLength(5);
+    expect(parallelStatuses.filter((s) => s === 429)).toHaveLength(3);
 
-    // 6회차 시도 -> 429 PIN_ATTEMPTS_EXCEEDED + Retry-After
+    // 이후 추가 시도도 429 PIN_ATTEMPTS_EXCEEDED + Retry-After로 차단된다
     const lockedRes = await request(app.getHttpServer())
       .post(`/api/spaces/${spaceId}/session`)
       .set('X-Forwarded-For', '203.0.113.60')
