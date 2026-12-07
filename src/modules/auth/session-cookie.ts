@@ -2,17 +2,19 @@ import type { CookieOptions, Response } from 'express';
 
 export const SESSION_COOKIE_NAME = 'swyp_session';
 export const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const DEV_NODE_ENVS = new Set(['development', 'test']);
 
 export interface SessionCookieEnvOptions {
   nodeEnv?: string;
 }
 
 function baseCookieOptions(options?: SessionCookieEnvOptions): CookieOptions {
-  const nodeEnv = options?.nodeEnv ?? process.env.NODE_ENV;
+  const nodeEnv =
+    options && 'nodeEnv' in options ? options.nodeEnv : process.env.NODE_ENV;
   return {
     httpOnly: true,
     sameSite: 'lax',
-    secure: nodeEnv === 'production',
+    secure: nodeEnv === undefined || !DEV_NODE_ENVS.has(nodeEnv),
     path: '/api',
   };
 }

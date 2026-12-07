@@ -119,6 +119,7 @@ export class SpaceRepository {
         scheduledAt: latestMeeting.scheduledAt,
         expectedMembers: latestMeeting.expectedMembers,
         currentMembers,
+        // expectedMembers는 목표 인원일 뿐 입장 상한은 공간 정원(8명)이므로 MAX_SPACE_MEMBERS 기준으로 판단한다.
         isFull: currentMembers >= MAX_SPACE_MEMBERS,
         status: latestMeeting.status as MeetingStatusValue,
       },

@@ -46,16 +46,6 @@ export class SessionRepository {
                 meetings: {
                   orderBy: { createdAt: 'desc' },
                   take: 1,
-                  include: {
-                    participantInputs: {
-                      select: {
-                        profileId: true,
-                        startingPointCompletedAt: true,
-                        tasteCompletedAt: true,
-                        placeProposalCompletedAt: true,
-                      },
-                    },
-                  },
                 },
               },
             },
@@ -72,9 +62,19 @@ export class SessionRepository {
     const { space } = profile;
     const meeting = space.meetings[0] ?? null;
     const myInputRow = meeting
-      ? (meeting.participantInputs.find(
-          (item) => item.profileId === profile.id,
-        ) ?? null)
+      ? await this.txHost.tx.meetingParticipantInput.findUnique({
+          where: {
+            meetingId_profileId: {
+              meetingId: meeting.id,
+              profileId: profile.id,
+            },
+          },
+          select: {
+            startingPointCompletedAt: true,
+            tasteCompletedAt: true,
+            placeProposalCompletedAt: true,
+          },
+        })
       : null;
 
     return {

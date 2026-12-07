@@ -48,6 +48,8 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
       await redis.del(
         'ratelimit:space-create:127.0.0.1',
         'ratelimit:space-create:::1',
+        'ratelimit:space-create:203.0.113.50',
+        'ratelimit:space-create:203.0.113.51',
       );
     }
   }
@@ -378,16 +380,18 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
     );
   });
 
-  it('POST /api/spaces는 동일 IP의 분당 허용 횟수(10회)를 초과하면 429 TOO_MANY_REQUESTS를 반환한다', async () => {
+  it('POST /api/spaces는 프록시 뒤에서 클라이언트 IP별로 분당 10회를 초과하면 429 TOO_MANY_REQUESTS를 반환한다', async () => {
     for (let i = 0; i < 10; i += 1) {
       await request(app.getHttpServer())
         .post('/api/spaces')
+        .set('X-Forwarded-For', '203.0.113.50')
         .send({})
         .expect(400);
     }
 
     const blockedRes = await request(app.getHttpServer())
       .post('/api/spaces')
+      .set('X-Forwarded-For', '203.0.113.50')
       .send({})
       .expect(429);
 
@@ -398,6 +402,13 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
     expect(Number(blockedRes.headers['retry-after'])).toBeGreaterThanOrEqual(1);
     expect(blockedRes.headers['x-ratelimit-limit']).toBe('10');
     expect(blockedRes.headers['x-ratelimit-remaining']).toBe('0');
+
+    // 다른 클라이언트 IP는 별도 버킷으로 계속 허용돼야 한다.
+    await request(app.getHttpServer())
+      .post('/api/spaces')
+      .set('X-Forwarded-For', '203.0.113.51')
+      .send({})
+      .expect(400);
   });
 
   it('Swagger(/api/docs-json)에 spaces와 me 경로가 포함된다', async () => {
