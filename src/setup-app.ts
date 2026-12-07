@@ -4,15 +4,50 @@ import { HttpExceptionFilter } from './common/filters/http-exception.filter.js';
 import { setupCors } from './cors.js';
 import { setupSwagger, type SetupSwaggerOptions } from './swagger.js';
 
+const DEFAULT_TRUST_PROXY = 'loopback, linklocal, uniquelocal';
+
 export interface SetupAppOptions {
   corsOriginsEnv?: string;
+  trustProxyEnv?: string;
   swagger?: SetupSwaggerOptions;
+}
+
+export function resolveTrustProxy(
+  trustProxyEnv = process.env.TRUST_PROXY,
+): boolean | number | string {
+  const trimmed = trustProxyEnv?.trim() ?? '';
+  if (trimmed.length === 0) {
+    return DEFAULT_TRUST_PROXY;
+  }
+  if (trimmed === 'false' || trimmed === '0') {
+    return false;
+  }
+  if (trimmed === 'true') {
+    return true;
+  }
+  if (/^\d+$/.test(trimmed)) {
+    return Number(trimmed);
+  }
+  return trimmed;
+}
+
+export function setupTrustProxy(
+  app: INestApplication,
+  trustProxyEnv?: string,
+): void {
+  const instance = app.getHttpAdapter().getInstance() as {
+    set?: (setting: string, val: unknown) => unknown;
+  };
+  if (typeof instance.set === 'function') {
+    instance.set('trust proxy', resolveTrustProxy(trustProxyEnv));
+  }
 }
 
 export function setupApp(
   app: INestApplication,
   options?: SetupAppOptions,
 ): void {
+  setupTrustProxy(app, options?.trustProxyEnv);
   app.use(cookieParser());
   setupCors(app, options?.corsOriginsEnv);
   app.setGlobalPrefix('api', {

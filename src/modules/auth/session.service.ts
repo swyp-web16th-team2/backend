@@ -1,0 +1,84 @@
+import { HttpStatus, Injectable } from '@nestjs/common';
+import { AppException } from '../../common/exceptions/app.exception.js';
+import type { AuthenticatedSession, CreatedSession } from './auth.entity.js';
+import { SESSION_MAX_AGE_MS, SESSION_TTL_MS } from './session-cookie.js';
+import { SessionRepository } from './session.repository.js';
+import { generateSessionToken, hashSessionToken } from './session-token.js';
+
+@Injectable()
+export class SessionService {
+  constructor(private readonly sessionRepository: SessionRepository) {}
+
+  async createSessionForProfile(profileId: string): Promise<CreatedSession> {
+    const { rawToken, tokenHash } = generateSessionToken();
+    const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
+
+    await this.sessionRepository.create({
+      profileId,
+      tokenHash,
+      expiresAt,
+    });
+
+    return { rawToken, expiresAt };
+  }
+
+  async authenticateAndTouch(rawToken: string): Promise<AuthenticatedSession> {
+    if (!rawToken) {
+      throw new AppException(
+        HttpStatus.UNAUTHORIZED,
+        'UNAUTHENTICATED',
+        '인증이 필요합니다.',
+      );
+    }
+
+    const tokenHash = hashSessionToken(rawToken);
+    const session = await this.sessionRepository.findByTokenHash(tokenHash);
+    if (!session) {
+      throw new AppException(
+        HttpStatus.UNAUTHORIZED,
+        'UNAUTHENTICATED',
+        '세션이 만료되었거나 유효하지 않습니다.',
+      );
+    }
+
+    const now = new Date();
+    const absoluteExpiresAtMs =
+      session.createdAt.getTime() + SESSION_MAX_AGE_MS;
+    if (
+      session.expiresAt.getTime() <= now.getTime() ||
+      now.getTime() >= absoluteExpiresAtMs
+    ) {
+      await this.sessionRepository.deleteById(session.sessionId);
+      throw new AppException(
+        HttpStatus.UNAUTHORIZED,
+        'UNAUTHENTICATED',
+        '세션이 만료되었거나 유효하지 않습니다.',
+      );
+    }
+
+    const nextExpiresAt = new Date(
+      Math.min(now.getTime() + SESSION_TTL_MS, absoluteExpiresAtMs),
+    );
+    const touched = await this.sessionRepository.touchSession(
+      session.sessionId,
+      now,
+      nextExpiresAt,
+    );
+    if (!touched) {
+      throw new AppException(
+        HttpStatus.UNAUTHORIZED,
+        'UNAUTHENTICATED',
+        '세션이 만료되었거나 유효하지 않습니다.',
+      );
+    }
+
+    return {
+      sessionId: session.sessionId,
+      createdAt: session.createdAt,
+      expiresAt: nextExpiresAt,
+      profile: session.profile,
+      space: session.space,
+      latestMeeting: session.latestMeeting,
+    };
+  }
+}
