@@ -8,6 +8,9 @@ import { SpaceHistoryService } from './space-history.service.js';
 import { SpaceMyInputController } from './space-my-input.controller.js';
 import { SpaceMyInputRepository } from './space-my-input.repository.js';
 import { SpaceMyInputService } from './space-my-input.service.js';
+import { SpaceShareController } from './space-share.controller.js';
+import { SpaceShareRepository } from './space-share.repository.js';
+import { SpaceShareService } from './space-share.service.js';
 import { SpaceRepository } from './space.repository.js';
 import { SpaceService } from './space.service.js';
 
@@ -17,6 +20,7 @@ import { SpaceService } from './space.service.js';
     SpaceController,
     SpaceMyInputController,
     SpaceHistoryController,
+    SpaceShareController,
   ],
   providers: [
     SpaceRepository,
@@ -25,7 +29,10 @@ import { SpaceService } from './space.service.js';
     SpaceMyInputService,
     SpaceHistoryRepository,
     SpaceHistoryService,
+    SpaceShareRepository,
+    SpaceShareService,
     RateLimitGuard,
   ],
+  exports: [SpaceShareService],
 })
 export class SpaceModule {}
