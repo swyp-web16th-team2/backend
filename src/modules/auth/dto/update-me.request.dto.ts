@@ -6,7 +6,7 @@ import {
 
 const updatePhotoUrlSchema = photoUrlSchema.meta({
   description:
-    '프로필 이미지 URL (선택 입력, `null` 전달 시 사진 삭제, 필드 생략 시 기존 사진 유지, `http://` 또는 `https://`만 허용)',
+    '프로필 이미지 URL (선택 입력, `null` 전달 시 사진 삭제, 필드 생략 시 기존 사진 유지, `/api/uploads/profile-photo`로 발급된 Supabase Storage 공개 URL만 허용)',
 });
 
 export const updateMeProfileRequestSchema = z

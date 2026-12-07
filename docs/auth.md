@@ -173,7 +173,7 @@ model Session {
 | 상황 | HTTP | code |
 |---|---|---|
 | 세션 없음·만료 | 401 | `UNAUTHENTICATED` |
-| 모임장 권한 아님 | 403 | `FORBIDDEN` |
+| 모임장 권한 아님 | 403 | `HOST_ONLY_ACTION` *(초안 당시 `FORBIDDEN`)* |
 | 없는 스페이스 | 404 | `SPACE_NOT_FOUND` |
 | 인원 초과 | 409 | `SPACE_FULL` |
 | 닉네임 중복(유일하게 둘 경우) | 409 | `NICKNAME_TAKEN` |
@@ -193,8 +193,8 @@ model Session {
 
 | 항목 | 선택지 | 이 문서의 제안 |
 |---|---|---|
-| PIN 해시 | Argon2id / bcrypt / scrypt | Argon2id + salt + 서버 pepper |
-| 세션 만료 | 절대 만료 / sliding | 절대 7일 + 사용 시 갱신 (TTL 일수 확정) |
+| PIN 해시 | Argon2id / bcrypt / scrypt | **확정**: `scrypt` + 16바이트 salt + `HMAC-SHA256` pepper *(초안 당시 Argon2id)* |
+| 세션 만료 | 절대 만료 / sliding | **확정**: 7일 슬라이딩 · 최초 생성 후 30일 상한 *(초안 당시 절대 7일)* |
 | 닉네임 유일 | 스페이스 내 유일 / 중복 허용 | 스페이스 내 유일 |
 | 다중 기기 세션 | 허용 / 1개만 | 허용 |
 | 초대 링크 만료·회전 | 없음 / 만료·회전 | 이번 범위 제외 |

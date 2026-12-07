@@ -130,7 +130,7 @@ export class UploadController {
   @ApiErrorResponse({
     status: 413,
     description:
-      '파일 크기가 5 MiB(`5,242,880` 바이트)에 도달하거나 초과함 (`PAYLOAD_TOO_LARGE`). 허용 최대 크기는 5 MiB 미만입니다. 주의: Nginx/Ingress가 먼저 차단하는 경우 HTML/빈 본문 413이 올 수 있습니다.',
+      '파일 크기가 5 MiB(`5,242,880` 바이트)에 도달하거나 초과함 (`PAYLOAD_TOO_LARGE`). 허용 최대 크기는 5 MiB 미만입니다. 주의: 리버스 프록시(Ingress)가 먼저 차단하는 경우 HTML/빈 본문 413이 올 수 있습니다.',
     example: {
       code: 'PAYLOAD_TOO_LARGE',
       message: 'File too large',

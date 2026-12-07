@@ -141,7 +141,8 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
 - **조건부 응답 헤더 주의**:
   - 보호 엔드포인트는 \`SessionAuthGuard\`가 먼저 쿠키를 갱신한 뒤 컨트롤러·다른 가드·파이프가 실행되므로, 인증 후 발생한 \`400\`·\`403\`·\`404\`·\`409\`·\`429\`·\`500\` 응답에도 갱신된 \`Set-Cookie\`가 함께 내려갈 수 있습니다.
   - IP 레이트 리밋 가드(\`RateLimitGuard\`)를 통과한 뒤 발생한 \`4xx\`/\`5xx\` 응답(파일 업로드 \`multipart\` 파싱 오류 포함)에도 \`X-RateLimit-Limit\` / \`X-RateLimit-Remaining\` 헤더가 남을 수 있으며, 가드 이전 JSON 파싱 오류에는 붙지 않습니다.
-- **CORS 허용 출처**: \`CORS_ORIGINS\` 환경 변수 목록에 포함된 Origin만 브라우저 HTTP 응답 접근이 허용됩니다(로컬 기본값: \`http://localhost:3000\`, \`http://localhost:5173\`, \`credentials: true\`).
+- **CORS · CSRF 방어**: \`CORS_ORIGINS\` 환경 변수 목록에 포함된 Origin만 브라우저 HTTP 응답 접근이 허용됩니다(로컬 기본값: \`http://localhost:3000\`, \`http://localhost:5173\`, \`credentials: true\`). 또한 웹훅(\`POST /api/webhooks/kakao-share\`)을 제외한 상태 변경 요청은 \`application/x-www-form-urlencoded\`·\`text/plain\`·타 경로 \`multipart/form-data\` 폼 전송(\`415\`)과 미허용 \`Origin\`(\`403 CSRF_ORIGIN_DENIED\`)을 차단합니다.
+- **프로필 사진 URL 제한**: \`photoUrl\`은 \`POST /api/uploads/profile-photo\`가 발급하는 설정된 Supabase Storage 공개 경로(\`<SUPABASE_URL>/storage/v1/object/public/<bucket>/profiles/...\`)만 허용합니다.
 - **일시 / 타임존 규약**:
   - 요청(\`scheduledAt\`): **타임존 오프셋 포함 ISO 8601 필수** (예: \`2026-12-20T18:00:00+09:00\` 또는 \`Z\`). \`<input type="datetime-local">\` 원문처럼 오프셋이 없는 문자열은 거부되므로 화면에서 오프셋을 붙여 전송하세요.
   - 응답(\`scheduledAt\`, \`joinedAt\`, \`completedAt\`, \`endedAt\`, \`sharedAt\`, \`votingAutoStartAt\`): 항상 **UTC ISO 8601** (예: \`2026-12-20T09:00:00.000Z\`)으로 직렬화됩니다.
@@ -191,6 +192,7 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
 | 401 | \`UNAUTHENTICATED\` | \`swyp_session\` 쿠키 누락(\`인증이 필요합니다.\`) 또는 만료·폐기됨(\`세션이 만료되었거나 유효하지 않습니다.\`) — 응답 \`Set-Cookie\`로 쿠키 자동 삭제 | 재시도 루프 중단 후 전역 인증 상태 초기화 및 해당 공간 재입장/생성 화면 이동 |
 | 401 | \`INVALID_PIN\` | PIN 불일치 또는 공간에 존재하지 않는 \`profileId\` (쿠키 미삭제, 보안상 프로필 존재 여부 비노출) | PIN 입력 화면을 유지하고 "PIN을 다시 확인해 주세요" 안내 |
 | 401 | \`KAKAO_WEBHOOK_UNAUTHORIZED\` | 카카오 웹훅 \`Authorization: KakaoAK ...\` 검증 실패 (쿠키 미삭제) | 서버 간 연동 키(\`KAKAO_ADMIN_KEY\`) 확인 |
+| 403 | \`CSRF_ORIGIN_DENIED\` | 비웹훅 변경 요청에 허용되지 않은 교차 출처 \`Origin\`(\`null\` 포함) 전달 | 허용된 프론트 도메인 또는 API와 동일 출처에서 요청 전송 |
 | 403 | \`SPACE_ACCESS_DENIED\` | 유효한 \`swyp_session\`이지만 요청한 \`:roomId\` 공간 소속이 아님 (문자열 일치 검사) | \`GET /api/me\`의 현재 \`space.id\`와 URL \`:roomId\`(소문자 UUID)를 비교해 해당 공간 재입장/참가 유도 |
 | 403 | \`HOST_ONLY_ACTION\` | 모임장(\`isHost === true\`)이 아닌 일반 모임원이 \`PATCH /api/spaces/:roomId\` 요청 | 모임장 전용 설정 버튼 비활성화 및 권한 없음 안내 |
 | 404 | \`SPACE_NOT_FOUND\` | 존재하지 않는 \`roomId\` 모임 공간(또는 초대장·참가·재입장·설정 수정·랜덤 닉네임 조회 대상 누락) | 유효하지 않은 초대 링크 안내 화면 표시 |
@@ -203,8 +205,8 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
 | 409 | \`MEETING_SHARE_CLOSED\` | \`VOTE_CLOSED\` 이후 상태로 초대 공유 기록 불가 | 최신 상태(\`GET /api/me\`) 다시 조회해 현재 단계 화면으로 전환 |
 | 409 | \`MEETING_ALREADY_ENDED\` | \`ENDED\` 상태 모임 회차의 \`meetingName\` 또는 \`scheduledAt\` 수정 시도 (\`spaceName\` 단독 수정은 허용) | 종료된 모임 안내 및 수정 차단 |
 | 413 | \`PAYLOAD_TOO_LARGE\` | 업로드 파일 **5 MiB 도달/초과**(\`>= 5,242,880\` 바이트, 허용은 5 MiB 미만), 또는 JSON/URL-encoded 기본 본문 한도(100 KiB) 초과 | 5 MiB 미만 이미지 선택 또는 요청 크기 축소 안내 |
-| 415 | \`UNSUPPORTED_MEDIA_TYPE\` | 업로드에서 \`multipart/form-data\` 외의 \`multipart/*\` 타입 요청, 또는 지원하지 않는 본문 인코딩·문자셋 | \`FormData\`로 올바른 \`Content-Type\` 전송 확인 |
-| 429 | \`PIN_ATTEMPTS_EXCEEDED\` | \`roomId + profileId\` 기준 IP 가드·Zod 통과 후 PIN 검증 전 차감. 60초 창 내 1~5회 실패는 \`401 INVALID_PIN\`, 5회차에 60초 잠금 재고정 후 **6회차 시도부터 PIN이 맞아도 \`429\`** 반환 | \`Retry-After\` 헤더(읽힐 때) 또는 60초 대기 후 재입력 유도 |
+| 415 | \`UNSUPPORTED_MEDIA_TYPE\` | 업로드에서 \`multipart/form-data\` 외의 \`multipart/*\` 타입 요청, 비웹훅 변경 요청의 폼 본문(\`x-www-form-urlencoded\`/\`text/plain\`/타 경로 \`multipart/form-data\`), 또는 미지원 문자셋 | JSON 요청은 \`application/json\`, 파일 업로드만 \`FormData\`로 전송 |
+| 429 | \`PIN_ATTEMPTS_EXCEEDED\` | \`roomId + profileId\` 기준 IP 가드·Zod 통과 후 PIN 검증 전 차감. 60초 창 내 1~5회 실패는 \`401 INVALID_PIN\`, 5회차에 60초 잠금 재고정 후 **6회차 시도부터 PIN이 맞아도 \`429\`** 반환 (Redis 장애 시 Pod별 인메모리 버킷으로 폴백) | \`Retry-After\` 헤더(읽힐 때) 또는 60초 대기 후 재입력 유도 |
 | 429 | \`TOO_MANY_REQUESTS\` | IP 기준 분당 레이트 리밋 초과 (PIN 엔드포인트에서는 IP 가드가 먼저 걸리면 이 코드 반환) | \`Retry-After\` 헤더(읽힐 때) 또는 잠시 대기 후 재시도 안내 |
 | 500 / 502 / 503 | \`INTERNAL_SERVER_ERROR\` | 서버 예외·DB 오류(500), Supabase Storage 장애·10초 타임아웃 또는 카카오 장소 검색 장애·5초 타임아웃(502), 서버 보안/저장소/카카오 키(\`KAKAO_REST_API_KEY\`, \`KAKAO_ADMIN_KEY\`) 설정 누락(503) | \`code\` 기준으로 "일시적인 오류가 발생했습니다." 안내 및 재시도 버튼 제공 |
 
@@ -219,15 +221,15 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
    - \`axios\`: \`err.response === undefined\`이며 \`err.code\`가 \`'ERR_NETWORK'\`, \`'ECONNABORTED'\`, \`'ERR_CANCELED'\` 등으로 옵니다.
    - **주의**: \`err.response.data.code\`에 null 체크 없이 접근하면 런타임 크래시가 발생합니다. 반드시 \`err.response\` 존재 여부를 먼저 확인한 뒤 네트워크/타임아웃 오류 UI로 분기하세요.
 2. **응답 수신 후 본문 파싱 & \`ErrorResponseDto\` 확인**
-   - \`204 No Content\`(\`DELETE /api/session\`), 빈 본문, 또는 Nginx/Ingress가 내려주는 HTML 에러 페이지(\`502\`/\`503\`/\`504\`/프록시 \`413\`)에서 \`await res.json()\`이 예외를 던질 수 있습니다.
+   - \`204 No Content\`(\`DELETE /api/session\`), 빈 본문, 또는 리버스 프록시(Ingress)가 내려주는 HTML 에러 페이지(\`502\`/\`503\`/\`504\`/프록시 \`413\`)에서 \`await res.json()\`이 예외를 던질 수 있습니다.
    - **대응**: \`res.status === 204\` 및 \`Content-Type: application/json\` 여부를 확인하거나 \`try { body = await res.json(); } catch { body = null; }\`로 안전하게 파싱한 뒤 \`body?.code\` 존재 여부로 백엔드 오류와 프록시 오류를 구분하세요.
 3. **업로드 \`502\` vs 프록시 \`502\`/\`503\`/\`504\`/\`413\` 구분**
    - \`POST /api/uploads/profile-photo\`는 내부적으로 **Supabase Storage 요청에 10초 타임아웃**을 걸며, 업스트림 네트워크 오류·타임아웃·오류 응답 시 백엔드가 \`502\` + \`{ code: "INTERNAL_SERVER_ERROR", message: "일시적인 오류가 발생했습니다." }\`를 반환합니다.
-   - 반면 Nginx/Ingress가 먼저 차단·타임아웃한 \`502\`/\`503\`/\`504\`/\`413\`은 백엔드 JSON이 아닌 HTML/빈 본문일 수 있으므로 2단계 방어가 필수입니다.
+   - 반면 리버스 프록시(Ingress)가 먼저 차단·타임아웃한 \`502\`/\`503\`/\`504\`/\`413\`은 백엔드 JSON이 아닌 HTML/빈 본문일 수 있으므로 2단계 방어가 필수입니다.
 4. **\`429\` 응답 처리 및 \`Retry-After\` 헤더 접근**
    - 먼저 \`body?.code\`로 \`PIN_ATTEMPTS_EXCEEDED\`와 \`TOO_MANY_REQUESTS\`를 구분하세요.
    - 백엔드는 \`429\`에 \`Retry-After\`(초 단위 정수), \`X-RateLimit-Limit\`, \`X-RateLimit-Remaining\` 헤더를 내려주며, CORS \`Access-Control-Expose-Headers\`에도 3개 헤더가 포함되어 있습니다.
-   - 다만 앞단 리버스 프록시(Nginx/Ingress 등)가 노출 헤더를 덮어쓰는 환경에서는 브라우저 JS의 \`res.headers.get('Retry-After')\`가 \`null\`일 수 있으므로, 값이 읽힐 때만 정수 초로 카운트다운을 표시하고 \`null\`이면 기본 대기(예: 60초) 또는 안내 문구로 폴백하세요.
+   - 다만 앞단 리버스 프록시(Ingress 등)가 노출 헤더를 덮어쓰는 환경에서는 브라우저 JS의 \`res.headers.get('Retry-After')\`가 \`null\`일 수 있으므로, 값이 읽힐 때만 정수 초로 카운트다운을 표시하고 \`null\`이면 기본 대기(예: 60초) 또는 안내 문구로 폴백하세요.
 5. **\`401 UNAUTHENTICATED\` vs \`401 INVALID_PIN\` 구분**
    - 보호 API의 \`401 UNAUTHENTICATED\`는 \`SessionAuthGuard\`가 \`Set-Cookie\`로 쿠키를 즉시 삭제하므로, **오직 \`UNAUTHENTICATED\`일 때만** 재시도 루프를 중단하고 전역 인증 상태를 비운 뒤 해당 공간 재입장 화면으로 이동하세요.
    - \`POST /api/spaces/:roomId/session\`의 \`401 INVALID_PIN\`은 기존 쿠키를 삭제하지 않으므로 PIN 입력 화면을 유지하고 재입력을 안내하세요.
