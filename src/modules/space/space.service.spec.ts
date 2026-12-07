@@ -13,37 +13,70 @@ vi.mock('@nestjs-cls/transactional', async (importOriginal) => {
 });
 
 import { AppException } from '../../common/exceptions/app.exception.js';
+import type { PinAttemptLimiter } from '../auth/pin-attempt.limiter.js';
+import { hashPin } from '../auth/pin-hash.js';
 import type { SessionService } from '../auth/session.service.js';
-import type { SpaceInvitationInfo } from './space.entity.js';
+import type {
+  MemberAuthLookupResult,
+  SpaceInvitationInfo,
+  SpaceProfilesResult,
+} from './space.entity.js';
 import type { SpaceRepository } from './space.repository.js';
 import { SpaceService } from './space.service.js';
 
 function createMockSpaceRepository(): {
   createSpaceWithHostAndMeeting: ReturnType<typeof vi.fn>;
   findSpaceInfoById: ReturnType<typeof vi.fn>;
+  findProfilesBySpaceId: ReturnType<typeof vi.fn>;
+  lockSpaceAndJoinMember: ReturnType<typeof vi.fn>;
+  findMemberAuthById: ReturnType<typeof vi.fn>;
 } {
   return {
     createSpaceWithHostAndMeeting: vi.fn(),
     findSpaceInfoById: vi.fn(),
+    findProfilesBySpaceId: vi.fn(),
+    lockSpaceAndJoinMember: vi.fn(),
+    findMemberAuthById: vi.fn(),
   };
 }
 
 function createMockSessionService(): {
   createSessionForProfile: ReturnType<typeof vi.fn>;
+  revokeByRawToken: ReturnType<typeof vi.fn>;
 } {
   return {
     createSessionForProfile: vi.fn(),
+    revokeByRawToken: vi.fn(),
   };
+}
+
+function createMockPinAttemptLimiter(): {
+  assertNotLocked: ReturnType<typeof vi.fn>;
+  recordFailure: ReturnType<typeof vi.fn>;
+  clearFailures: ReturnType<typeof vi.fn>;
+} {
+  return {
+    assertNotLocked: vi.fn().mockResolvedValue(undefined),
+    recordFailure: vi.fn().mockResolvedValue(undefined),
+    clearFailures: vi.fn().mockResolvedValue(undefined),
+  };
+}
+
+function makeSpaceService() {
+  const spaceRepo = createMockSpaceRepository();
+  const sessionService = createMockSessionService();
+  const pinAttemptLimiter = createMockPinAttemptLimiter();
+  const service = new SpaceService(
+    spaceRepo as unknown as SpaceRepository,
+    sessionService as unknown as SessionService,
+    pinAttemptLimiter as unknown as PinAttemptLimiter,
+  );
+  return { spaceRepo, sessionService, pinAttemptLimiter, service };
 }
 
 describe('SpaceService', () => {
   it('모임 공간·모임장·초기 모임·세션을 생성한다', async () => {
-    const spaceRepo = createMockSpaceRepository();
-    const sessionService = createMockSessionService();
-    const service = new SpaceService(
-      spaceRepo as unknown as SpaceRepository,
-      sessionService as unknown as SessionService,
-    );
+    const { spaceRepo, sessionService, service } = makeSpaceService();
 
     const scheduledAt = new Date('2026-12-10T10:00:00.000Z');
     spaceRepo.createSpaceWithHostAndMeeting.mockResolvedValue({
@@ -98,12 +131,7 @@ describe('SpaceService', () => {
   });
 
   it('초대장 정보를 조회해 반환한다', async () => {
-    const spaceRepo = createMockSpaceRepository();
-    const sessionService = createMockSessionService();
-    const service = new SpaceService(
-      spaceRepo as unknown as SpaceRepository,
-      sessionService as unknown as SessionService,
-    );
+    const { spaceRepo, service } = makeSpaceService();
 
     const info: SpaceInvitationInfo = {
       spaceId: 'space-1',
@@ -125,12 +153,7 @@ describe('SpaceService', () => {
   });
 
   it('없는 모임 공간이면 404 SPACE_NOT_FOUND 예외를 던진다', async () => {
-    const spaceRepo = createMockSpaceRepository();
-    const sessionService = createMockSessionService();
-    const service = new SpaceService(
-      spaceRepo as unknown as SpaceRepository,
-      sessionService as unknown as SessionService,
-    );
+    const { spaceRepo, service } = makeSpaceService();
     spaceRepo.findSpaceInfoById.mockResolvedValue(null);
 
     const err = await service
@@ -142,6 +165,190 @@ describe('SpaceService', () => {
     expect((err as AppException).getResponse()).toEqual({
       code: 'SPACE_NOT_FOUND',
       message: '존재하지 않는 모임 공간입니다.',
+    });
+  });
+
+  it('listProfiles는 공간 내 프로필 목록을 반환하고, 공간이 없으면 404를 던진다', async () => {
+    const { spaceRepo, service } = makeSpaceService();
+    const expected: SpaceProfilesResult = {
+      spaceId: 'space-1',
+      profiles: [
+        {
+          id: 'p-1',
+          nickname: '윤하',
+          photoUrl: null,
+          isHost: true,
+          joinedAt: new Date('2026-12-07T00:00:00.000Z'),
+        },
+      ],
+    };
+    spaceRepo.findProfilesBySpaceId.mockResolvedValueOnce(expected);
+    await expect(service.listProfiles('space-1')).resolves.toEqual(expected);
+
+    spaceRepo.findProfilesBySpaceId.mockResolvedValueOnce(null);
+    const err = await service
+      .listProfiles('missing')
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(AppException);
+    expect((err as AppException).getStatus()).toBe(HttpStatus.NOT_FOUND);
+  });
+
+  it('joinSpace는 새 모임원을 참가시키고 기존 세션 폐기 후 새 세션을 발급한다', async () => {
+    const { spaceRepo, sessionService, service } = makeSpaceService();
+    spaceRepo.lockSpaceAndJoinMember.mockResolvedValue({
+      spaceId: 'space-1',
+      spaceName: '강남번개',
+      meeting: {
+        id: 'meeting-1',
+        name: '강남번개',
+        scheduledAt: new Date('2026-12-10T10:00:00.000Z'),
+        expectedMembers: 4,
+        currentMembers: 2,
+        status: 'VOTING',
+      },
+      profile: {
+        id: 'profile-2',
+        nickname: '수현',
+        photoUrl: null,
+        isHost: false,
+      },
+    });
+    const expiresAt = new Date('2026-12-14T10:00:00.000Z');
+    sessionService.createSessionForProfile.mockResolvedValue({
+      rawToken: 'joined-token',
+      expiresAt,
+    });
+
+    const res = await service.joinSpace({
+      roomId: 'space-1',
+      nickname: '수현',
+      pin: '5678',
+      photoUrl: null,
+      previousSessionToken: 'old-token',
+    });
+
+    expect(spaceRepo.lockSpaceAndJoinMember).toHaveBeenCalledWith(
+      expect.objectContaining({
+        roomId: 'space-1',
+        nickname: '수현',
+        pinHash: expect.stringMatching(/^scrypt\$/),
+      }),
+    );
+    expect(sessionService.revokeByRawToken).toHaveBeenCalledWith('old-token');
+    expect(sessionService.createSessionForProfile).toHaveBeenCalledWith(
+      'profile-2',
+    );
+    expect(res.session.rawToken).toBe('joined-token');
+  });
+
+  it('loginToSpace는 PIN 검증 성공 시 실패 카운터를 비우고 세션을 발급한다', async () => {
+    const { spaceRepo, sessionService, pinAttemptLimiter, service } =
+      makeSpaceService();
+    const pinHash = await hashPin('4321');
+    const lookup: MemberAuthLookupResult = {
+      spaceFound: true,
+      member: {
+        id: 'profile-2',
+        spaceId: 'space-1',
+        spaceName: '강남번개',
+        nickname: '수현',
+        photoUrl: null,
+        pinHash,
+        isHost: false,
+        meeting: {
+          id: 'meeting-1',
+          name: '강남번개',
+          scheduledAt: new Date('2026-12-10T10:00:00.000Z'),
+          expectedMembers: 4,
+          currentMembers: 8,
+          status: 'CONFIRMED',
+        },
+      },
+    };
+    spaceRepo.findMemberAuthById.mockResolvedValue(lookup);
+    sessionService.createSessionForProfile.mockResolvedValue({
+      rawToken: 'rejoin-token',
+      expiresAt: new Date('2026-12-14T10:00:00.000Z'),
+    });
+
+    const result = await service.loginToSpace({
+      roomId: 'space-1',
+      profileId: 'profile-2',
+      pin: '4321',
+      previousSessionToken: 'old-token',
+    });
+
+    expect(pinAttemptLimiter.assertNotLocked).toHaveBeenCalledWith(
+      'space-1',
+      'profile-2',
+    );
+    expect(pinAttemptLimiter.clearFailures).toHaveBeenCalledWith(
+      'space-1',
+      'profile-2',
+    );
+    expect(sessionService.revokeByRawToken).toHaveBeenCalledWith('old-token');
+    expect(result.session.rawToken).toBe('rejoin-token');
+  });
+
+  it('loginToSpace는 PIN이 틀리거나 프로필이 없으면 recordFailure 후 401 INVALID_PIN을 던진다', async () => {
+    const { spaceRepo, pinAttemptLimiter, service } = makeSpaceService();
+    const pinHash = await hashPin('4321');
+    spaceRepo.findMemberAuthById.mockResolvedValueOnce({
+      spaceFound: true,
+      member: {
+        id: 'profile-2',
+        spaceId: 'space-1',
+        spaceName: '강남번개',
+        nickname: '수현',
+        photoUrl: null,
+        pinHash,
+        isHost: false,
+        meeting: {
+          id: 'meeting-1',
+          name: '강남번개',
+          scheduledAt: new Date('2026-12-10T10:00:00.000Z'),
+          expectedMembers: 4,
+          currentMembers: 2,
+          status: 'COLLECTING',
+        },
+      },
+    });
+
+    const wrongErr = await service
+      .loginToSpace({
+        roomId: 'space-1',
+        profileId: 'profile-2',
+        pin: '0000',
+      })
+      .catch((e: unknown) => e);
+    expect(wrongErr).toBeInstanceOf(AppException);
+    expect((wrongErr as AppException).getStatus()).toBe(
+      HttpStatus.UNAUTHORIZED,
+    );
+    expect((wrongErr as AppException).getResponse()).toEqual({
+      code: 'INVALID_PIN',
+      message: '프로필 또는 PIN이 올바르지 않습니다.',
+    });
+    expect(pinAttemptLimiter.recordFailure).toHaveBeenCalledWith(
+      'space-1',
+      'profile-2',
+    );
+
+    spaceRepo.findMemberAuthById.mockResolvedValueOnce({
+      spaceFound: true,
+      member: null,
+    });
+    const missingProfileErr = await service
+      .loginToSpace({
+        roomId: 'space-1',
+        profileId: 'unknown-profile',
+        pin: '0000',
+      })
+      .catch((e: unknown) => e);
+    expect(missingProfileErr).toBeInstanceOf(AppException);
+    expect((missingProfileErr as AppException).getResponse()).toEqual({
+      code: 'INVALID_PIN',
+      message: '프로필 또는 PIN이 올바르지 않습니다.',
     });
   });
 });

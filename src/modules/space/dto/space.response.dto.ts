@@ -70,3 +70,28 @@ export class SpaceInfoResponseDto {
   @ApiProperty({ type: SpaceInvitationMeetingDto })
   meeting!: SpaceInvitationMeetingDto;
 }
+
+export class SpaceProfileListItemDto {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty({ example: '윤하' })
+  nickname!: string;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  photoUrl!: string | null;
+
+  @ApiProperty({ example: true })
+  isHost!: boolean;
+
+  @ApiProperty({ format: 'date-time' })
+  joinedAt!: string;
+}
+
+export class SpaceProfilesResponseDto {
+  @ApiProperty({ format: 'uuid' })
+  spaceId!: string;
+
+  @ApiProperty({ type: [SpaceProfileListItemDto] })
+  profiles!: SpaceProfileListItemDto[];
+}

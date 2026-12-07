@@ -1,14 +1,38 @@
 import { randomUUID } from 'node:crypto';
 import { TransactionHost } from '@nestjs-cls/transactional';
 import type { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-prisma';
-import { Inject, Injectable } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { AppException } from '../../common/exceptions/app.exception.js';
 import type { PrismaService } from '../../db/prisma.service.js';
 import type { MeetingStatusValue } from '../auth/auth.entity.js';
 import {
   type CreatedSpaceWithoutSession,
   MAX_SPACE_MEMBERS,
+  type MemberAuthLookupResult,
   type SpaceInvitationInfo,
+  type SpaceProfilesResult,
 } from './space.entity.js';
+
+const JOINABLE_MEETING_STATUSES = new Set<MeetingStatusValue>([
+  'COLLECTING',
+  'VOTING',
+]);
+
+export interface JoinSpaceMemberInput {
+  roomId: string;
+  nickname: string;
+  pinHash: string;
+  photoUrl: string | null;
+}
+
+function isUniqueConstraintError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error as { code: unknown }).code === 'P2002'
+  );
+}
 
 export interface CreateSpaceWithHostInput {
   spaceName: string;
@@ -122,6 +146,208 @@ export class SpaceRepository {
         // expectedMembers는 목표 인원일 뿐 입장 상한은 공간 정원(8명)이므로 MAX_SPACE_MEMBERS 기준으로 판단한다.
         isFull: currentMembers >= MAX_SPACE_MEMBERS,
         status: latestMeeting.status as MeetingStatusValue,
+      },
+    };
+  }
+
+  async findProfilesBySpaceId(
+    roomId: string,
+  ): Promise<SpaceProfilesResult | null> {
+    const space = await this.txHost.tx.space.findUnique({
+      where: { id: roomId },
+      select: {
+        id: true,
+        ownerProfileId: true,
+        profiles: {
+          orderBy: [{ joinedAt: 'asc' }, { id: 'asc' }],
+          select: {
+            id: true,
+            nickname: true,
+            photoUrl: true,
+            joinedAt: true,
+          },
+        },
+      },
+    });
+
+    if (!space) {
+      return null;
+    }
+
+    return {
+      spaceId: space.id,
+      profiles: space.profiles.map((profile) => ({
+        id: profile.id,
+        nickname: profile.nickname,
+        photoUrl: profile.photoUrl,
+        isHost: space.ownerProfileId === profile.id,
+        joinedAt: profile.joinedAt,
+      })),
+    };
+  }
+
+  async lockSpaceAndJoinMember(
+    input: JoinSpaceMemberInput,
+  ): Promise<CreatedSpaceWithoutSession> {
+    // 동시 참가 요청이 8명 정원을 넘기지 않도록 해당 space 행을 트랜잭션 종료 시점까지 잠근다.
+    await this.txHost.tx.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM "space" WHERE id = ${input.roomId}::uuid FOR UPDATE
+    `;
+
+    const space = await this.txHost.tx.space.findUnique({
+      where: { id: input.roomId },
+      include: {
+        _count: { select: { profiles: true } },
+        meetings: {
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+        },
+      },
+    });
+
+    if (!space || !space.meetings[0]) {
+      throw new AppException(
+        HttpStatus.NOT_FOUND,
+        'SPACE_NOT_FOUND',
+        '존재하지 않는 모임 공간입니다.',
+      );
+    }
+
+    const latestMeeting = space.meetings[0];
+    if (
+      !JOINABLE_MEETING_STATUSES.has(latestMeeting.status as MeetingStatusValue)
+    ) {
+      throw new AppException(
+        HttpStatus.CONFLICT,
+        'MEETING_JOIN_CLOSED',
+        '이미 투표가 마감되어 새로 참여할 수 없습니다.',
+      );
+    }
+
+    if (space._count.profiles >= MAX_SPACE_MEMBERS) {
+      throw new AppException(
+        HttpStatus.CONFLICT,
+        'SPACE_FULL',
+        '모임 인원이 가득 찼습니다.',
+      );
+    }
+
+    const existingNickname = await this.txHost.tx.profile.findFirst({
+      where: { spaceId: space.id, nickname: input.nickname },
+      select: { id: true },
+    });
+    if (existingNickname) {
+      throw new AppException(
+        HttpStatus.CONFLICT,
+        'NICKNAME_TAKEN',
+        '이미 사용 중인 닉네임입니다.',
+      );
+    }
+
+    let createdProfile: {
+      id: string;
+      nickname: string;
+      photoUrl: string | null;
+    };
+    try {
+      createdProfile = await this.txHost.tx.profile.create({
+        data: {
+          spaceId: space.id,
+          nickname: input.nickname,
+          photoUrl: input.photoUrl,
+          pinHash: input.pinHash,
+        },
+        select: {
+          id: true,
+          nickname: true,
+          photoUrl: true,
+        },
+      });
+    } catch (error) {
+      if (isUniqueConstraintError(error)) {
+        throw new AppException(
+          HttpStatus.CONFLICT,
+          'NICKNAME_TAKEN',
+          '이미 사용 중인 닉네임입니다.',
+        );
+      }
+      throw error;
+    }
+
+    return {
+      spaceId: space.id,
+      spaceName: space.name,
+      meeting: {
+        id: latestMeeting.id,
+        name: latestMeeting.name,
+        scheduledAt: latestMeeting.scheduledAt,
+        expectedMembers: latestMeeting.expectedMembers,
+        currentMembers: space._count.profiles + 1,
+        status: latestMeeting.status as MeetingStatusValue,
+      },
+      profile: {
+        id: createdProfile.id,
+        nickname: createdProfile.nickname,
+        photoUrl: createdProfile.photoUrl,
+        isHost: false,
+      },
+    };
+  }
+
+  async findMemberAuthById(
+    roomId: string,
+    profileId: string,
+  ): Promise<MemberAuthLookupResult> {
+    const space = await this.txHost.tx.space.findUnique({
+      where: { id: roomId },
+      include: {
+        _count: { select: { profiles: true } },
+        meetings: {
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+        },
+        profiles: {
+          where: { id: profileId },
+          take: 1,
+          select: {
+            id: true,
+            spaceId: true,
+            nickname: true,
+            photoUrl: true,
+            pinHash: true,
+          },
+        },
+      },
+    });
+
+    if (!space || !space.meetings[0]) {
+      return { spaceFound: false };
+    }
+
+    const member = space.profiles[0];
+    if (!member) {
+      return { spaceFound: true, member: null };
+    }
+
+    const latestMeeting = space.meetings[0];
+    return {
+      spaceFound: true,
+      member: {
+        id: member.id,
+        spaceId: member.spaceId,
+        spaceName: space.name,
+        nickname: member.nickname,
+        photoUrl: member.photoUrl,
+        pinHash: member.pinHash,
+        isHost: space.ownerProfileId === member.id,
+        meeting: {
+          id: latestMeeting.id,
+          name: latestMeeting.name,
+          scheduledAt: latestMeeting.scheduledAt,
+          expectedMembers: latestMeeting.expectedMembers,
+          currentMembers: space._count.profiles,
+          status: latestMeeting.status as MeetingStatusValue,
+        },
       },
     };
   }
