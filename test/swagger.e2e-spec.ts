@@ -119,7 +119,7 @@ describe('Swagger 설정 (e2e)', () => {
       });
     });
 
-    it('모든 엔드포인트의 에러 스키마·통신 실패 가이드·DTO/요청 메타데이터 및 15개 operation 계약이 일관되게 생성된다', async () => {
+    it('모든 엔드포인트의 에러 스키마·통신 실패 가이드·DTO/요청 메타데이터 및 18개 operation 계약이 일관되게 생성된다', async () => {
       const res = await request(app.getHttpServer())
         .get('/api/docs-json')
         .expect(200);
@@ -296,7 +296,7 @@ describe('Swagger 설정 (e2e)', () => {
       const paths = doc.paths ?? {};
       const realOperations: Array<{
         path: string;
-        method: 'get' | 'post' | 'put' | 'delete';
+        method: 'get' | 'post' | 'put' | 'patch' | 'delete';
         expectedStatuses: string[];
         expectedErrorCodes: string[];
         rateLimit?: number;
@@ -320,6 +320,22 @@ describe('Swagger 설정 (e2e)', () => {
           method: 'get',
           expectedStatuses: ['200', '401', '500', '503'],
           expectedErrorCodes: ['UNAUTHENTICATED', 'INTERNAL_SERVER_ERROR'],
+          setsCookieOnSuccess: true,
+          authProtected: true,
+        },
+        {
+          path: '/api/me',
+          method: 'patch',
+          expectedStatuses: ['200', '400', '401', '409', '429', '500', '503'],
+          expectedErrorCodes: [
+            'VALIDATION_ERROR',
+            'BAD_REQUEST',
+            'UNAUTHENTICATED',
+            'NICKNAME_TAKEN',
+            'TOO_MANY_REQUESTS',
+            'INTERNAL_SERVER_ERROR',
+          ],
+          rateLimit: 20,
           setsCookieOnSuccess: true,
           authProtected: true,
         },
@@ -353,6 +369,36 @@ describe('Swagger 설정 (e2e)', () => {
             'INTERNAL_SERVER_ERROR',
           ],
           rateLimit: 60,
+        },
+        {
+          path: '/api/spaces/{roomId}',
+          method: 'patch',
+          expectedStatuses: [
+            '200',
+            '400',
+            '401',
+            '403',
+            '404',
+            '409',
+            '429',
+            '500',
+            '503',
+          ],
+          expectedErrorCodes: [
+            'VALIDATION_ERROR',
+            'BAD_REQUEST',
+            'UNAUTHENTICATED',
+            'SPACE_ACCESS_DENIED',
+            'HOST_ONLY_ACTION',
+            'SPACE_NOT_FOUND',
+            'MEETING_NOT_FOUND',
+            'MEETING_ALREADY_ENDED',
+            'TOO_MANY_REQUESTS',
+            'INTERNAL_SERVER_ERROR',
+          ],
+          rateLimit: 20,
+          setsCookieOnSuccess: true,
+          authProtected: true,
         },
         {
           path: '/api/spaces/{roomId}/profiles',
