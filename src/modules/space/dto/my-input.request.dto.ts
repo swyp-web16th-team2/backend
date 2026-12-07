@@ -102,7 +102,7 @@ export const proposedPlaceInputSchema = z
     }),
     externalPlaceId: optionalNullableTrimmedString('외부 장소 ID는', 100).meta({
       description:
-        '외부 지도 장소 ID (선택 입력, `null`/생략 가능, 빈 문자열 불가, 최대 100자. 같은 모임에 동일한 externalPlaceId 후보가 이미 있으면 기존 후보 데이터를 재사용합니다)',
+        '외부 지도 장소 ID (선택 입력, `null`/생략 가능, 빈 문자열 불가, 최대 100자. 같은 모임에 동일한 externalPlaceId 후보가 이미 있거나, null/생략 시 정규화된 이름·주소가 같은 기존 직접 제안 후보가 있으면 기존 후보 데이터를 재사용합니다)',
       examples: ['kakao-123'],
     }),
   })
