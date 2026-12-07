@@ -12,12 +12,14 @@ function createMockRepository(): {
   findByTokenHash: ReturnType<typeof vi.fn>;
   touchSession: ReturnType<typeof vi.fn>;
   deleteById: ReturnType<typeof vi.fn>;
+  deleteByTokenHash: ReturnType<typeof vi.fn>;
 } {
   return {
     create: vi.fn(),
     findByTokenHash: vi.fn(),
     touchSession: vi.fn(),
     deleteById: vi.fn(),
+    deleteByTokenHash: vi.fn(),
   };
 }
 
@@ -183,6 +185,20 @@ describe('SessionService', () => {
 
     expect(result.expiresAt.getTime()).toBe(
       createdAt.getTime() + SESSION_MAX_AGE_MS,
+    );
+  });
+
+  it('revokeByRawToken은 토큰 해시로 세션을 삭제하고 빈 문자열이면 무시한다', async () => {
+    const repo = createMockRepository();
+    repo.deleteByTokenHash.mockResolvedValue(undefined);
+    const service = new SessionService(repo as unknown as SessionRepository);
+
+    await service.revokeByRawToken('');
+    expect(repo.deleteByTokenHash).not.toHaveBeenCalled();
+
+    await service.revokeByRawToken('raw-logout-token');
+    expect(repo.deleteByTokenHash).toHaveBeenCalledWith(
+      hashSessionToken('raw-logout-token'),
     );
   });
 });

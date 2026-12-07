@@ -16,17 +16,21 @@ export interface ErrorResponseBody {
 }
 
 export class AppException extends HttpException {
+  readonly retryAfterSeconds?: number;
+
   constructor(
     status: HttpStatus | number,
     code: string,
     message: string,
     details?: ErrorDetail[],
+    options?: { retryAfterSeconds?: number },
   ) {
     const body: ErrorResponseBody =
       details && details.length > 0
         ? { code, message, details }
         : { code, message };
     super(body, status);
+    this.retryAfterSeconds = options?.retryAfterSeconds;
   }
 }
 

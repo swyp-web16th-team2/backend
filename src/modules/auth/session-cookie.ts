@@ -1,5 +1,5 @@
 import { HttpStatus } from '@nestjs/common';
-import type { CookieOptions, Response } from 'express';
+import type { CookieOptions, Request, Response } from 'express';
 import { AppException } from '../../common/exceptions/app.exception.js';
 
 export const SESSION_COOKIE_NAME = 'swyp_session';
@@ -72,4 +72,11 @@ export function clearSessionCookie(
   options?: SessionCookieEnvOptions,
 ): void {
   res.clearCookie(SESSION_COOKIE_NAME, baseCookieOptions(options));
+}
+
+export function extractSessionToken(request: Request): string {
+  const cookies = request.cookies as Record<string, unknown> | undefined;
+  return typeof cookies?.[SESSION_COOKIE_NAME] === 'string'
+    ? cookies[SESSION_COOKIE_NAME]
+    : '';
 }

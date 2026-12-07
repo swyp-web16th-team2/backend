@@ -9,7 +9,7 @@ import { AppException } from '../../common/exceptions/app.exception.js';
 import type { AuthenticatedSession } from './auth.entity.js';
 import {
   clearSessionCookie,
-  SESSION_COOKIE_NAME,
+  extractSessionToken,
   setSessionCookie,
 } from './session-cookie.js';
 import { SessionService } from './session.service.js';
@@ -27,11 +27,7 @@ export class SessionAuthGuard implements CanActivate {
     const request = http.getRequest<AuthenticatedRequest>();
     const response = http.getResponse<Response>();
 
-    const cookies = request.cookies as Record<string, unknown> | undefined;
-    const rawToken =
-      typeof cookies?.[SESSION_COOKIE_NAME] === 'string'
-        ? cookies[SESSION_COOKIE_NAME]
-        : '';
+    const rawToken = extractSessionToken(request);
 
     if (!rawToken) {
       clearSessionCookie(response);
