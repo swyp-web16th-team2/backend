@@ -89,6 +89,13 @@ curl localhost:3001/health      # {"status":"ok","db":"up","redis":"up"}
 
 브라우저(React 등)에서 이 API를 부를 수 있는 주소는 환경 변수 `CORS_ORIGINS`(쉼표로 구분)로 정합니다. 없으면 로컬 개발 주소(`http://localhost:3000`, `http://localhost:5173`)만 허용합니다. 배포 환경의 값은 `infra` 레포 `apps/backend/deployment.yaml`에서 바꿉니다.
 
+## Swagger (API 문서)
+
+- 접속 경로: `/api/docs` (OpenAPI JSON: `/api/docs-json`, YAML: `/api/docs-yaml`)
+- 보호 설정: `SWAGGER_USER`, `SWAGGER_PASSWORD` 환경 변수를 설정하면 Basic Auth로 보호됩니다.
+  - 운영(`NODE_ENV=production`)에서는 두 값이 모두 설정되어 있어야 열리며, 설정되지 않으면 접근을 차단합니다(`503 SWAGGER_NOT_CONFIGURED`).
+  - 비운영 환경에서는 두 값이 모두 비어 있으면 인증 없이 열립니다.
+
 ## 자주 쓰는 명령
 
 | 명령 | 하는 일 |

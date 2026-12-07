@@ -1,4 +1,10 @@
 import { Controller, Get } from '@nestjs/common';
+import {
+  ApiOkResponse,
+  ApiOperation,
+  ApiServiceUnavailableResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import { HealthDegradedException } from '../common/exceptions/app.exception.js';
 import { DbHealthService } from '../db/db-health.service.js';
 import { RedisService } from '../redis/redis.service.js';
@@ -7,6 +13,7 @@ const TIMEOUT_MS = 2000;
 
 type State = 'up' | 'down';
 
+@ApiTags('Health')
 @Controller('health')
 export class HealthController {
   // 점검이 끝나기 전까지 이름을 기억한다. 연결이 멈춘 동안 /health가 반복 호출돼도 쿼리가 쌓이지 않게 하려는 것이다.
@@ -46,6 +53,34 @@ export class HealthController {
   }
 
   @Get()
+  @ApiOperation({
+    summary: '헬스 체크',
+    description: 'DB와 Redis 연결 상태를 확인합니다.',
+  })
+  @ApiOkResponse({
+    description: 'DB와 Redis가 모두 정상인 경우',
+    schema: {
+      type: 'object',
+      properties: {
+        status: { type: 'string', enum: ['ok'], example: 'ok' },
+        db: { type: 'string', enum: ['up'], example: 'up' },
+        redis: { type: 'string', enum: ['up'], example: 'up' },
+      },
+      required: ['status', 'db', 'redis'],
+    },
+  })
+  @ApiServiceUnavailableResponse({
+    description: 'DB 또는 Redis 연결에 문제가 있는 경우',
+    schema: {
+      type: 'object',
+      properties: {
+        status: { type: 'string', enum: ['degraded'], example: 'degraded' },
+        db: { type: 'string', enum: ['up', 'down'], example: 'up' },
+        redis: { type: 'string', enum: ['up', 'down'], example: 'down' },
+      },
+      required: ['status', 'db', 'redis'],
+    },
+  })
   async check() {
     const [db, redis] = await Promise.all([
       this.probe('db', () => this.db.ping()),
