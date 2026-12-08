@@ -1,5 +1,6 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException } from '../../common/exceptions/app.exception.js';
+import type { CollectingSnapshot } from './space-collecting.entity.js';
 import type {
   RecordSpaceShareCommand,
   SpaceShareResult,
@@ -12,6 +13,12 @@ export class SpaceShareService {
 
   async hasSpace(spaceId: string): Promise<boolean> {
     return this.spaceShareRepository.spaceExists(spaceId);
+  }
+
+  async getCollectingSnapshot(
+    spaceId: string,
+  ): Promise<CollectingSnapshot | null> {
+    return this.spaceShareRepository.findCollectingSnapshot(spaceId);
   }
 
   async getShare(spaceId: string): Promise<SpaceShareResult> {

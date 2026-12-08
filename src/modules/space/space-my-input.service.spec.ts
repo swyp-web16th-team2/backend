@@ -13,6 +13,7 @@ vi.mock('@nestjs-cls/transactional', async (importOriginal) => {
 });
 
 import { AppException } from '../../common/exceptions/app.exception.js';
+import type { SpaceCollectingGateway } from './space-collecting.gateway.js';
 import type { MyInputResult } from './space-my-input.entity.js';
 import type { SpaceMyInputRepository } from './space-my-input.repository.js';
 import { SpaceMyInputService } from './space-my-input.service.js';
@@ -59,7 +60,9 @@ describe('SpaceMyInputService', () => {
       lockMeetingAndUpsertMyInput: vi.fn(),
     } as unknown as SpaceMyInputRepository;
 
-    const service = new SpaceMyInputService(repo);
+    const service = new SpaceMyInputService(repo, {
+      publishUpdated: vi.fn(),
+    } as unknown as SpaceCollectingGateway);
 
     await expect(service.getMyInput('space-1', 'profile-1')).resolves.toEqual(
       sampleResult,
@@ -82,7 +85,10 @@ describe('SpaceMyInputService', () => {
       lockMeetingAndUpsertMyInput,
     } as unknown as SpaceMyInputRepository;
 
-    const service = new SpaceMyInputService(repo);
+    const publishUpdated = vi.fn();
+    const service = new SpaceMyInputService(repo, {
+      publishUpdated,
+    } as unknown as SpaceCollectingGateway);
     const command = {
       spaceId: 'space-1',
       profileId: 'profile-1',
@@ -99,5 +105,21 @@ describe('SpaceMyInputService', () => {
     const result = await service.upsertMyInput(command);
     expect(result).toEqual(sampleResult);
     expect(lockMeetingAndUpsertMyInput).toHaveBeenCalledWith(command);
+    expect(publishUpdated).toHaveBeenCalledWith('space-1', 'input_updated');
+  });
+
+  it('upsertMyInput이 실패하면 이벤트를 발행하지 않는다', async () => {
+    const publishUpdated = vi.fn();
+    const service = new SpaceMyInputService(
+      {
+        lockMeetingAndUpsertMyInput: vi.fn().mockRejectedValue(new Error('x')),
+      } as unknown as SpaceMyInputRepository,
+      { publishUpdated } as unknown as SpaceCollectingGateway,
+    );
+
+    await expect(
+      service.upsertMyInput({ spaceId: 'space-1' } as never),
+    ).rejects.toThrow('x');
+    expect(publishUpdated).not.toHaveBeenCalled();
   });
 });
