@@ -206,7 +206,7 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
 | 403 | \`SPACE_ACCESS_DENIED\` | 유효한 \`swyp_session\`이지만 요청한 \`:roomId\` 공간 소속이 아님 (문자열 일치 검사) | \`GET /api/me\`의 현재 \`space.id\`와 URL \`:roomId\`(소문자 UUID)를 비교해 해당 공간 재입장/참가 유도 |
 | 403 | \`HOST_ONLY_ACTION\` | 모임장(\`isHost === true\`)이 아닌 일반 모임원이 \`PATCH /api/spaces/:roomId\` 요청 | 모임장 전용 설정 버튼 비활성화 및 권한 없음 안내 |
 | 404 | \`SPACE_NOT_FOUND\` | 존재하지 않는 \`roomId\` 모임 공간(또는 초대장·참가·재입장·설정 수정·랜덤 닉네임 조회 대상 누락) | 유효하지 않은 초대 링크 안내 화면 표시 |
-| 404 | \`MEETING_NOT_FOUND\` | 대상 공간에 최신 모임 회차가 없음(\`my-input\`, \`share\`, \`PATCH /spaces/:roomId\`, \`webhooks/kakao-share\`) | 모임 정보 없음 안내 화면 표시 |
+| 404 | \`MEETING_NOT_FOUND\` | 대상 공간에 최신 모임 회차가 없음(\`inputs\`, \`my-input\`, \`share\`, \`PATCH /spaces/:roomId\`, \`webhooks/kakao-share\`) | 모임 정보 없음 안내 화면 표시 |
 | 404 | \`NOT_FOUND\` | 등록되지 않은 API 경로/메서드 요청 | 요청 URL 경로 확인 |
 | 409 | \`SPACE_FULL\` | 모임 공간 정원 **8명 도달**(\`currentMembers >= 8\`)로 신규 참가 불가 (\`MEETING_JOIN_CLOSED\` 이후 검사) | 정원 마감 안내 후 기존 모임원이면 PIN 재입장 탭 유도 |
 | 409 | \`NICKNAME_TAKEN\` | 동일 모임 공간 내 닉네임 중복 (생성·참가·프로필 수정) | 다른 닉네임 입력 유도 |
@@ -251,6 +251,7 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
 - **모임 개설**: (선택) \`GET /api/nicknames/random\` · \`POST /api/uploads/profile-photo\` → \`POST /api/spaces\` (세션 쿠키 발급, 기존 쿠키 미폐기) → (선택) \`GET /api/places/search\` → 내 입력 저장 \`PUT /api/spaces/:roomId/my-input\` → 카카오톡 공유 연동
 - **초대 링크 신규 참가**: \`GET /api/spaces/:roomId\`(초대장·\`isFull\`·상태 확인) → (선택) \`GET /api/nicknames/random?roomId=:roomId\` · \`POST /api/uploads/profile-photo\` → \`POST /api/spaces/:roomId/profiles\` (기존 세션 폐기 후 새 쿠키 발급) → (선택) \`GET /api/places/search\` → \`PUT /api/spaces/:roomId/my-input\`
 - **기존 모임원 PIN 재입장**: \`GET /api/spaces/:roomId/profiles\`(프로필 목록 선택) → \`POST /api/spaces/:roomId/session\`(PIN 검증·기존 세션 폐기 후 새 쿠키 발급, 정원·상태 무관 허용) → \`GET /api/spaces/:roomId/my-input\` (참고: 입력 **수정** \`PUT\`은 \`COLLECTING\`에서만 허용)
+- **취향 수집 대기 현황**: \`GET /api/spaces/:roomId/inputs\`(완료 멤버 목록·출발지·\`canStartVoting\`·타이머 기준 시각 조회) + Socket.IO \`meeting:collecting:subscribe\`로 \`meeting:collecting:updated\` 수신 시 \`GET /inputs\` 재조회
 - **프로필 · 모임 설정 수정**: 내 닉네임·사진 변경 \`PATCH /api/me\` (사진 삭제는 \`photoUrl: null\`), 모임장 전용 공간명·모임명·일시 변경 \`PATCH /api/spaces/:roomId\`
 - **새로고침 / 앱 재진입 복원**: \`GET /api/me\` → \`200\`이면 \`profile\`, \`space\`, \`meeting\`(\`null\`일 수도 있는 정상 200)으로 화면 복원, \`401 UNAUTHENTICATED\`면 비로그인 처리
 - **다중 스페이스 · 프로필 전환**: 동일 API 호스트에서는 \`swyp_session\` 쿠키가 1개만 유지됩니다. \`GET /api/me\`로 현재 쿠키 소속 \`space.id\`를 확인하고, 다른 공간(\`403 SPACE_ACCESS_DENIED\`)이나 다른 프로필로 전환할 때는 필요 시 \`DELETE /api/session\`(204) 후 대상 공간의 신규 참가/PIN 재입장을 호출하고 \`GET /api/me\`를 다시 조회하세요.
@@ -259,7 +260,9 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
 
 ---
 
-## 5. 실시간 이벤트 (Socket.IO — 카카오톡 공유 완료 수신)
+## 5. 실시간 이벤트 (Socket.IO — 카카오톡 공유 · 취향 수집 대기)
+
+### 5-1. 카카오톡 공유 완료 수신 (\`kakao:share:*\`)
 
 모임장이 카카오톡 공유를 완료하면 카카오 서버가 \`POST /api/webhooks/kakao-share\`를 호출하고, 백엔드가 구독 중인 프론트엔드 클라이언트에 Socket.IO 이벤트를 전파합니다. (카카오 디벨로퍼스 콘솔에는 웹훅 URL \`https://<api-domain>/api/webhooks/kakao-share\`를 **POST 메서드**로 등록해야 하며, 카카오 사양상 3초 이내 2xx 응답이 필요합니다.)
 
@@ -331,7 +334,7 @@ export function setupSwagger(
     .setVersion('0.0.1')
     .addTag(
       'Space',
-      '모임 공간 생성, 초대장 조회, 랜덤 닉네임 추천, 신규 참가, PIN 재입장, 모임·공간 설정 수정, 출발지·취향·장소 제안, 공유 기록, 히스토리 조회',
+      '모임 공간 생성, 초대장 조회, 랜덤 닉네임 추천, 신규 참가, PIN 재입장, 모임·공간 설정 수정, 출발지·취향·장소 제안, 취향 수집 대기 현황 조회, 공유 기록, 히스토리 조회',
     )
     .addTag('Place', '카카오 로컬 키워드 장소 검색 프록시')
     .addTag(
