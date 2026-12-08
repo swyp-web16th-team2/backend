@@ -4,7 +4,11 @@ import type { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapt
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { AppException } from '../../common/exceptions/app.exception.js';
 import type { PrismaService } from '../../db/prisma.service.js';
-import type { MeetingStatusValue } from '../auth/auth.entity.js';
+import {
+  toMeetingVotingState,
+  type MeetingStatusValue,
+} from '../auth/auth.entity.js';
+import { computeVotingAutoStartAt } from './space-share.entity.js';
 import {
   type CreatedSpaceWithoutSession,
   MAX_SPACE_MEMBERS,
@@ -99,6 +103,10 @@ export class SpaceRepository {
         expectedMembers: meeting.expectedMembers,
         currentMembers: 1,
         status: meeting.status as MeetingStatusValue,
+        createdAt: meeting.createdAt,
+        sharedAt: meeting.sharedAt,
+        votingAutoStartAt: computeVotingAutoStartAt(meeting.sharedAt),
+        ...toMeetingVotingState(meeting),
       },
       profile: {
         id: hostProfile.id,
@@ -146,6 +154,10 @@ export class SpaceRepository {
         // expectedMembers는 목표 인원일 뿐 입장 상한은 공간 정원(8명)이므로 MAX_SPACE_MEMBERS 기준으로 판단한다.
         isFull: currentMembers >= MAX_SPACE_MEMBERS,
         status: latestMeeting.status as MeetingStatusValue,
+        createdAt: latestMeeting.createdAt,
+        sharedAt: latestMeeting.sharedAt,
+        votingAutoStartAt: computeVotingAutoStartAt(latestMeeting.sharedAt),
+        ...toMeetingVotingState(latestMeeting),
       },
     };
   }
@@ -184,6 +196,26 @@ export class SpaceRepository {
         joinedAt: profile.joinedAt,
       })),
     };
+  }
+
+  async findProfileNicknamesBySpaceId(
+    roomId: string,
+  ): Promise<string[] | null> {
+    const space = await this.txHost.tx.space.findUnique({
+      where: { id: roomId },
+      select: {
+        id: true,
+        profiles: {
+          select: { nickname: true },
+        },
+      },
+    });
+
+    if (!space) {
+      return null;
+    }
+
+    return space.profiles.map((profile) => profile.nickname);
   }
 
   async lockSpaceAndJoinMember(
@@ -284,6 +316,10 @@ export class SpaceRepository {
         expectedMembers: latestMeeting.expectedMembers,
         currentMembers: space._count.profiles + 1,
         status: latestMeeting.status as MeetingStatusValue,
+        createdAt: latestMeeting.createdAt,
+        sharedAt: latestMeeting.sharedAt,
+        votingAutoStartAt: computeVotingAutoStartAt(latestMeeting.sharedAt),
+        ...toMeetingVotingState(latestMeeting),
       },
       profile: {
         id: createdProfile.id,
@@ -347,6 +383,10 @@ export class SpaceRepository {
           expectedMembers: latestMeeting.expectedMembers,
           currentMembers: space._count.profiles,
           status: latestMeeting.status as MeetingStatusValue,
+          createdAt: latestMeeting.createdAt,
+          sharedAt: latestMeeting.sharedAt,
+          votingAutoStartAt: computeVotingAutoStartAt(latestMeeting.sharedAt),
+          ...toMeetingVotingState(latestMeeting),
         },
       },
     };

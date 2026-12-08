@@ -10,7 +10,7 @@ NestJS(TypeScript) 백엔드 서버입니다.
 
 - GitHub 조직 `swyp-web16th-team2` 초대를 수락합니다: https://github.com/orgs/swyp-web16th-team2/invitation. 수락하기 전에는 push가 안 됩니다.
 - Riido 팀 `SW2`에 들어가 있어야 합니다. 작업 번호(`SW2-45` 같은 것)는 거기서 봅니다.
-- git, Node, Docker Desktop이 필요합니다. pnpm은 따로 설치하지 않아도 됩니다. 스크립트가 Node에 들어 있는 corepack으로 `package.json`에 적힌 버전(10.34.9)을 받아 씁니다. Node는 `nvm install 22`로 받는 최신 22.x가 가장 안전합니다(22.12 이상의 22.x 또는 24 이상이어야 하고, 23은 안 됩니다. 개발 도구는 22.22.3 이상의 22.x, 24.15 이상의 24.x, 26 이상만 지원해서, 범위 밖이면 스크립트가 경고합니다). Docker는 켜 둔 상태여야 합니다. Windows는 WSL2 안에서 실행하세요(Windows에서는 돌려 보지 않았습니다).
+- git, Node, Docker Desktop이 필요합니다. pnpm은 따로 설치하지 않아도 됩니다. 스크립트가 Node에 들어 있는 corepack으로 `package.json`에 적힌 버전(10.34.9)을 받아 씁니다(단, Node 25 이상은 Corepack이 기본 내장되지 않으므로 별도 설치 여부를 확인하세요). Node는 `nvm install 22`로 받는 최신 22.x가 가장 안전합니다(22.12 이상의 22.x 또는 24 이상이어야 하고, 23은 안 됩니다. 개발 도구는 22.22.3 이상의 22.x, 24.15 이상의 24.x, 26 이상만 지원해서, 범위 밖이면 스크립트가 경고합니다). Docker는 켜 둔 상태여야 합니다. Windows는 WSL2 안에서 실행하세요(Windows에서는 돌려 보지 않았습니다).
 
 **2. 설정**
 
@@ -35,6 +35,8 @@ cd backend
 ```bash
 pnpm run start:dev              # 서버 실행. 이 터미널은 서버가 계속 쓰니 그대로 둡니다.
 ```
+
+> 로컬에서 모임 생성·PIN 재입장 엔드포인트까지 호출하려면 `.env`에 `PIN_PEPPER`를 넣거나 `NODE_ENV=development`로 실행하세요(둘 다 없으면 서버·`/health`는 뜨지만 PIN 관련 요청만 503으로 차단됩니다). 장소 검색(`/api/places/search`) 실호출에는 `KAKAO_REST_API_KEY`가 필요합니다.
 
 서버가 뜨면 **다른 터미널을 열어서** 확인합니다. 주소의 3001은 `.env`의 `PORT` 값입니다(바꿨다면 그 값).
 
@@ -74,8 +76,8 @@ curl localhost:3001/health      # {"status":"ok","db":"up","redis":"up"}
 
 ## DB (Prisma)
 
-- 스키마는 `prisma/schema.prisma`에 모델을 추가하고 `pnpm run db:migrate`로 마이그레이션을 만듭니다(로컬 DB가 떠 있어야 함). 운영 DB에는 PR이 `main`에 병합될 때 CI가 승인자의 승인 뒤 자동으로 적용합니다([docs/migrations.md](docs/migrations.md) 6절).
-- Supabase에서는 `DATABASE_URL`에 트랜잭션 풀러(6543, `?pgbouncer=true`), `DIRECT_URL`에 풀러를 거치지 않는 연결을 씁니다. 홈서버는 IPv6가 안 되어 IPv4가 되는 세션 풀러(5432)를 씁니다.
+- 스키마는 `prisma/schema.prisma`에 모델을 추가하고 `pnpm run db:migrate`로 마이그레이션을 만듭니다(로컬 DB가 떠 있어야 함). 운영 DB에는 PR이 `main`에 병합될 때 `infra` 레포의 현재 배포 SHA와 비교해 `prisma/migrations` 변경이 있거나 비교가 불가능하면 승인자의 승인 뒤 적용하고, 변경이 없으면 마이그레이션을 건너뛰고 배포합니다(현재 배포 SHA보다 오래된 커밋의 재실행이면 배포도 건너뜁니다. 자세한 흐름은 [docs/migrations.md](docs/migrations.md) 6절).
+- Supabase에서는 `DATABASE_URL`에 트랜잭션 풀러(6543, `?pgbouncer=true`), `DIRECT_URL`에 풀러를 거치지 않는 연결을 씁니다. 홈서버와 IPv4 GitHub CI 러너는 IPv6 직결이 안 되어 IPv4가 되는 세션 풀러(5432)를 씁니다.
 - `pnpm run db:migrate`·`db:deploy` 등 마이그레이션 명령은 `DIRECT_URL`이 없으면 연결하기 전에 실패합니다(앱용 트랜잭션 풀러로 마이그레이션이 가는 것을 막기 위해). `prisma generate`는 URL 없이 됩니다.
 - `DATABASE_URL`·`REDIS_URL`이 없으면 서버는 뜨지만 `/health`가 해당 항목을 down으로 답합니다. 이때 `PGHOST` 같은 기본 환경 변수나 기본 포트(6379)의 다른 DB·Redis에 붙지 않습니다.
 - **모델을 바꾸는 절차, 마이그레이션 규칙, 위험한 변경, 운영 적용 방법은 [docs/migrations.md](docs/migrations.md)**에 있습니다. 마이그레이션 파일은 한 번 병합하면 고치지 않습니다(CI가 막습니다).
@@ -93,8 +95,8 @@ curl localhost:3001/health      # {"status":"ok","db":"up","redis":"up"}
 
 - 접속 경로: `/api/docs` (OpenAPI JSON: `/api/docs-json`, YAML: `/api/docs-yaml`)
 - 보호 설정: `SWAGGER_USER`, `SWAGGER_PASSWORD` 환경 변수를 설정하면 Basic Auth로 보호됩니다.
-  - 운영(`NODE_ENV=production`)에서는 두 값이 모두 설정되어 있어야 열리며, 설정되지 않으면 접근을 차단합니다(`503 SWAGGER_NOT_CONFIGURED`).
-  - 비운영 환경에서는 두 값이 모두 비어 있으면 인증 없이 열립니다.
+  - `SWAGGER_PUBLIC=true`를 설정하면 운영(`NODE_ENV=production`) 포함 모든 환경에서 Basic Auth 설정보다 우선하여 인증 없이 열립니다(프론트 선개발 중 임시 공개용, 출시 전 제거).
+  - `SWAGGER_PUBLIC`이 `true`가 아닐 때: 운영에서는 `SWAGGER_USER`·`SWAGGER_PASSWORD` 두 값이 모두 있어야 열리며, 비운영에서도 **둘 중 하나만 설정되면** `503 SWAGGER_NOT_CONFIGURED`로 차단됩니다(비운영에서 둘 다 비어 있으면 인증 없이 열림).
 
 ## 자주 쓰는 명령
 
@@ -102,7 +104,7 @@ curl localhost:3001/health      # {"status":"ok","db":"up","redis":"up"}
 |---|---|
 | `pnpm run build` | 빌드 (`dist/`) |
 | `pnpm test` | 단위 테스트 |
-| `pnpm run test:e2e` | e2e 테스트. `.env`(없으면 환경 변수)의 `DATABASE_URL`·`REDIS_URL`로 실제 DB·Redis 연결까지 확인하고, 둘 중 하나라도 없으면 그 테스트만 건너뜁니다 |
+| `pnpm run test:e2e` | e2e 테스트. 기능 e2e는 로컬 DB 주소(`localhost`/`127.0.0.1`)와 `REDIS_URL`로 연결을 확인해 조건 미충족 시 건너뛰며, `test/foundation.e2e-spec.ts`의 savepoint 테스트는 `DATABASE_URL`이 있으면 임시 테이블을 생성해 검증합니다 |
 | `pnpm run lint` | 린트 |
 | `pnpm run typecheck` | 테스트 포함 전체 타입 검사(Vitest·린트는 타입 오류를 못 잡음) |
 

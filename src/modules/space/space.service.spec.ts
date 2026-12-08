@@ -21,8 +21,17 @@ import type {
   SpaceInvitationInfo,
   SpaceProfilesResult,
 } from './space.entity.js';
+import type { SpaceCollectingGateway } from './space-collecting.gateway.js';
 import type { SpaceRepository } from './space.repository.js';
 import { SpaceService } from './space.service.js';
+
+const votingState = (status: string) => ({
+  isVotingCompleted: ['VOTE_CLOSED', 'CONFIRMED', 'ENDED'].includes(status),
+  votingStartedAt: null,
+  votingEndsAt: null,
+  votingEndedAt: null,
+  confirmedAt: null,
+});
 
 function createMockSpaceRepository(): {
   createSpaceWithHostAndMeeting: ReturnType<typeof vi.fn>;
@@ -64,12 +73,20 @@ function makeSpaceService() {
   const spaceRepo = createMockSpaceRepository();
   const sessionService = createMockSessionService();
   const pinAttemptLimiter = createMockPinAttemptLimiter();
+  const publishUpdated = vi.fn().mockResolvedValue(undefined);
   const service = new SpaceService(
     spaceRepo as unknown as SpaceRepository,
     sessionService as unknown as SessionService,
     pinAttemptLimiter as unknown as PinAttemptLimiter,
+    { publishUpdated } as unknown as SpaceCollectingGateway,
   );
-  return { spaceRepo, sessionService, pinAttemptLimiter, service };
+  return {
+    spaceRepo,
+    sessionService,
+    pinAttemptLimiter,
+    publishUpdated,
+    service,
+  };
 }
 
 describe('SpaceService', () => {
@@ -87,6 +104,7 @@ describe('SpaceService', () => {
         expectedMembers: 4,
         currentMembers: 1,
         status: 'COLLECTING',
+        ...votingState('COLLECTING'),
       },
       profile: {
         id: 'profile-1',
@@ -143,6 +161,10 @@ describe('SpaceService', () => {
         currentMembers: 2,
         isFull: false,
         status: 'COLLECTING',
+        createdAt: new Date('2026-12-07T06:00:00.000Z'),
+        sharedAt: new Date('2026-12-07T06:00:00.000Z'),
+        votingAutoStartAt: new Date('2026-12-09T06:00:00.000Z'),
+        ...votingState('COLLECTING'),
       },
     };
     spaceRepo.findSpaceInfoById.mockResolvedValue(info);
@@ -190,7 +212,8 @@ describe('SpaceService', () => {
   });
 
   it('joinSpace는 새 모임원을 참가시키고 기존 세션 폐기 후 새 세션을 발급한다', async () => {
-    const { spaceRepo, sessionService, service } = makeSpaceService();
+    const { spaceRepo, sessionService, publishUpdated, service } =
+      makeSpaceService();
     spaceRepo.lockSpaceAndJoinMember.mockResolvedValue({
       spaceId: 'space-1',
       spaceName: '강남번개',
@@ -201,6 +224,7 @@ describe('SpaceService', () => {
         expectedMembers: 4,
         currentMembers: 2,
         status: 'VOTING',
+        ...votingState('VOTING'),
       },
       profile: {
         id: 'profile-2',
@@ -235,6 +259,7 @@ describe('SpaceService', () => {
       'profile-2',
     );
     expect(res.session.rawToken).toBe('joined-token');
+    expect(publishUpdated).toHaveBeenCalledWith('space-1', 'member_joined');
   });
 
   it('loginToSpace는 PIN 검증 성공 시 실패 카운터를 비우고 세션을 발급한다', async () => {
@@ -258,6 +283,10 @@ describe('SpaceService', () => {
           expectedMembers: 4,
           currentMembers: 8,
           status: 'CONFIRMED',
+          createdAt: new Date('2026-12-07T06:00:00.000Z'),
+          sharedAt: new Date('2026-12-07T06:00:00.000Z'),
+          votingAutoStartAt: new Date('2026-12-09T06:00:00.000Z'),
+          ...votingState('CONFIRMED'),
         },
       },
     };
@@ -306,6 +335,7 @@ describe('SpaceService', () => {
           expectedMembers: 4,
           currentMembers: 2,
           status: 'COLLECTING',
+          ...votingState('COLLECTING'),
         },
       },
     });

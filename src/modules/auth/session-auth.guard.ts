@@ -9,6 +9,7 @@ import { AppException } from '../../common/exceptions/app.exception.js';
 import type { AuthenticatedSession } from './auth.entity.js';
 import {
   clearSessionCookie,
+  extractOriginHeader,
   extractSessionToken,
   setSessionCookie,
 } from './session-cookie.js';
@@ -28,9 +29,10 @@ export class SessionAuthGuard implements CanActivate {
     const response = http.getResponse<Response>();
 
     const rawToken = extractSessionToken(request);
+    const origin = extractOriginHeader(request);
 
     if (!rawToken) {
-      clearSessionCookie(response);
+      clearSessionCookie(response, { origin });
       throw new AppException(
         HttpStatus.UNAUTHORIZED,
         'UNAUTHENTICATED',
@@ -41,14 +43,17 @@ export class SessionAuthGuard implements CanActivate {
     try {
       const session = await this.sessionService.authenticateAndTouch(rawToken);
       request.authSession = session;
-      setSessionCookie(response, rawToken, { expiresAt: session.expiresAt });
+      setSessionCookie(response, rawToken, {
+        expiresAt: session.expiresAt,
+        origin,
+      });
       return true;
     } catch (error) {
       if (
         error instanceof AppException &&
         error.getStatus() === HttpStatus.UNAUTHORIZED
       ) {
-        clearSessionCookie(response);
+        clearSessionCookie(response, { origin });
       }
       throw error;
     }

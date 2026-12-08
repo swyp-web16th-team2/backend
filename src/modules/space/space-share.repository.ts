@@ -4,6 +4,8 @@ import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { AppException } from '../../common/exceptions/app.exception.js';
 import type { PrismaService } from '../../db/prisma.service.js';
 import type { MeetingStatusValue } from '../auth/auth.entity.js';
+import type { CollectingSnapshot } from './space-collecting.entity.js';
+import { COMPLETED_INPUT_FILTER } from './space-inputs.entity.js';
 import {
   computeVotingAutoStartAt,
   type RecordSpaceShareCommand,
@@ -23,6 +25,67 @@ export class SpaceShareRepository {
       TransactionalAdapterPrisma<PrismaService>
     >,
   ) {}
+
+  async spaceExists(spaceId: string): Promise<boolean> {
+    const space = await this.txHost.tx.space.findUnique({
+      where: { id: spaceId },
+      select: { id: true },
+    });
+    return space !== null;
+  }
+
+  async findCollectingSnapshot(
+    spaceId: string,
+  ): Promise<CollectingSnapshot | null> {
+    const meeting = await this.txHost.tx.meeting.findFirst({
+      where: { spaceId },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, expectedMembers: true },
+    });
+    if (!meeting) {
+      return null;
+    }
+
+    const [currentMembers, completedMembers] = await Promise.all([
+      this.txHost.tx.profile.count({ where: { spaceId } }),
+      this.txHost.tx.meetingParticipantInput.count({
+        where: {
+          meetingId: meeting.id,
+          ...COMPLETED_INPUT_FILTER,
+        },
+      }),
+    ]);
+
+    return {
+      spaceId,
+      meetingId: meeting.id,
+      expectedMembers: meeting.expectedMembers,
+      currentMembers,
+      completedMembers,
+    };
+  }
+
+  async findMeetingShare(spaceId: string): Promise<SpaceShareResult | null> {
+    const meeting = await this.txHost.tx.meeting.findFirst({
+      where: { spaceId },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        sharedAt: true,
+      },
+    });
+
+    if (!meeting) {
+      return null;
+    }
+
+    return {
+      spaceId,
+      meetingId: meeting.id,
+      sharedAt: meeting.sharedAt,
+      votingAutoStartAt: computeVotingAutoStartAt(meeting.sharedAt),
+    };
+  }
 
   async recordMeetingShare(
     command: RecordSpaceShareCommand,

@@ -422,6 +422,186 @@ describe.skipIf(!isLocalDb)('Space MyInput API (e2e)', () => {
     });
   });
 
+  it('externalPlaceId가 없어도 정규화된 이름·주소가 같으면 동시·순차 제안 시 후보 1개로 묶인다', async () => {
+    const host = await createSpaceAsHost('호스트');
+    const member2 = await joinSpace(host.spaceId, '멤버2');
+    const member3 = await joinSpace(host.spaceId, '멤버3');
+
+    // 1) host & member2가 externalPlaceId: null로 공백 표기가 다른 동일 이름·주소를 동시 제안
+    const [hostRes, member2Res] = await Promise.all([
+      request(app.getHttpServer())
+        .put(`/api/spaces/${host.spaceId}/my-input`)
+        .set('Cookie', host.cookie)
+        .send({
+          startingPoint: {
+            name: '강남역',
+            address: '서울 강남구 강남대로 396',
+            latitude: 37.4979,
+            longitude: 127.0276,
+          },
+          tastes: ['맛집', '카페', '야경'],
+          proposedPlace: {
+            name: '서울숲 공원',
+            address: '서울 성동구 뚝섬로 273',
+            category: '공원',
+            subwayLine: '서울숲역',
+            latitude: 37.5444,
+            longitude: 127.0374,
+            externalPlaceId: null,
+          },
+        }),
+      request(app.getHttpServer())
+        .put(`/api/spaces/${host.spaceId}/my-input`)
+        .set('Cookie', member2.cookie)
+        .send({
+          startingPoint: {
+            name: '홍대입구역',
+            address: '서울 마포구 양화로 160',
+            latitude: 37.5575,
+            longitude: 126.9245,
+          },
+          tastes: ['산책', '힐링', '여유'],
+          proposedPlace: {
+            name: '서울숲공원',
+            address: '서울성동구뚝섬로273',
+            latitude: 37.5444,
+            longitude: 127.0374,
+          },
+        }),
+    ]);
+
+    expect(hostRes.status).toBe(200);
+    expect(member2Res.status).toBe(200);
+    const sharedNullId = (
+      hostRes.body as { proposedPlace: { candidateId: string } }
+    ).proposedPlace.candidateId;
+    expect(
+      (member2Res.body as { proposedPlace: { candidateId: string } })
+        .proposedPlace.candidateId,
+    ).toBe(sharedNullId);
+    expect(
+      await prisma.placeCandidate.count({
+        where: { meetingId: host.meetingId },
+      }),
+    ).toBe(1);
+
+    // 1-2) null-ID 후보가 먼저 있는 상태에서 같은 장소를 externalPlaceId와 함께 제안해도 기존 null-ID 후보를 재사용한다.
+    const m3SeoulForestWithExternalId = await request(app.getHttpServer())
+      .put(`/api/spaces/${host.spaceId}/my-input`)
+      .set('Cookie', member3.cookie)
+      .send({
+        startingPoint: {
+          name: '잠실역',
+          address: '서울 송파구 올림픽로 265',
+          latitude: 37.5133,
+          longitude: 127.1001,
+        },
+        tastes: ['맛집', '카페', '포토존'],
+        proposedPlace: {
+          name: '서울숲 공원',
+          address: '서울 성동구 뚝섬로 273',
+          latitude: 37.5444,
+          longitude: 127.0374,
+          externalPlaceId: 'kakao-seoul-forest',
+        },
+      })
+      .expect(200);
+    expect(
+      (
+        m3SeoulForestWithExternalId.body as {
+          proposedPlace: { candidateId: string };
+        }
+      ).proposedPlace.candidateId,
+    ).toBe(sharedNullId);
+    expect(
+      await prisma.placeCandidate.count({
+        where: { meetingId: host.meetingId },
+      }),
+    ).toBe(1);
+
+    // 2) externalPlaceId가 있는 기존 USER 후보와도 이름·주소가 같으면 null 제안 시 기존 후보를 재사용한다.
+    const m3ExternalRes = await request(app.getHttpServer())
+      .put(`/api/spaces/${host.spaceId}/my-input`)
+      .set('Cookie', member3.cookie)
+      .send({
+        startingPoint: {
+          name: '잠실역',
+          address: '서울 송파구 올림픽로 265',
+          latitude: 37.5133,
+          longitude: 127.1001,
+        },
+        tastes: ['맛집', '카페', '포토존'],
+        proposedPlace: {
+          name: '코엑스몰',
+          address: '서울 강남구 영동대로 513',
+          latitude: 37.5116,
+          longitude: 127.0595,
+          externalPlaceId: 'kakao-coex',
+        },
+      })
+      .expect(200);
+    const coexCandidateId = (
+      m3ExternalRes.body as { proposedPlace: { candidateId: string } }
+    ).proposedPlace.candidateId;
+
+    const hostSwitchToCoexNull = await request(app.getHttpServer())
+      .put(`/api/spaces/${host.spaceId}/my-input`)
+      .set('Cookie', host.cookie)
+      .send({
+        startingPoint: {
+          name: '강남역',
+          address: '서울 강남구 강남대로 396',
+          latitude: 37.4979,
+          longitude: 127.0276,
+        },
+        tastes: ['맛집', '카페', '야경'],
+        proposedPlace: {
+          name: '코엑스 몰',
+          address: '서울강남구영동대로513',
+          latitude: 37.5116,
+          longitude: 127.0595,
+          externalPlaceId: null,
+        },
+      })
+      .expect(200);
+
+    expect(
+      (hostSwitchToCoexNull.body as { proposedPlace: { candidateId: string } })
+        .proposedPlace.candidateId,
+    ).toBe(coexCandidateId);
+    // member2가 서울숲공원을 아직 참조하므로 후보 총 2개(서울숲공원, 코엑스몰)만 유지된다.
+    expect(
+      await prisma.placeCandidate.count({
+        where: { meetingId: host.meetingId },
+      }),
+    ).toBe(2);
+
+    // member2도 서울숲공원을 건너뛰면 서울숲공원 후보는 고아 정리로 삭제된다.
+    await request(app.getHttpServer())
+      .put(`/api/spaces/${host.spaceId}/my-input`)
+      .set('Cookie', member2.cookie)
+      .send({
+        startingPoint: {
+          name: '홍대입구역',
+          address: '서울 마포구 양화로 160',
+          latitude: 37.5575,
+          longitude: 126.9245,
+        },
+        tastes: ['산책', '힐링', '여유'],
+        proposedPlace: null,
+      })
+      .expect(200);
+
+    expect(
+      await prisma.placeCandidate.count({
+        where: { meetingId: host.meetingId },
+      }),
+    ).toBe(1);
+    expect(
+      await prisma.placeCandidate.findUnique({ where: { id: sharedNullId } }),
+    ).toBeNull();
+  });
+
   it('투표가 시작되었거나 종료된 상태에서는 PUT이 409 MEETING_INPUT_CLOSED로 차단되고 GET은 허용된다', async () => {
     const host = await createSpaceAsHost('모임장');
 

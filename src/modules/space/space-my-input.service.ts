@@ -5,12 +5,14 @@ import type {
   MyInputResult,
   UpsertMyInputCommand,
 } from './space-my-input.entity.js';
+import { SpaceCollectingGateway } from './space-collecting.gateway.js';
 import { SpaceMyInputRepository } from './space-my-input.repository.js';
 
 @Injectable()
 export class SpaceMyInputService {
   constructor(
     private readonly spaceMyInputRepository: SpaceMyInputRepository,
+    private readonly collectingGateway: SpaceCollectingGateway,
   ) {}
 
   async getMyInput(spaceId: string, profileId: string): Promise<MyInputResult> {
@@ -28,8 +30,18 @@ export class SpaceMyInputService {
     return result;
   }
 
-  @Transactional()
   async upsertMyInput(command: UpsertMyInputCommand): Promise<MyInputResult> {
+    const result = await this.persistMyInput(command);
+    // 커밋 이후에만 발행해 롤백된 입력이 푸시되지 않게 한다.
+    await this.collectingGateway.publishUpdated(
+      command.spaceId,
+      'input_updated',
+    );
+    return result;
+  }
+
+  @Transactional()
+  async persistMyInput(command: UpsertMyInputCommand): Promise<MyInputResult> {
     return this.spaceMyInputRepository.lockMeetingAndUpsertMyInput(command);
   }
 }

@@ -4,6 +4,7 @@ import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { AppException } from '../../common/exceptions/app.exception.js';
 import type { PrismaService } from '../../db/prisma.service.js';
 import type { MeetingStatusValue } from '../auth/auth.entity.js';
+import { COMPLETED_INPUT_FILTER } from './space-inputs.entity.js';
 import type {
   MyInputProposedPlace,
   MyInputResult,
@@ -11,6 +12,8 @@ import type {
   ProposedPlaceInput,
   UpsertMyInputCommand,
 } from './space-my-input.entity.js';
+import { areSamePlaceIdentity } from './space-place-normalize.js';
+import { SpaceVotingRepository } from './space-voting.repository.js';
 
 interface LatestMeetingRow {
   id: string;
@@ -25,6 +28,7 @@ export class SpaceMyInputRepository {
     private readonly txHost: TransactionHost<
       TransactionalAdapterPrisma<PrismaService>
     >,
+    private readonly votingRepository: SpaceVotingRepository,
   ) {}
 
   async findMyInputByProfile(
@@ -52,7 +56,7 @@ export class SpaceMyInputRepository {
     command: UpsertMyInputCommand,
   ): Promise<MyInputResult> {
     // 동일 모임 회차의 후보 생성·고아 후보 정리·완료 인원 집계를 직렬화하기 위해 최신 모임 행을 잠근다.
-    await this.txHost.tx.$queryRaw<Array<{ id: string }>>`
+    const [lockedMeeting] = await this.txHost.tx.$queryRaw<Array<{ id: string }>>`
       SELECT id
       FROM "meeting"
       WHERE space_id = ${command.spaceId}::uuid
@@ -61,15 +65,16 @@ export class SpaceMyInputRepository {
       FOR UPDATE
     `;
 
-    const meeting = await this.txHost.tx.meeting.findFirst({
-      where: { spaceId: command.spaceId },
-      orderBy: { createdAt: 'desc' },
-      select: {
-        id: true,
-        status: true,
-        expectedMembers: true,
-      },
-    });
+    const meeting =
+      lockedMeeting &&
+      (await this.txHost.tx.meeting.findUnique({
+        where: { id: lockedMeeting.id },
+        select: {
+          id: true,
+          status: true,
+          expectedMembers: true,
+        },
+      }));
 
     if (!meeting) {
       throw new AppException(
@@ -155,6 +160,12 @@ export class SpaceMyInputRepository {
       });
     }
 
+    const voting = await this.votingRepository.tryStart(
+      command.spaceId,
+      meeting.id,
+    );
+    if (voting?.started) meeting.status = 'VOTING';
+
     return this.loadMyInputResult(command.spaceId, meeting, command.profileId);
   }
 
@@ -164,6 +175,42 @@ export class SpaceMyInputRepository {
     place: ProposedPlaceInput,
   ): Promise<string> {
     if (place.externalPlaceId) {
+      const existingByExternalId =
+        await this.txHost.tx.placeCandidate.findUnique({
+          where: {
+            meetingId_externalPlaceId: {
+              meetingId,
+              externalPlaceId: place.externalPlaceId,
+            },
+          },
+          select: { id: true },
+        });
+      if (existingByExternalId) {
+        return existingByExternalId.id;
+      }
+
+      // externalPlaceId가 없는 후보가 먼저 생성된 뒤 같은 장소가 externalPlaceId를 달고 들어와도
+      // 기존 null-ID 후보와 이름·주소가 같으면 재사용해 중복 후보 생성을 막는다.
+      const nullIdCandidates = await this.txHost.tx.placeCandidate.findMany({
+        where: {
+          meetingId,
+          sourceType: 'USER',
+          externalPlaceId: null,
+        },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        select: {
+          id: true,
+          name: true,
+          address: true,
+        },
+      });
+      const matchedNullCandidate = nullIdCandidates.find((candidate) =>
+        areSamePlaceIdentity(candidate, place),
+      );
+      if (matchedNullCandidate) {
+        return matchedNullCandidate.id;
+      }
+
       // 트랜잭션 안에서 유니크 충돌 예외를 잡으면 Postgres 트랜잭션이 중단되므로 skipDuplicates로 우회한다.
       await this.txHost.tx.placeCandidate.createMany({
         data: [
@@ -197,6 +244,34 @@ export class SpaceMyInputRepository {
         throw new Error('Failed to resolve PlaceCandidate by externalPlaceId');
       }
       return existing.id;
+    }
+
+    // externalPlaceId가 없더라도 lockMeetingAndUpsertMyInput의 meeting FOR UPDATE 잠금 아래에서
+    // 동일 모임의 기존 USER 후보와 이름·주소(공백·대소문자 정규화)가 같으면 1개 후보로 묶는다.
+    const existingUserCandidates = await this.txHost.tx.placeCandidate.findMany(
+      {
+        where: {
+          meetingId,
+          sourceType: 'USER',
+        },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        select: {
+          id: true,
+          name: true,
+          address: true,
+          externalPlaceId: true,
+        },
+      },
+    );
+
+    const identityMatches = existingUserCandidates.filter((candidate) =>
+      areSamePlaceIdentity(candidate, place),
+    );
+    const matched =
+      identityMatches.find((candidate) => candidate.externalPlaceId === null) ??
+      identityMatches[0];
+    if (matched) {
+      return matched.id;
     }
 
     const created = await this.txHost.tx.placeCandidate.create({
@@ -249,9 +324,7 @@ export class SpaceMyInputRepository {
       this.txHost.tx.meetingParticipantInput.count({
         where: {
           meetingId: meeting.id,
-          startingPointCompletedAt: { not: null },
-          tasteCompletedAt: { not: null },
-          placeProposalCompletedAt: { not: null },
+          ...COMPLETED_INPUT_FILTER,
         },
       }),
     ]);
