@@ -6,6 +6,7 @@ import type {
   AuthenticatedSession,
   MeetingStatusValue,
 } from './auth.entity.js';
+import { computeVotingAutoStartAt } from '../space/space-share.entity.js';
 
 export interface CreateSessionInput {
   profileId: string;
@@ -101,6 +102,9 @@ export class SessionRepository {
             expectedMembers: meeting.expectedMembers,
             currentMembers: space._count.profiles,
             status: meeting.status as MeetingStatusValue,
+            createdAt: meeting.createdAt,
+            sharedAt: meeting.sharedAt,
+            votingAutoStartAt: computeVotingAutoStartAt(meeting.sharedAt),
             myInput: {
               startingPointCompleted:
                 myInputRow?.startingPointCompletedAt != null,

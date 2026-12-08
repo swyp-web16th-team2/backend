@@ -128,6 +128,34 @@ export class MeMeetingDto {
   status!: MeetingStatusValue;
 
   @ApiProperty({
+    format: 'date-time',
+    example: '2026-12-07T06:00:00.000Z',
+    description:
+      '모임 회차 생성 시각 (ISO 8601 UTC). 취향 수집 대기 화면 타이머 계산의 기준 시각으로 함께 내려갑니다.',
+  })
+  createdAt!: string;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    example: '2026-12-07T06:00:00.000Z',
+    description:
+      '모임장이 초대 링크를 처음 공유한 시각 (ISO 8601 UTC, 공유 전이면 `null`)',
+  })
+  sharedAt!: string | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    example: '2026-12-09T06:00:00.000Z',
+    description:
+      '투표 자동 시작 예정 시각 (`sharedAt + 48시간`, ISO 8601 UTC, `sharedAt`이 `null`이면 `null`)',
+  })
+  votingAutoStartAt!: string | null;
+
+  @ApiProperty({
     type: MeMeetingInputStatusDto,
     description: '현재 로그인한 사용자의 최신 모임 입력 단계별 완료 상태',
   })

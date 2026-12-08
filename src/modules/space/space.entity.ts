@@ -23,6 +23,9 @@ export interface CreatedSpaceMeeting {
   expectedMembers: number;
   currentMembers: number;
   status: MeetingStatusValue;
+  createdAt: Date;
+  sharedAt: Date | null;
+  votingAutoStartAt: Date | null;
 }
 
 export interface CreatedSpaceHostProfile {
@@ -55,6 +58,9 @@ export interface SpaceInvitationInfo {
     currentMembers: number;
     isFull: boolean;
     status: MeetingStatusValue;
+    createdAt: Date;
+    sharedAt: Date | null;
+    votingAutoStartAt: Date | null;
   };
 }
 

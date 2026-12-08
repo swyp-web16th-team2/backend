@@ -4,6 +4,7 @@ import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { AppException } from '../../common/exceptions/app.exception.js';
 import type { PrismaService } from '../../db/prisma.service.js';
 import type { MeetingStatusValue } from '../auth/auth.entity.js';
+import { computeVotingAutoStartAt } from './space-share.entity.js';
 import type {
   SpaceSettingsResult,
   UpdateSpaceSettingsCommand,
@@ -109,6 +110,9 @@ export class SpaceSettingsRepository {
             expectedMembers: latestMeeting.expectedMembers,
             currentMembers: space._count.profiles,
             status: latestMeeting.status as MeetingStatusValue,
+            createdAt: latestMeeting.createdAt,
+            sharedAt: latestMeeting.sharedAt,
+            votingAutoStartAt: computeVotingAutoStartAt(latestMeeting.sharedAt),
           }
         : null,
     };

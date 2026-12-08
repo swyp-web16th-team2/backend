@@ -28,6 +28,9 @@ function createSession(): AuthenticatedSession & { extraInternal?: string } {
       expectedMembers: 4,
       currentMembers: 2,
       status: 'COLLECTING',
+      createdAt: new Date('2026-12-07T06:00:00.000Z'),
+      sharedAt: new Date('2026-12-07T06:00:00.000Z'),
+      votingAutoStartAt: new Date('2026-12-09T06:00:00.000Z'),
       myInput: {
         startingPointCompleted: true,
         tasteCompleted: false,
@@ -64,6 +67,9 @@ describe('MeController', () => {
         expectedMembers: 4,
         currentMembers: 2,
         status: 'COLLECTING',
+        createdAt: '2026-12-07T06:00:00.000Z',
+        sharedAt: '2026-12-07T06:00:00.000Z',
+        votingAutoStartAt: '2026-12-09T06:00:00.000Z',
         myInput: {
           startingPointCompleted: true,
           tasteCompleted: false,

@@ -133,6 +133,9 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
         expectedMembers: 4,
         currentMembers: 1,
         status: 'COLLECTING',
+        createdAt: expect.any(String),
+        sharedAt: null,
+        votingAutoStartAt: null,
       },
       profile: {
         id: expect.any(String),
@@ -246,6 +249,9 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
         currentMembers: 1,
         isFull: false,
         status: 'COLLECTING',
+        createdAt: expect.any(String),
+        sharedAt: null,
+        votingAutoStartAt: null,
       },
     });
 
@@ -317,6 +323,9 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
         expectedMembers: 3,
         currentMembers: 1,
         status: 'COLLECTING',
+        createdAt: expect.any(String),
+        sharedAt: null,
+        votingAutoStartAt: null,
         myInput: {
           startingPointCompleted: false,
           tasteCompleted: false,

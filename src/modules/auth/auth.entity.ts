@@ -43,6 +43,9 @@ export interface SessionMeetingSummary {
   expectedMembers: number;
   currentMembers: number;
   status: MeetingStatusValue;
+  createdAt: Date;
+  sharedAt: Date | null;
+  votingAutoStartAt: Date | null;
   myInput: SessionMeetingInputStatus;
 }
 
