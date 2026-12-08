@@ -203,7 +203,7 @@ describe.skipIf(!isLocalDb)('Space Home API (e2e)', () => {
     expect(end.body).toMatchObject({ code: 'MEETING_NOT_FINISHED' });
   });
 
-  it('모임 다음 날부터 모임원은 403 HOST_ONLY, 모임장은 종료할 수 있고 재요청은 같은 결과를 반환한다', async () => {
+  it('모임 다음 날부터 모임원은 403 HOST_ONLY_ACTION, 모임장은 종료할 수 있고 재요청은 같은 결과를 반환한다', async () => {
     const host = await createSpaceAsHost();
     const memberCookie = await joinSpace(host.spaceId, '모임원');
     await confirmMeeting(host.meetingId, new Date(Date.now() - TWO_DAYS_MS));
@@ -224,7 +224,7 @@ describe.skipIf(!isLocalDb)('Space Home API (e2e)', () => {
       .post(`/api/spaces/${host.spaceId}/meetings/${host.meetingId}/end`)
       .set('Cookie', memberCookie)
       .expect(403);
-    expect(memberEnd.body).toMatchObject({ code: 'HOST_ONLY' });
+    expect(memberEnd.body).toMatchObject({ code: 'HOST_ONLY_ACTION' });
 
     const first = await request(app.getHttpServer())
       .post(`/api/spaces/${host.spaceId}/meetings/${host.meetingId}/end`)

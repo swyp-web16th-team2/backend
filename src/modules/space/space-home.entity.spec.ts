@@ -54,9 +54,9 @@ describe('canEndMeeting', () => {
   const before = new Date('2026-12-07T12:00:00.000Z');
 
   it('모임장 + CONFIRMED + 모임 날짜 지남이면 true', () => {
-    expect(canEndMeeting({ status: 'CONFIRMED', scheduledAt }, true, after)).toBe(
-      true,
-    );
+    expect(
+      canEndMeeting({ status: 'CONFIRMED', scheduledAt }, true, after),
+    ).toBe(true);
   });
 
   it.each([

@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, getSchemaPath } from '@nestjs/swagger';
 import {
   MEETING_STATUS_SWAGGER_DESCRIPTION,
   MEETING_STATUS_VALUES,
@@ -26,7 +26,11 @@ export class SpaceHomeResponseDto {
   @ApiProperty({ example: '강남번개' })
   spaceName!: string;
 
-  @ApiProperty({ example: 4, description: '모임 공간에 참여한 프로필 수' })
+  @ApiProperty({
+    type: 'integer',
+    example: 4,
+    description: '모임 공간에 참여한 프로필 수',
+  })
   memberCount!: number;
 
   @ApiProperty({
@@ -49,6 +53,7 @@ export class SpaceHomeResponseDto {
   scheduledAt!: string;
 
   @ApiProperty({
+    type: 'integer',
     example: 3,
     description:
       'KST 날짜 기준 모임까지 남은 일수. 0이면 당일(D-Day), 양수면 D-n, 음수면 모임 날짜가 지남',
@@ -59,8 +64,11 @@ export class SpaceHomeResponseDto {
   isHost!: boolean;
 
   @ApiProperty({
-    type: HomeConfirmedPlaceDto,
     nullable: true,
+    anyOf: [
+      { $ref: getSchemaPath(HomeConfirmedPlaceDto) },
+      { type: 'object', nullable: true, enum: [null] },
+    ],
     description:
       '확정 장소. CONFIRMED·ENDED 상태일 때만 값이 있고 확정 전에는 null',
   })

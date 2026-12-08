@@ -128,14 +128,14 @@ describe('SpaceHomeService.getHome', () => {
 describe('SpaceHomeService.endMeeting', () => {
   const command = { spaceId, meetingId, isHost: true };
 
-  it('모임장이 아니면 DB 조회 없이 403 HOST_ONLY', async () => {
+  it('모임장이 아니면 DB 조회 없이 403 HOST_ONLY_ACTION', async () => {
     const findMeetingInSpace = vi.fn();
     const service = createService({ findMeetingInSpace });
 
     await expectAppError(
       service.endMeeting({ ...command, isHost: false }, now),
       HttpStatus.FORBIDDEN,
-      'HOST_ONLY',
+      'HOST_ONLY_ACTION',
     );
     expect(findMeetingInSpace).not.toHaveBeenCalled();
   });
@@ -169,9 +169,11 @@ describe('SpaceHomeService.endMeeting', () => {
   it('모임 당일이면 409 MEETING_NOT_FINISHED', async () => {
     const markMeetingEnded = vi.fn();
     const service = createService({
-      findMeetingInSpace: vi.fn().mockResolvedValue(
-        endTarget({ scheduledAt: new Date('2026-12-07T12:00:00.000Z') }),
-      ),
+      findMeetingInSpace: vi
+        .fn()
+        .mockResolvedValue(
+          endTarget({ scheduledAt: new Date('2026-12-07T12:00:00.000Z') }),
+        ),
       markMeetingEnded,
     });
 

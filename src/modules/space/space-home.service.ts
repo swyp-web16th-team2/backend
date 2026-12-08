@@ -69,7 +69,7 @@ export class SpaceHomeService {
     if (!command.isHost) {
       throw new AppException(
         HttpStatus.FORBIDDEN,
-        'HOST_ONLY',
+        'HOST_ONLY_ACTION',
         '모임장만 모임을 종료할 수 있습니다.',
       );
     }
