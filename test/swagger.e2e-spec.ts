@@ -550,6 +550,31 @@ describe('Swagger 설정 (e2e)', () => {
           authProtected: true,
         },
         {
+          path: '/api/spaces/{roomId}/inputs',
+          method: 'get',
+          expectedStatuses: [
+            '200',
+            '400',
+            '401',
+            '403',
+            '404',
+            '429',
+            '500',
+            '503',
+          ],
+          expectedErrorCodes: [
+            'VALIDATION_ERROR',
+            'UNAUTHENTICATED',
+            'SPACE_ACCESS_DENIED',
+            'MEETING_NOT_FOUND',
+            'TOO_MANY_REQUESTS',
+            'INTERNAL_SERVER_ERROR',
+          ],
+          rateLimit: 60,
+          setsCookieOnSuccess: true,
+          authProtected: true,
+        },
+        {
           path: '/api/spaces/{roomId}/share',
           method: 'get',
           expectedStatuses: [
