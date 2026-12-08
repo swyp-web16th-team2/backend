@@ -93,6 +93,12 @@ model Meeting {
   status                MeetingStatus @default(COLLECTING)
   sharedAt              DateTime?     @map("shared_at") @db.Timestamptz(3)
   votingStartedAt       DateTime?     @map("voting_started_at") @db.Timestamptz(3)
+  /// 투표 시작 때 입력을 완료한 프로필. 전원 제출에 따른 마감의 기준이다.
+  votingParticipantProfileIds String[] @default([]) @map("voting_participant_profile_ids") @db.Uuid
+  /// 투표 시작 때 확정된 후보 ID 목록. 조회와 투표 제출에서 같은 목록을 사용한다.
+  votingCandidateIds          String[] @default([]) @map("voting_candidate_ids") @db.Uuid
+  /// null은 아직 스냅샷이 없음을 뜻한다.
+  votingSelectionLimit        Int?     @map("voting_selection_limit")
   votingEndsAt          DateTime?     @map("voting_ends_at") @db.Timestamptz(3)
   votingEndedAt         DateTime?     @map("voting_ended_at") @db.Timestamptz(3)
   confirmedAt           DateTime?     @map("confirmed_at") @db.Timestamptz(3)

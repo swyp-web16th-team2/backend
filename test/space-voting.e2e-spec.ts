@@ -1,0 +1,358 @@
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import type { App } from 'supertest/types.js';
+import { AppModule } from '../src/app.module.js';
+import { RateLimitGuard } from '../src/common/guards/rate-limit.guard.js';
+import { PrismaService } from '../src/db/prisma.service.js';
+import { SpaceCollectingGateway } from '../src/modules/space/space-collecting.gateway.js';
+import { AUTO_VOTING_DELAY_MS } from '../src/modules/space/space-share.entity.js';
+import { SpaceVotingService } from '../src/modules/space/space-voting.service.js';
+import { setupApp } from '../src/setup-app.js';
+
+const isLocalDb =
+  /^postgres(ql)?:\/\/[^@]+@(localhost|127\.0\.0\.1)(:\d+)?\//.test(
+    process.env.DATABASE_URL ?? '',
+  );
+const location = {
+  name: '강남역',
+  address: '서울 강남구 강남대로 396',
+  latitude: 37.4979,
+  longitude: 127.0276,
+};
+const proposedPlace = { ...location, name: '강남 카페' };
+
+describe.skipIf(!isLocalDb)('장소 후보 조회와 투표 시작 (e2e)', () => {
+  let app: INestApplication<App>;
+  let prisma: PrismaService;
+  let votingService: SpaceVotingService;
+  let gateway: SpaceCollectingGateway;
+  const spaceIds: string[] = [];
+
+  beforeAll(async () => {
+    const module = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideGuard(RateLimitGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
+    app = module.createNestApplication();
+    setupApp(app);
+    await app.init();
+    prisma = module.get(PrismaService);
+    votingService = module.get(SpaceVotingService);
+    gateway = module.get(SpaceCollectingGateway);
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await prisma.space.deleteMany({
+      where: { id: { in: spaceIds.splice(0) } },
+    });
+  });
+  afterAll(async () => app?.close());
+
+  function cookie(headers: Record<string, unknown>): string {
+    const cookies = headers['set-cookie'] as string[];
+    const session = cookies.find((value) => value.startsWith('swyp_session='));
+    expect(session).toBeDefined();
+    return session!.split(';')[0]!;
+  }
+
+  async function createSpace(expectedMembers = 4) {
+    const response = await request(app.getHttpServer())
+      .post('/api/spaces')
+      .send({
+        spaceName: '투표 테스트',
+        scheduledAt: '2026-12-20T18:00:00+09:00',
+        expectedMembers,
+        host: { nickname: '모임장', pin: '1234' },
+      })
+      .expect(201);
+    const body = response.body as {
+      spaceId: string;
+      meeting: { id: string };
+      profile: { id: string };
+    };
+    spaceIds.push(body.spaceId);
+    const root = `/api/spaces/${body.spaceId}`;
+    return {
+      ...body,
+      cookie: cookie(response.headers),
+      root,
+      meetingId: body.meeting.id,
+      startPath: `${root}/meetings/${body.meeting.id}/voting/start`,
+    };
+  }
+
+  async function join(root: string, nickname = '참가자') {
+    const response = await request(app.getHttpServer())
+      .post(`${root}/profiles`)
+      .send({ nickname, pin: '5678' })
+      .expect(201);
+    return {
+      id: (response.body as { profile: { id: string } }).profile.id,
+      cookie: cookie(response.headers),
+    };
+  }
+
+  function save(
+    root: string,
+    session: string,
+    proposal: typeof proposedPlace | null = null,
+  ) {
+    return request(app.getHttpServer())
+      .put(`${root}/my-input`)
+      .set('Cookie', session)
+      .send({
+        startingPoint: location,
+        tastes: ['맛집', '카페', '야경'],
+        proposedPlace: proposal,
+      });
+  }
+
+  function start(path: string, session: string) {
+    return request(app.getHttpServer()).post(path).set('Cookie', session);
+  }
+
+  function list(root: string, session: string) {
+    return request(app.getHttpServer())
+      .get(`${root}/candidates`)
+      .set('Cookie', session);
+  }
+
+  function readMeeting(id: string) {
+    return prisma.meeting.findUniqueOrThrow({ where: { id } });
+  }
+
+  async function setSharedAt(id: string, offsetFromDeadline: number) {
+    await prisma.meeting.update({
+      where: { id },
+      data: {
+        sharedAt: new Date(
+          Date.now() - AUTO_VOTING_DELAY_MS - offsetFromDeadline,
+        ),
+      },
+    });
+  }
+
+  it('후보 조회는 같은 공간의 세션만 허용하고 수동 시작은 최신 회차의 모임장만 허용한다', async () => {
+    const host = await createSpace();
+    const outsider = await createSpace();
+    const member = await join(host.root);
+
+    await request(app.getHttpServer())
+      .get(`${host.root}/candidates`)
+      .expect(401);
+    await request(app.getHttpServer()).post(host.startPath).expect(401);
+    await list(host.root, outsider.cookie).expect(403);
+    await start(host.startPath, outsider.cookie).expect(403);
+    const forbidden = await start(host.startPath, member.cookie).expect(403);
+    expect(forbidden.body).toMatchObject({ code: 'HOST_ONLY_ACTION' });
+
+    const invalid = await start(
+      `${host.root}/meetings/invalid/voting/start`,
+      host.cookie,
+    ).expect(400);
+    expect(invalid.body).toMatchObject({ code: 'VALIDATION_ERROR' });
+    await start(
+      `${host.root}/meetings/${outsider.meetingId}/voting/start`,
+      host.cookie,
+    ).expect(404);
+
+    await save(host.root, host.cookie, proposedPlace).expect(200);
+    await prisma.meetingParticipantInput.create({
+      data: {
+        meetingId: host.meetingId,
+        spaceId: host.spaceId,
+        profileId: member.id,
+        startingPointCompletedAt: new Date(),
+        tasteCompletedAt: new Date(),
+      },
+    });
+    const insufficient = await start(host.startPath, host.cookie).expect(409);
+    expect(insufficient.body).toMatchObject({
+      code: 'VOTING_NOT_ENOUGH_COMPLETED_INPUTS',
+    });
+    const response = await list(host.root, member.cookie).expect(200);
+    expect(response.body).toMatchObject({
+      meetingId: host.meetingId,
+      meetingStatus: 'COLLECTING',
+      votingSelectionLimit: null,
+      candidates: [{ sourceType: 'USER', name: proposedPlace.name }],
+    });
+  });
+
+  it('공유 전에도 설정 인원 전원이 완료하면 입력 저장과 동시에 시작한다', async () => {
+    const host = await createSpace(2);
+    const member = await join(host.root);
+    await save(host.root, host.cookie, proposedPlace).expect(200);
+    expect(await readMeeting(host.meetingId)).toMatchObject({
+      status: 'COLLECTING',
+      sharedAt: null,
+    });
+
+    const lastInput = await save(host.root, member.cookie).expect(200);
+    expect(lastInput.body).toMatchObject({ meetingStatus: 'VOTING' });
+    const meeting = await readMeeting(host.meetingId);
+    expect(meeting.votingParticipantProfileIds).toEqual(
+      [host.profile.id, member.id].sort(),
+    );
+    expect(meeting.votingCandidateIds).toHaveLength(1);
+  });
+
+  it('48시간 전에는 대기하고 기한이 지난 완료자 2명 회차는 요청 없이 서버 작업으로 시작한다', async () => {
+    const host = await createSpace();
+    const member = await join(host.root);
+    await setSharedAt(host.meetingId, -60_000);
+    await save(host.root, host.cookie, proposedPlace).expect(200);
+    await save(host.root, member.cookie).expect(200);
+    await votingService.startEligibleMeetings();
+    expect((await readMeeting(host.meetingId)).status).toBe('COLLECTING');
+
+    await setSharedAt(host.meetingId, 1_000);
+    await votingService.startEligibleMeetings();
+    expect((await readMeeting(host.meetingId)).status).toBe('VOTING');
+  });
+
+  it('48시간에 1명만 완료했다면 입력을 대기하고 두 번째 완료 요청에서 시작한다', async () => {
+    const host = await createSpace();
+    const member = await join(host.root);
+    await setSharedAt(host.meetingId, 1_000);
+    await save(host.root, host.cookie, proposedPlace).expect(200);
+    await votingService.startEligibleMeetings();
+    expect((await readMeeting(host.meetingId)).status).toBe('COLLECTING');
+
+    const secondInput = await save(host.root, member.cookie).expect(200);
+    expect(secondInput.body).toMatchObject({ meetingStatus: 'VOTING' });
+  });
+
+  it('전원 완료 또는 기한 경과 후에도 빈 후보 목록이면 입력을 열어 두고 직접 제안 후 시작한다', async () => {
+    const host = await createSpace(2);
+    const member = await join(host.root);
+    await setSharedAt(host.meetingId, 1_000);
+    await save(host.root, host.cookie).expect(200);
+    await save(host.root, member.cookie).expect(200);
+    await votingService.startEligibleMeetings();
+    const blocked = await start(host.startPath, host.cookie).expect(409);
+    expect(blocked.body).toMatchObject({ code: 'VOTING_NO_CANDIDATES' });
+    const empty = await list(host.root, member.cookie).expect(200);
+    expect(empty.body).toMatchObject({
+      meetingStatus: 'COLLECTING',
+      candidates: [],
+    });
+
+    const resubmit = await save(host.root, host.cookie, proposedPlace).expect(
+      200,
+    );
+    expect(resubmit.body).toMatchObject({ meetingStatus: 'VOTING' });
+  });
+
+  it('수동 시작·자동 작업·중복 요청이 겹쳐도 한 번만 고정하고 새 참가자에게 같은 후보를 제공한다', async () => {
+    const host = await createSpace();
+    const member = await join(host.root);
+    await join(host.root, '미완료');
+    await save(host.root, host.cookie, proposedPlace).expect(200);
+    await save(host.root, member.cookie).expect(200);
+    const aiCandidate = await prisma.placeCandidate.create({
+      data: {
+        meetingId: host.meetingId,
+        sourceType: 'AI',
+        aiCategory: 'MIDPOINT',
+        ...location,
+      },
+    });
+    const before = await list(host.root, member.cookie).expect(200);
+    expect(before.body).toMatchObject({
+      candidates: [
+        { sourceType: 'USER', aiCategory: null },
+        { id: aiCandidate.id, sourceType: 'AI', aiCategory: 'MIDPOINT' },
+      ],
+    });
+
+    await setSharedAt(host.meetingId, 1_000);
+    const published = vi.spyOn(gateway, 'publishUpdated');
+    const [first, second] = await Promise.all([
+      start(host.startPath, host.cookie).expect(200),
+      start(host.startPath, host.cookie).expect(200),
+      votingService.startEligibleMeetings(),
+      votingService.startEligibleMeetings(),
+    ]);
+    expect(first.body).toEqual(second.body);
+    expect(first.body).toMatchObject({
+      meetingStatus: 'VOTING',
+      votingStartedAt: expect.any(String),
+    });
+    expect(
+      published.mock.calls.filter(
+        ([, trigger]) => trigger === 'voting_started',
+      ),
+    ).toHaveLength(1);
+    const snapshot = await readMeeting(host.meetingId);
+    expect(snapshot.votingStartedAt?.toISOString()).toBe(
+      (first.body as { votingStartedAt: string }).votingStartedAt,
+    );
+    expect(snapshot.votingCandidateIds).toHaveLength(2);
+    expect(snapshot.votingSelectionLimit).toBe(1);
+    expect(snapshot.votingParticipantProfileIds).toEqual(
+      [host.profile.id, member.id].sort(),
+    );
+
+    const late = await join(host.root, '늦은 참가자');
+    await prisma.placeCandidate.create({
+      data: { meetingId: host.meetingId, sourceType: 'AI', ...location },
+    });
+    const lateList = await list(host.root, late.cookie).expect(200);
+    expect(lateList.body).toMatchObject({
+      meetingStatus: 'VOTING',
+      votingSelectionLimit: 1,
+      candidates: (before.body as { candidates: unknown }).candidates,
+    });
+    await save(host.root, late.cookie, proposedPlace).expect(409);
+    const repeat = await start(host.startPath, host.cookie).expect(200);
+    expect(repeat.body).toEqual(first.body);
+    expect(await readMeeting(host.meetingId)).toEqual(snapshot);
+  });
+
+  it('마지막 입력과 수동 시작이 겹치면 응답과 고정 목록에 같은 선후관계가 반영된다', async () => {
+    const host = await createSpace(3);
+    const firstMember = await join(host.root);
+    const lastMember = await join(host.root, '마지막 참가자');
+    await save(host.root, host.cookie, proposedPlace).expect(200);
+    await save(host.root, firstMember.cookie).expect(200);
+
+    const [input, voting] = await Promise.all([
+      save(host.root, lastMember.cookie, {
+        ...proposedPlace,
+        name: '다른 후보',
+      }),
+      start(host.startPath, host.cookie).expect(200),
+    ]);
+    const meeting = await readMeeting(host.meetingId);
+    expect(meeting.status).toBe('VOTING');
+    expect(voting.body).toMatchObject({
+      votingStartedAt: meeting.votingStartedAt?.toISOString(),
+    });
+    if (input.status === 200) {
+      expect(input.body).toMatchObject({ meetingStatus: 'VOTING' });
+      expect(meeting.votingParticipantProfileIds).toContain(lastMember.id);
+      expect(meeting.votingCandidateIds).toHaveLength(2);
+    } else {
+      expect(input.status).toBe(409);
+      expect(input.body).toMatchObject({ code: 'MEETING_INPUT_CLOSED' });
+      expect(meeting.votingParticipantProfileIds).not.toContain(lastMember.id);
+      expect(meeting.votingCandidateIds).toHaveLength(1);
+    }
+  });
+
+  it('48시간 이내라도 모임장이 2명 완료 후 수동으로 시작할 수 있다', async () => {
+    const host = await createSpace();
+    const member = await join(host.root);
+    await save(host.root, host.cookie, proposedPlace).expect(200);
+    await save(host.root, member.cookie).expect(200);
+    const response = await start(host.startPath, host.cookie).expect(200);
+    expect(response.body).toMatchObject({ meetingStatus: 'VOTING' });
+    expect(await readMeeting(host.meetingId)).toMatchObject({
+      status: 'VOTING',
+      sharedAt: null,
+    });
+  });
+});
