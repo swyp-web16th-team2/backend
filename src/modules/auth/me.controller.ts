@@ -138,6 +138,10 @@ export class MeController {
             expectedMembers: session.latestMeeting.expectedMembers,
             currentMembers: session.latestMeeting.currentMembers,
             status: session.latestMeeting.status,
+            createdAt: session.latestMeeting.createdAt.toISOString(),
+            sharedAt: session.latestMeeting.sharedAt?.toISOString() ?? null,
+            votingAutoStartAt:
+              session.latestMeeting.votingAutoStartAt?.toISOString() ?? null,
             myInput: {
               startingPointCompleted:
                 session.latestMeeting.myInput.startingPointCompleted,

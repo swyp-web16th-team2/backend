@@ -158,6 +158,10 @@ export class SpaceSettingsController {
             expectedMembers: result.meeting.expectedMembers,
             currentMembers: result.meeting.currentMembers,
             status: result.meeting.status,
+            createdAt: result.meeting.createdAt.toISOString(),
+            sharedAt: result.meeting.sharedAt?.toISOString() ?? null,
+            votingAutoStartAt:
+              result.meeting.votingAutoStartAt?.toISOString() ?? null,
           }
         : null,
     };

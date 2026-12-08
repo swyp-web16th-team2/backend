@@ -49,6 +49,9 @@ function makeSession(
       expectedMembers: 4,
       currentMembers: 1,
       status: 'COLLECTING',
+      createdAt: new Date('2026-12-07T06:00:00.000Z'),
+      sharedAt: new Date('2026-12-07T06:00:00.000Z'),
+      votingAutoStartAt: new Date('2026-12-09T06:00:00.000Z'),
       myInput: {
         startingPointCompleted: false,
         tasteCompleted: false,

@@ -294,6 +294,29 @@ describe('Swagger 설정 (e2e)', () => {
         }
       }
 
+      for (const dtoName of [
+        'MeMeetingDto',
+        'SpaceMeetingSummaryDto',
+        'SpaceInvitationMeetingDto',
+      ]) {
+        const dtoProps = (
+          schemas[dtoName] as {
+            properties?: Record<string, Record<string, unknown>>;
+          }
+        )?.properties;
+        expect(dtoProps?.createdAt).toMatchObject({
+          type: 'string',
+          format: 'date-time',
+        });
+        for (const field of ['sharedAt', 'votingAutoStartAt']) {
+          expect(dtoProps?.[field]).toMatchObject({
+            type: 'string',
+            format: 'date-time',
+            nullable: true,
+          });
+        }
+      }
+
       const paths = doc.paths ?? {};
       const realOperations: Array<{
         path: string;

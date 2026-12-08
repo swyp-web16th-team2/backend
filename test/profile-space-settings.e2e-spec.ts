@@ -36,6 +36,9 @@ interface CreatedSpaceBody {
     expectedMembers: number;
     currentMembers: number;
     status: string;
+    createdAt: string;
+    sharedAt: string | null;
+    votingAutoStartAt: string | null;
   };
   profile: {
     id: string;
@@ -75,6 +78,9 @@ interface MeBody {
     expectedMembers: number;
     currentMembers: number;
     status: string;
+    createdAt: string;
+    sharedAt: string | null;
+    votingAutoStartAt: string | null;
     myInput: {
       startingPointCompleted: boolean;
       tasteCompleted: boolean;
@@ -461,6 +467,9 @@ describe.skipIf(!isLocalDb)('Profile & Space Settings API (e2e)', () => {
           expectedMembers: 4,
           currentMembers: 1,
           status: 'COLLECTING',
+          createdAt: expect.any(String),
+          sharedAt: null,
+          votingAutoStartAt: null,
         },
       });
 
@@ -488,6 +497,9 @@ describe.skipIf(!isLocalDb)('Profile & Space Settings API (e2e)', () => {
           expectedMembers: 4,
           currentMembers: 1,
           status: 'CONFIRMED',
+          createdAt: expect.any(String),
+          sharedAt: null,
+          votingAutoStartAt: null,
         },
       });
 
@@ -566,6 +578,9 @@ describe.skipIf(!isLocalDb)('Profile & Space Settings API (e2e)', () => {
           expectedMembers: 4,
           currentMembers: 1,
           status: 'ENDED',
+          createdAt: expect.any(String),
+          sharedAt: null,
+          votingAutoStartAt: null,
         },
       });
     });

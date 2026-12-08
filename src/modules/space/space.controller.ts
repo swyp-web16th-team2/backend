@@ -182,6 +182,10 @@ export class SpaceController {
         currentMembers: info.meeting.currentMembers,
         isFull: info.meeting.isFull,
         status: info.meeting.status,
+        createdAt: info.meeting.createdAt.toISOString(),
+        sharedAt: info.meeting.sharedAt?.toISOString() ?? null,
+        votingAutoStartAt:
+          info.meeting.votingAutoStartAt?.toISOString() ?? null,
       },
     };
   }
@@ -432,6 +436,10 @@ export class SpaceController {
         expectedMembers: result.meeting.expectedMembers,
         currentMembers: result.meeting.currentMembers,
         status: result.meeting.status,
+        createdAt: result.meeting.createdAt.toISOString(),
+        sharedAt: result.meeting.sharedAt?.toISOString() ?? null,
+        votingAutoStartAt:
+          result.meeting.votingAutoStartAt?.toISOString() ?? null,
       },
       profile: {
         id: result.profile.id,

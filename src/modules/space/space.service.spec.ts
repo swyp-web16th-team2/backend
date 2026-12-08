@@ -143,6 +143,9 @@ describe('SpaceService', () => {
         currentMembers: 2,
         isFull: false,
         status: 'COLLECTING',
+        createdAt: new Date('2026-12-07T06:00:00.000Z'),
+        sharedAt: new Date('2026-12-07T06:00:00.000Z'),
+        votingAutoStartAt: new Date('2026-12-09T06:00:00.000Z'),
       },
     };
     spaceRepo.findSpaceInfoById.mockResolvedValue(info);
@@ -258,6 +261,9 @@ describe('SpaceService', () => {
           expectedMembers: 4,
           currentMembers: 8,
           status: 'CONFIRMED',
+          createdAt: new Date('2026-12-07T06:00:00.000Z'),
+          sharedAt: new Date('2026-12-07T06:00:00.000Z'),
+          votingAutoStartAt: new Date('2026-12-09T06:00:00.000Z'),
         },
       },
     };
