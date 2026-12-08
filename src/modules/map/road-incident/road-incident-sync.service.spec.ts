@@ -1,0 +1,111 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { RoadIncidentCollectorService } from './road-incident-collector.service.js';
+import type { RoadIncident } from './road-incident.entity.js';
+import type { RoadIncidentRepository } from './road-incident.repository.js';
+import {
+  ROAD_INCIDENT_FIRST_SYNC_DELAY_MS,
+  ROAD_INCIDENT_RETENTION_MS,
+  ROAD_INCIDENT_SYNC_INTERVAL_MS,
+  RoadIncidentSyncService,
+} from './road-incident-sync.service.js';
+
+const incident: RoadIncident = {
+  accId: '981200',
+  accType: 'A01',
+  accDtype: '01B01',
+  type: 'ACCIDENT',
+  description: '세종대로 추돌사고',
+  lat: 37.5663,
+  lng: 126.9779,
+  startedAt: new Date('2026-12-01T00:30:00.000Z'),
+  expectedClearAt: null,
+};
+
+function createService() {
+  const collect = vi.fn().mockResolvedValue({
+    incidents: [incident],
+    totalCount: 3,
+    skippedCount: 1,
+    inactiveCount: 1,
+  });
+  const upsertMany = vi.fn().mockResolvedValue(1);
+  const deleteSeenBefore = vi.fn().mockResolvedValue(0);
+  const service = new RoadIncidentSyncService(
+    { collect } as unknown as RoadIncidentCollectorService,
+    { upsertMany, deleteSeenBefore } as unknown as RoadIncidentRepository,
+  );
+  return { service, collect, upsertMany, deleteSeenBefore };
+}
+
+describe('RoadIncidentSyncService', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  it('syncOnce는 수집 결과를 저장하고 보관 기간이 지난 건을 정리한다', async () => {
+    const { service, collect, upsertMany, deleteSeenBefore } = createService();
+    const now = new Date('2026-12-08T12:00:00.000Z');
+
+    await service.syncOnce(now);
+
+    expect(collect).toHaveBeenCalledWith(now);
+    expect(upsertMany).toHaveBeenCalledWith([incident], now);
+    expect(deleteSeenBefore).toHaveBeenCalledWith(
+      new Date(now.getTime() - ROAD_INCIDENT_RETENTION_MS),
+    );
+  });
+
+  it('서버가 뜨면 잠시 후 첫 수집을 하고 이후 주기마다 반복하며, 종료 후에는 멈춘다', async () => {
+    vi.useFakeTimers();
+    vi.stubEnv('DATABASE_URL', 'postgresql://localhost/test');
+    vi.stubEnv('SEOUL_OPENAPI_KEY', 'test-key');
+    const { service, collect } = createService();
+
+    service.onModuleInit();
+    await vi.advanceTimersByTimeAsync(ROAD_INCIDENT_FIRST_SYNC_DELAY_MS - 1);
+    expect(collect).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(collect).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(ROAD_INCIDENT_SYNC_INTERVAL_MS);
+    expect(collect).toHaveBeenCalledTimes(2);
+
+    await service.onModuleDestroy();
+    await vi.advanceTimersByTimeAsync(ROAD_INCIDENT_SYNC_INTERVAL_MS * 3);
+    expect(collect).toHaveBeenCalledTimes(2);
+  });
+
+  it('수집이 실패해도 멈추지 않고 다음 주기에 다시 시도한다', async () => {
+    vi.useFakeTimers();
+    vi.stubEnv('DATABASE_URL', 'postgresql://localhost/test');
+    vi.stubEnv('SEOUL_OPENAPI_KEY', 'test-key');
+    const { service, collect } = createService();
+    collect.mockRejectedValueOnce(new Error('topis down'));
+
+    service.onModuleInit();
+    await vi.advanceTimersByTimeAsync(ROAD_INCIDENT_FIRST_SYNC_DELAY_MS);
+    await vi.advanceTimersByTimeAsync(ROAD_INCIDENT_SYNC_INTERVAL_MS);
+
+    expect(collect).toHaveBeenCalledTimes(2);
+    await service.onModuleDestroy();
+  });
+
+  it.each([
+    ['DATABASE_URL', { DATABASE_URL: '', SEOUL_OPENAPI_KEY: 'test-key' }],
+    [
+      'SEOUL_OPENAPI_KEY',
+      { DATABASE_URL: 'postgresql://localhost/test', SEOUL_OPENAPI_KEY: '' },
+    ],
+  ])('%s가 없으면 수집을 시작하지 않는다', async (_name, env) => {
+    vi.useFakeTimers();
+    vi.stubEnv('DATABASE_URL', env.DATABASE_URL);
+    vi.stubEnv('SEOUL_OPENAPI_KEY', env.SEOUL_OPENAPI_KEY);
+    const { service, collect } = createService();
+
+    service.onModuleInit();
+    await vi.advanceTimersByTimeAsync(ROAD_INCIDENT_SYNC_INTERVAL_MS * 2);
+
+    expect(collect).not.toHaveBeenCalled();
+  });
+});

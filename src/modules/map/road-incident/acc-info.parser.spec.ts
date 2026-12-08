@@ -15,7 +15,10 @@ import {
 
 describe('parseAccInfoXml', () => {
   it('정상 응답에서 전체 건수와 row를 문자열 그대로 읽는다', () => {
-    const xml = accInfoXml([SAMPLE_ROWS.accident, SAMPLE_ROWS.longConstruction]);
+    const xml = accInfoXml([
+      SAMPLE_ROWS.accident,
+      SAMPLE_ROWS.longConstruction,
+    ]);
 
     const result = parseAccInfoXml(xml);
 
@@ -50,7 +53,9 @@ describe('parseAccInfoXml', () => {
   });
 
   it('XML이 아닌 응답이면 TopisApiError로 던진다', () => {
-    expect(() => parseAccInfoXml('<html>점검 중</html>')).toThrow(TopisApiError);
+    expect(() => parseAccInfoXml('<html>점검 중</html>')).toThrow(
+      TopisApiError,
+    );
   });
 });
 

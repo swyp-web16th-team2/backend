@@ -48,7 +48,9 @@ export class RoadIncidentCollectorService {
       );
     }
     if (skippedCount > 0) {
-      this.logger.warn(`AccInfo ${skippedCount}건을 좌표·시간 오류로 건너뛰었습니다.`);
+      this.logger.warn(
+        `AccInfo ${skippedCount}건을 좌표·시간 오류로 건너뛰었습니다.`,
+      );
     }
 
     return { incidents, totalCount, skippedCount, inactiveCount };

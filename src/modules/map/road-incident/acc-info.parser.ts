@@ -63,14 +63,16 @@ export function parseAccInfoXml(xml: string): AccInfoParseResult {
   try {
     doc = xmlParser.parse(xml) as Record<string, any>;
   } catch {
-    throw new TopisApiError('INVALID_XML', 'AccInfo 응답 XML을 읽지 못했습니다.');
+    throw new TopisApiError(
+      'INVALID_XML',
+      'AccInfo 응답 XML을 읽지 못했습니다.',
+    );
   }
 
   // 정상 응답은 <AccInfo> 안에 RESULT가 있고, 오류 응답은 최상위가 <RESULT>다.
   const root = doc?.AccInfo as Record<string, any> | undefined;
   const result = (root?.RESULT ?? doc?.RESULT) as
-    | Record<string, unknown>
-    | undefined;
+    Record<string, unknown> | undefined;
   const code = text(result?.CODE);
   const message = text(result?.MESSAGE);
 
