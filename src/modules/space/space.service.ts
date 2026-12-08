@@ -13,6 +13,7 @@ import type {
   SpaceInvitationInfo,
   SpaceProfilesResult,
 } from './space.entity.js';
+import { SpaceCollectingGateway } from './space-collecting.gateway.js';
 import { SpaceRepository } from './space.repository.js';
 
 @Injectable()
@@ -21,6 +22,7 @@ export class SpaceService {
     private readonly spaceRepository: SpaceRepository,
     private readonly sessionService: SessionService,
     private readonly pinAttemptLimiter: PinAttemptLimiter,
+    private readonly collectingGateway: SpaceCollectingGateway,
   ) {}
 
   async createSpace(command: CreateSpaceCommand): Promise<CreatedSpaceResult> {
@@ -84,7 +86,13 @@ export class SpaceService {
 
   async joinSpace(command: JoinSpaceCommand): Promise<CreatedSpaceResult> {
     const pinHash = await hashPin(command.pin);
-    return this.persistJoinedMember(command, pinHash);
+    const joined = await this.persistJoinedMember(command, pinHash);
+    // 커밋 이후에만 발행해 롤백된 참가가 푸시되지 않게 한다.
+    await this.collectingGateway.publishUpdated(
+      joined.spaceId,
+      'member_joined',
+    );
+    return joined;
   }
 
   @Transactional()

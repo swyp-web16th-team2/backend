@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { RateLimitGuard } from '../../common/guards/rate-limit.guard.js';
 import { AuthModule } from '../auth/auth.module.js';
 import { SpaceController } from './space.controller.js';
+import { SpaceCollectingGateway } from './space-collecting.gateway.js';
 import { SpaceHistoryController } from './space-history.controller.js';
 import { SpaceHistoryRepository } from './space-history.repository.js';
 import { SpaceHistoryService } from './space-history.service.js';
@@ -47,6 +48,7 @@ import { SpaceService } from './space.service.js';
     SpaceShareService,
     SpaceSettingsRepository,
     SpaceSettingsService,
+    SpaceCollectingGateway,
     RateLimitGuard,
   ],
   exports: [SpaceShareService],
