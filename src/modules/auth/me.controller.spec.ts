@@ -3,6 +3,14 @@ import type { AuthenticatedSession } from './auth.entity.js';
 import type { MeProfileService } from './me-profile.service.js';
 import { MeController } from './me.controller.js';
 
+const votingState = (status: string) => ({
+  isVotingCompleted: ['VOTE_CLOSED', 'CONFIRMED', 'ENDED'].includes(status),
+  votingStartedAt: null,
+  votingEndsAt: null,
+  votingEndedAt: null,
+  confirmedAt: null,
+});
+
 function createSession(): AuthenticatedSession & { extraInternal?: string } {
   return {
     sessionId: 'session-secret',
@@ -31,6 +39,7 @@ function createSession(): AuthenticatedSession & { extraInternal?: string } {
       createdAt: new Date('2026-12-07T06:00:00.000Z'),
       sharedAt: new Date('2026-12-07T06:00:00.000Z'),
       votingAutoStartAt: new Date('2026-12-09T06:00:00.000Z'),
+      ...votingState('COLLECTING'),
       myInput: {
         startingPointCompleted: true,
         tasteCompleted: false,
@@ -70,6 +79,7 @@ describe('MeController', () => {
         createdAt: '2026-12-07T06:00:00.000Z',
         sharedAt: '2026-12-07T06:00:00.000Z',
         votingAutoStartAt: '2026-12-09T06:00:00.000Z',
+        ...votingState('COLLECTING'),
         myInput: {
           startingPointCompleted: true,
           tasteCompleted: false,

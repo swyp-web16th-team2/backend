@@ -7,6 +7,14 @@ import type { SessionRepository } from './session.repository.js';
 import { SessionService } from './session.service.js';
 import { hashSessionToken } from './session-token.js';
 
+const votingState = (status: string) => ({
+  isVotingCompleted: ['VOTE_CLOSED', 'CONFIRMED', 'ENDED'].includes(status),
+  votingStartedAt: null,
+  votingEndsAt: null,
+  votingEndedAt: null,
+  confirmedAt: null,
+});
+
 function createMockRepository(): {
   create: ReturnType<typeof vi.fn>;
   findByTokenHash: ReturnType<typeof vi.fn>;
@@ -52,6 +60,7 @@ function makeSession(
       createdAt: new Date('2026-12-07T06:00:00.000Z'),
       sharedAt: new Date('2026-12-07T06:00:00.000Z'),
       votingAutoStartAt: new Date('2026-12-09T06:00:00.000Z'),
+      ...votingState('COLLECTING'),
       myInput: {
         startingPointCompleted: false,
         tasteCompleted: false,

@@ -22,6 +22,10 @@ import {
   RateLimit,
   RateLimitGuard,
 } from '../../common/guards/rate-limit.guard.js';
+import {
+  SHARE_URL_ROUTING_DESCRIPTION,
+  serializeMeetingVotingState,
+} from '../auth/auth.entity.js';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import {
   ApiCookieConfigServiceUnavailableResponse,
@@ -121,7 +125,8 @@ export class SpaceController {
   @ApiOperation({
     summary: '초대장 및 모임 진행 상태 조회',
     description:
-      '인증 없이 호출 가능한 공개 초대장 조회 API입니다. 초대 링크의 `roomId`로 모임 공간 정보, 모임장 닉네임, 현재 인원, 정원 도달 여부(`isFull`, 8명 기준) 및 진행 상태(`status`)를 조회합니다.',
+      '인증 없이 호출 가능한 공개 초대장 조회 API입니다. 초대 링크의 `roomId`로 모임 공간 정보, 모임장 닉네임, 현재 인원, 정원 도달 여부(`isFull`, 8명 기준), 진행 상태(`status`), 모임 전체 투표 완료 여부(`isVotingCompleted`)와 투표·확정 시각을 조회합니다. ' +
+      SHARE_URL_ROUTING_DESCRIPTION,
   })
   @ApiParam({
     name: 'roomId',
@@ -144,6 +149,11 @@ export class SpaceController {
         currentMembers: 4,
         isFull: false,
         status: 'COLLECTING',
+        isVotingCompleted: false,
+        votingStartedAt: null,
+        votingEndsAt: null,
+        votingEndedAt: null,
+        confirmedAt: null,
       },
     },
     headers: rateLimitSuccessHeaders(60),
@@ -186,6 +196,7 @@ export class SpaceController {
         sharedAt: info.meeting.sharedAt?.toISOString() ?? null,
         votingAutoStartAt:
           info.meeting.votingAutoStartAt?.toISOString() ?? null,
+        ...serializeMeetingVotingState(info.meeting),
       },
     };
   }
@@ -440,6 +451,7 @@ export class SpaceController {
         sharedAt: result.meeting.sharedAt?.toISOString() ?? null,
         votingAutoStartAt:
           result.meeting.votingAutoStartAt?.toISOString() ?? null,
+        ...serializeMeetingVotingState(result.meeting),
       },
       profile: {
         id: result.profile.id,

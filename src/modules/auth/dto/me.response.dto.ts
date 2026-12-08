@@ -4,6 +4,7 @@ import {
   MEETING_STATUS_VALUES,
   type MeetingStatusValue,
 } from '../auth.entity.js';
+import { MeetingVotingStateDto } from './meeting-voting-state.dto.js';
 
 export class MeProfileDto {
   @ApiProperty({
@@ -85,7 +86,7 @@ export class MeMeetingInputStatusDto {
   placeProposalCompleted!: boolean;
 }
 
-export class MeMeetingDto {
+export class MeMeetingDto extends MeetingVotingStateDto {
   @ApiProperty({
     format: 'uuid',
     example: '660e8400-e29b-41d4-a716-446655440000',

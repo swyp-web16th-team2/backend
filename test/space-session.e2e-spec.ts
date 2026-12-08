@@ -97,6 +97,67 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
     await app.close();
   });
 
+  it.each([
+    ['COLLECTING', false],
+    ['VOTING', false],
+    ['VOTE_CLOSED', true],
+    ['CONFIRMED', true],
+    ['ENDED', true],
+  ] as const)(
+    '초대장과 /api/me는 status=%s일 때 isVotingCompleted=%s와 투표·확정 시각을 직렬화한다',
+    async (status, isVotingCompleted) => {
+      const createRes = await request(app.getHttpServer())
+        .post('/api/spaces')
+        .send({
+          spaceName: '투표라우팅',
+          scheduledAt: '2026-12-20T18:30:00.000Z',
+          expectedMembers: 3,
+          host: { nickname: '윤하', pin: '2580', photoUrl: null },
+        })
+        .expect(201);
+      const { spaceId, meeting } = createRes.body as {
+        spaceId: string;
+        meeting: { id: string };
+      };
+      createdSpaceIds.push(spaceId);
+      const { header } = extractSessionCookie(createRes.headers['set-cookie']);
+
+      const at = new Date('2026-12-11T09:00:00.000Z');
+      await prisma.meeting.update({
+        where: { id: meeting.id },
+        data: {
+          status,
+          votingStartedAt: at,
+          votingEndsAt: at,
+          votingEndedAt: isVotingCompleted ? at : null,
+          confirmedAt: status === 'CONFIRMED' || status === 'ENDED' ? at : null,
+        },
+      });
+
+      const expected = {
+        isVotingCompleted,
+        votingStartedAt: at.toISOString(),
+        votingEndsAt: at.toISOString(),
+        votingEndedAt: isVotingCompleted ? at.toISOString() : null,
+        confirmedAt:
+          status === 'CONFIRMED' || status === 'ENDED'
+            ? at.toISOString()
+            : null,
+      };
+
+      const infoRes = await request(app.getHttpServer())
+        .get(`/api/spaces/${spaceId}`)
+        .expect(200);
+      expect(infoRes.body).toMatchObject({ meeting: { status, ...expected } });
+
+      const meRes = await request(app.getHttpServer())
+        .get('/api/me')
+        .set('Cookie', header)
+        .expect(200);
+      expect(meRes.body).toMatchObject({ meeting: { status, ...expected } });
+    },
+  );
+
   it('POST /api/spaces는 공간·모임장·초기 모임·세션을 생성하고 정확한 DTO와 쿠키를 반환한다', async () => {
     const scheduledAt = '2026-12-20T18:30:00.000Z';
     const res = await request(app.getHttpServer())
@@ -136,6 +197,11 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
         createdAt: expect.any(String),
         sharedAt: null,
         votingAutoStartAt: null,
+        isVotingCompleted: false,
+        votingStartedAt: null,
+        votingEndsAt: null,
+        votingEndedAt: null,
+        confirmedAt: null,
       },
       profile: {
         id: expect.any(String),
@@ -252,6 +318,11 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
         createdAt: expect.any(String),
         sharedAt: null,
         votingAutoStartAt: null,
+        isVotingCompleted: false,
+        votingStartedAt: null,
+        votingEndsAt: null,
+        votingEndedAt: null,
+        confirmedAt: null,
       },
     });
 
@@ -326,6 +397,11 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
         createdAt: expect.any(String),
         sharedAt: null,
         votingAutoStartAt: null,
+        isVotingCompleted: false,
+        votingStartedAt: null,
+        votingEndsAt: null,
+        votingEndedAt: null,
+        confirmedAt: null,
         myInput: {
           startingPointCompleted: false,
           tasteCompleted: false,

@@ -4,8 +4,9 @@ import {
   MEETING_STATUS_VALUES,
   type MeetingStatusValue,
 } from '../../auth/auth.entity.js';
+import { MeetingVotingStateDto } from '../../auth/dto/meeting-voting-state.dto.js';
 
-export class SpaceMeetingSummaryDto {
+export class SpaceMeetingSummaryDto extends MeetingVotingStateDto {
   @ApiProperty({
     format: 'uuid',
     example: '660e8400-e29b-41d4-a716-446655440000',

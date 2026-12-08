@@ -25,6 +25,14 @@ import type { SpaceCollectingGateway } from './space-collecting.gateway.js';
 import type { SpaceRepository } from './space.repository.js';
 import { SpaceService } from './space.service.js';
 
+const votingState = (status: string) => ({
+  isVotingCompleted: ['VOTE_CLOSED', 'CONFIRMED', 'ENDED'].includes(status),
+  votingStartedAt: null,
+  votingEndsAt: null,
+  votingEndedAt: null,
+  confirmedAt: null,
+});
+
 function createMockSpaceRepository(): {
   createSpaceWithHostAndMeeting: ReturnType<typeof vi.fn>;
   findSpaceInfoById: ReturnType<typeof vi.fn>;
@@ -96,6 +104,7 @@ describe('SpaceService', () => {
         expectedMembers: 4,
         currentMembers: 1,
         status: 'COLLECTING',
+        ...votingState('COLLECTING'),
       },
       profile: {
         id: 'profile-1',
@@ -155,6 +164,7 @@ describe('SpaceService', () => {
         createdAt: new Date('2026-12-07T06:00:00.000Z'),
         sharedAt: new Date('2026-12-07T06:00:00.000Z'),
         votingAutoStartAt: new Date('2026-12-09T06:00:00.000Z'),
+        ...votingState('COLLECTING'),
       },
     };
     spaceRepo.findSpaceInfoById.mockResolvedValue(info);
@@ -214,6 +224,7 @@ describe('SpaceService', () => {
         expectedMembers: 4,
         currentMembers: 2,
         status: 'VOTING',
+        ...votingState('VOTING'),
       },
       profile: {
         id: 'profile-2',
@@ -275,6 +286,7 @@ describe('SpaceService', () => {
           createdAt: new Date('2026-12-07T06:00:00.000Z'),
           sharedAt: new Date('2026-12-07T06:00:00.000Z'),
           votingAutoStartAt: new Date('2026-12-09T06:00:00.000Z'),
+          ...votingState('CONFIRMED'),
         },
       },
     };
@@ -323,6 +335,7 @@ describe('SpaceService', () => {
           expectedMembers: 4,
           currentMembers: 2,
           status: 'COLLECTING',
+          ...votingState('COLLECTING'),
         },
       },
     });

@@ -21,7 +21,10 @@ import {
   rateLimitSuccessHeaders,
   SESSION_SET_COOKIE_HEADER,
 } from '../../common/swagger/api-error-responses.decorator.js';
-import type { AuthenticatedSession } from '../auth/auth.entity.js';
+import {
+  serializeMeetingVotingState,
+  type AuthenticatedSession,
+} from '../auth/auth.entity.js';
 import { CurrentSession } from '../auth/current-session.decorator.js';
 import { SessionAuthGuard } from '../auth/session-auth.guard.js';
 import { assertSpaceMembership } from './assert-space-membership.js';
@@ -162,6 +165,7 @@ export class SpaceSettingsController {
             sharedAt: result.meeting.sharedAt?.toISOString() ?? null,
             votingAutoStartAt:
               result.meeting.votingAutoStartAt?.toISOString() ?? null,
+            ...serializeMeetingVotingState(result.meeting),
           }
         : null,
     };

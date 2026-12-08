@@ -145,7 +145,17 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
 - **프로필 사진 URL 제한**: \`photoUrl\`은 \`POST /api/uploads/profile-photo\`가 발급하는 설정된 Supabase Storage 공개 경로(\`<SUPABASE_URL>/storage/v1/object/public/<bucket>/profiles/...\`)만 허용합니다.
 - **일시 / 타임존 규약**:
   - 요청(\`scheduledAt\`): **타임존 오프셋 포함 ISO 8601 필수** (예: \`2026-12-20T18:00:00+09:00\` 또는 \`Z\`). \`<input type="datetime-local">\` 원문처럼 오프셋이 없는 문자열은 거부되므로 화면에서 오프셋을 붙여 전송하세요.
-  - 응답(\`scheduledAt\`, \`joinedAt\`, \`completedAt\`, \`endedAt\`, \`sharedAt\`, \`votingAutoStartAt\`): 항상 **UTC ISO 8601** (예: \`2026-12-20T09:00:00.000Z\`)으로 직렬화됩니다.
+  - 응답(\`scheduledAt\`, \`joinedAt\`, \`completedAt\`, \`endedAt\`, \`sharedAt\`, \`votingAutoStartAt\`, \`votingStartedAt\`, \`votingEndsAt\`, \`votingEndedAt\`, \`confirmedAt\`): 항상 **UTC ISO 8601** (예: \`2026-12-20T09:00:00.000Z\`)으로 직렬화됩니다.
+- **공유 URL 진입 라우팅 기준표** (\`GET /api/spaces/:roomId\` 또는 \`GET /api/me\`의 \`meeting\` 기준):
+
+  | \`status\` | \`isVotingCompleted\` | 이동 화면 |
+  | --- | --- | --- |
+  | \`COLLECTING\` | \`false\` | 초대장 / 입력 단계 |
+  | \`VOTING\` | \`false\` | 투표 페이지 (추후 \`myVoteCompleted=false\`일 때만, 이미 투표했다면 모임 홈) |
+  | \`VOTE_CLOSED\` · \`CONFIRMED\` · \`ENDED\` | \`true\` | 모임 홈 |
+
+  - 개인 투표 여부(\`myVoteCompleted\`)는 FEAT-008 Vote 모델 구현 후 \`GET /api/me\`의 \`meeting\`에 추가될 예정이며, 현재는 \`isVotingCompleted\`(모임 전체 기준)만 제공됩니다.
+  - \`votingStartedAt\` · \`votingEndsAt\` · \`votingEndedAt\` · \`confirmedAt\`은 UTC ISO 8601이며 해당 시점 전에는 \`null\`입니다.
 - **Swagger UI Try-it-out 쿠키 인증 순서**:
   - 브라우저 보안 정책상 우측 상단 Authorize 입력으로 \`HttpOnly\` 쿠키(\`swyp_session\`)를 직접 주입할 수 없습니다.
   - 같은 API 출처의 Swagger UI에서 ① \`POST /api/spaces\` · \`POST /api/spaces/:roomId/profiles\` · \`POST /api/spaces/:roomId/session\` 중 하나를 실행해 쿠키를 발급받은 뒤 → ② \`GET /api/me\` → ③ 보호된 Space API → ④ \`DELETE /api/session\` 순서로 바로 테스트하세요.
