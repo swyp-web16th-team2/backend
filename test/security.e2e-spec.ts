@@ -146,5 +146,57 @@ describe.skipIf(!hasLocalDbAndRedis)(
 
       expect(dupRes.body).toMatchObject({ code: 'NICKNAME_TAKEN' });
     });
+
+    it('허용된 localhost Origin 요청에는 SameSite=None; Secure, 일반 도메인 Origin에는 SameSite=Lax 쿠키를 발급·갱신·삭제한다', async () => {
+      const prodRes = await request(app.getHttpServer())
+        .post('/api/spaces')
+        .set('X-Forwarded-For', TEST_IP)
+        .set('Origin', 'https://swyp-web16th-team2.github.io')
+        .send({
+          spaceName: '성수번개',
+          scheduledAt: '2026-12-20T18:00:00+09:00',
+          expectedMembers: 4,
+          host: { nickname: '윤하', pin: '0123' },
+        })
+        .expect(201);
+      createdSpaceIds.push((prodRes.body as { spaceId: string }).spaceId);
+      const prodCookieHeader = prodRes.headers['set-cookie']?.[0] ?? '';
+      expect(prodCookieHeader).toContain('SameSite=Lax');
+
+      const localRes = await request(app.getHttpServer())
+        .post('/api/spaces')
+        .set('X-Forwarded-For', TEST_IP)
+        .set('Origin', 'http://localhost:5173')
+        .send({
+          spaceName: '강남번개',
+          scheduledAt: '2026-12-20T18:00:00+09:00',
+          expectedMembers: 4,
+          host: { nickname: '태일', pin: '0123' },
+        })
+        .expect(201);
+      createdSpaceIds.push((localRes.body as { spaceId: string }).spaceId);
+      const localSetCookie = localRes.headers['set-cookie']?.[0] ?? '';
+      expect(localSetCookie).toContain('SameSite=None');
+      expect(localSetCookie).toContain('Secure');
+
+      const sessionCookiePair = localSetCookie.split(';')[0] ?? '';
+      const meRes = await request(app.getHttpServer())
+        .get('/api/me')
+        .set('X-Forwarded-For', TEST_IP)
+        .set('Origin', 'http://localhost:5173')
+        .set('Cookie', sessionCookiePair)
+        .expect(200);
+      expect(meRes.headers['set-cookie']?.[0] ?? '').toContain('SameSite=None');
+
+      const logoutRes = await request(app.getHttpServer())
+        .delete('/api/session')
+        .set('X-Forwarded-For', TEST_IP)
+        .set('Origin', 'http://localhost:5173')
+        .set('Cookie', sessionCookiePair)
+        .expect(204);
+      expect(logoutRes.headers['set-cookie']?.[0] ?? '').toContain(
+        'SameSite=None',
+      );
+    });
   },
 );

@@ -13,7 +13,11 @@ import {
   ApiInternalServerErrorDocResponse,
   SESSION_CLEAR_COOKIE_HEADER,
 } from '../../common/swagger/api-error-responses.decorator.js';
-import { clearSessionCookie, extractSessionToken } from './session-cookie.js';
+import {
+  clearSessionCookie,
+  extractOriginHeader,
+  extractSessionToken,
+} from './session-cookie.js';
 import { SessionService } from './session.service.js';
 
 @ApiTags('Auth')
@@ -40,6 +44,6 @@ export class SessionController {
   ): Promise<void> {
     const rawToken = extractSessionToken(req);
     await this.sessionService.revokeByRawToken(rawToken);
-    clearSessionCookie(res);
+    clearSessionCookie(res, { origin: extractOriginHeader(req) });
   }
 }
