@@ -1,6 +1,7 @@
 import type {
   CreatedSession,
   MeetingStatusValue,
+  MeetingVotingState,
 } from '../auth/auth.entity.js';
 
 export const MAX_SPACE_MEMBERS = 8;
@@ -16,7 +17,7 @@ export interface CreateSpaceCommand {
   };
 }
 
-export interface CreatedSpaceMeeting {
+export interface CreatedSpaceMeeting extends MeetingVotingState {
   id: string;
   name: string;
   scheduledAt: Date;
@@ -50,18 +51,7 @@ export interface SpaceInvitationInfo {
   spaceId: string;
   spaceName: string;
   hostNickname: string;
-  meeting: {
-    id: string;
-    name: string;
-    scheduledAt: Date;
-    expectedMembers: number;
-    currentMembers: number;
-    isFull: boolean;
-    status: MeetingStatusValue;
-    createdAt: Date;
-    sharedAt: Date | null;
-    votingAutoStartAt: Date | null;
-  };
+  meeting: CreatedSpaceMeeting & { isFull: boolean };
 }
 
 export interface SpaceProfileSummary {

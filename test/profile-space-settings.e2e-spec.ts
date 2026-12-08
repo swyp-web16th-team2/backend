@@ -470,6 +470,11 @@ describe.skipIf(!isLocalDb)('Profile & Space Settings API (e2e)', () => {
           createdAt: expect.any(String),
           sharedAt: null,
           votingAutoStartAt: null,
+          isVotingCompleted: false,
+          votingStartedAt: null,
+          votingEndsAt: null,
+          votingEndedAt: null,
+          confirmedAt: null,
         },
       });
 
@@ -500,6 +505,11 @@ describe.skipIf(!isLocalDb)('Profile & Space Settings API (e2e)', () => {
           createdAt: expect.any(String),
           sharedAt: null,
           votingAutoStartAt: null,
+          isVotingCompleted: true,
+          votingStartedAt: null,
+          votingEndsAt: null,
+          votingEndedAt: null,
+          confirmedAt: null,
         },
       });
 
@@ -515,6 +525,11 @@ describe.skipIf(!isLocalDb)('Profile & Space Settings API (e2e)', () => {
           name: '강남번개',
           scheduledAt: '2026-12-25T10:30:00.000Z',
           status: 'CONFIRMED',
+          isVotingCompleted: true,
+          votingStartedAt: null,
+          votingEndsAt: null,
+          votingEndedAt: null,
+          confirmedAt: null,
         },
       });
 
@@ -529,6 +544,11 @@ describe.skipIf(!isLocalDb)('Profile & Space Settings API (e2e)', () => {
         name: '강남번개',
         scheduledAt: '2026-12-25T10:30:00.000Z',
         status: 'CONFIRMED',
+        isVotingCompleted: true,
+        votingStartedAt: null,
+        votingEndsAt: null,
+        votingEndedAt: null,
+        confirmedAt: null,
       });
     });
 
@@ -581,6 +601,11 @@ describe.skipIf(!isLocalDb)('Profile & Space Settings API (e2e)', () => {
           createdAt: expect.any(String),
           sharedAt: null,
           votingAutoStartAt: null,
+          isVotingCompleted: true,
+          votingStartedAt: null,
+          votingEndsAt: null,
+          votingEndedAt: null,
+          confirmedAt: null,
         },
       });
     });

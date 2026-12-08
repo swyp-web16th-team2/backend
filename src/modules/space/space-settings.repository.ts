@@ -3,7 +3,10 @@ import type { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapt
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { AppException } from '../../common/exceptions/app.exception.js';
 import type { PrismaService } from '../../db/prisma.service.js';
-import type { MeetingStatusValue } from '../auth/auth.entity.js';
+import {
+  toMeetingVotingState,
+  type MeetingStatusValue,
+} from '../auth/auth.entity.js';
 import { computeVotingAutoStartAt } from './space-share.entity.js';
 import type {
   SpaceSettingsResult,
@@ -113,6 +116,7 @@ export class SpaceSettingsRepository {
             createdAt: latestMeeting.createdAt,
             sharedAt: latestMeeting.sharedAt,
             votingAutoStartAt: computeVotingAutoStartAt(latestMeeting.sharedAt),
+            ...toMeetingVotingState(latestMeeting),
           }
         : null,
     };

@@ -47,6 +47,11 @@ describe('SpaceSettingsController', () => {
         createdAt: new Date('2026-12-07T06:00:00.000Z'),
         sharedAt: new Date('2026-12-07T06:00:00.000Z'),
         votingAutoStartAt: new Date('2026-12-09T06:00:00.000Z'),
+        isVotingCompleted: false,
+        votingStartedAt: null,
+        votingEndsAt: null,
+        votingEndedAt: null,
+        confirmedAt: null,
       },
     }));
 
@@ -85,6 +90,11 @@ describe('SpaceSettingsController', () => {
         createdAt: '2026-12-07T06:00:00.000Z',
         sharedAt: '2026-12-07T06:00:00.000Z',
         votingAutoStartAt: '2026-12-09T06:00:00.000Z',
+        isVotingCompleted: false,
+        votingStartedAt: null,
+        votingEndsAt: null,
+        votingEndedAt: null,
+        confirmedAt: null,
       },
     });
   });

@@ -4,7 +4,10 @@ import type { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapt
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { AppException } from '../../common/exceptions/app.exception.js';
 import type { PrismaService } from '../../db/prisma.service.js';
-import type { MeetingStatusValue } from '../auth/auth.entity.js';
+import {
+  toMeetingVotingState,
+  type MeetingStatusValue,
+} from '../auth/auth.entity.js';
 import { computeVotingAutoStartAt } from './space-share.entity.js';
 import {
   type CreatedSpaceWithoutSession,
@@ -103,6 +106,7 @@ export class SpaceRepository {
         createdAt: meeting.createdAt,
         sharedAt: meeting.sharedAt,
         votingAutoStartAt: computeVotingAutoStartAt(meeting.sharedAt),
+        ...toMeetingVotingState(meeting),
       },
       profile: {
         id: hostProfile.id,
@@ -153,6 +157,7 @@ export class SpaceRepository {
         createdAt: latestMeeting.createdAt,
         sharedAt: latestMeeting.sharedAt,
         votingAutoStartAt: computeVotingAutoStartAt(latestMeeting.sharedAt),
+        ...toMeetingVotingState(latestMeeting),
       },
     };
   }
@@ -314,6 +319,7 @@ export class SpaceRepository {
         createdAt: latestMeeting.createdAt,
         sharedAt: latestMeeting.sharedAt,
         votingAutoStartAt: computeVotingAutoStartAt(latestMeeting.sharedAt),
+        ...toMeetingVotingState(latestMeeting),
       },
       profile: {
         id: createdProfile.id,
@@ -380,6 +386,7 @@ export class SpaceRepository {
           createdAt: latestMeeting.createdAt,
           sharedAt: latestMeeting.sharedAt,
           votingAutoStartAt: computeVotingAutoStartAt(latestMeeting.sharedAt),
+          ...toMeetingVotingState(latestMeeting),
         },
       },
     };
