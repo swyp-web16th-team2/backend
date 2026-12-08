@@ -224,7 +224,7 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
 | 401 | \`KAKAO_WEBHOOK_UNAUTHORIZED\` | 카카오 웹훅 \`Authorization: KakaoAK ...\` 검증 실패 (쿠키 미삭제) | 서버 간 연동 키(\`KAKAO_ADMIN_KEY\`) 확인 |
 | 403 | \`CSRF_ORIGIN_DENIED\` | 비웹훅 변경 요청에 허용되지 않은 교차 출처 \`Origin\`(\`null\` 포함) 전달 | 허용된 프론트 도메인 또는 API와 동일 출처에서 요청 전송 |
 | 403 | \`SPACE_ACCESS_DENIED\` | 유효한 \`swyp_session\`이지만 요청한 \`:roomId\` 공간 소속이 아님 (문자열 일치 검사) | \`GET /api/me\`의 현재 \`space.id\`와 URL \`:roomId\`(소문자 UUID)를 비교해 해당 공간 재입장/참가 유도 |
-| 403 | \`HOST_ONLY_ACTION\` | 모임장(\`isHost === true\`)이 아닌 일반 모임원이 \`PATCH /api/spaces/:roomId\` 요청 | 모임장 전용 설정 버튼 비활성화 및 권한 없음 안내 |
+| 403 | \`HOST_ONLY_ACTION\` | 모임장(\`isHost === true\`)이 아닌 일반 모임원이 \`PATCH /api/spaces/:roomId\` 또는 \`POST /api/spaces/:roomId/meetings\` 요청 | 모임장 전용 설정 버튼 비활성화 및 권한 없음 안내 |
 | 404 | \`SPACE_NOT_FOUND\` | 존재하지 않는 \`roomId\` 모임 공간(또는 초대장·참가·재입장·설정 수정·랜덤 닉네임 조회 대상 누락) | 유효하지 않은 초대 링크 안내 화면 표시 |
 | 404 | \`MEETING_NOT_FOUND\` | 대상 공간에 최신 모임 회차가 없음(\`inputs\`, \`my-input\`, \`share\`, \`PATCH /spaces/:roomId\`, \`webhooks/kakao-share\`) | 모임 정보 없음 안내 화면 표시 |
 | 404 | \`NOT_FOUND\` | 등록되지 않은 API 경로/메서드 요청 | 요청 URL 경로 확인 |
@@ -234,6 +234,7 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
 | 409 | \`MEETING_INPUT_CLOSED\` | \`COLLECTING\` 상태가 아니어서 출발지·취향·장소 제안 수정 불가 | 최신 상태(\`GET /api/me\`) 다시 조회해 읽기 전용/투표 화면으로 전환 |
 | 409 | \`MEETING_SHARE_CLOSED\` | \`VOTE_CLOSED\` 이후 상태로 초대 공유 기록 불가 | 최신 상태(\`GET /api/me\`) 다시 조회해 현재 단계 화면으로 전환 |
 | 409 | \`MEETING_ALREADY_ENDED\` | \`ENDED\` 상태 모임 회차의 \`meetingName\` 또는 \`scheduledAt\` 수정 시도 (\`spaceName\` 단독 수정은 허용) | 종료된 모임 안내 및 수정 차단 |
+| 409 | \`MEETING_ALREADY_IN_PROGRESS\` | 직전 모임이 \`COLLECTING\`·\`VOTING\`·\`VOTE_CLOSED\` 진행 중일 때 \`POST /api/spaces/:roomId/meetings\` 요청 | 진행 중인 모임 확인 화면으로 이동 |
 | 413 | \`PAYLOAD_TOO_LARGE\` | 업로드 파일 **5 MiB 도달/초과**(\`>= 5,242,880\` 바이트, 허용은 5 MiB 미만), 또는 JSON/URL-encoded 기본 본문 한도(100 KiB) 초과 | 5 MiB 미만 이미지 선택 또는 요청 크기 축소 안내 |
 | 415 | \`UNSUPPORTED_MEDIA_TYPE\` | 업로드에서 \`multipart/form-data\` 외의 \`multipart/*\` 타입 요청, 비웹훅 변경 요청의 폼 본문(\`x-www-form-urlencoded\`/\`text/plain\`/타 경로 \`multipart/form-data\`), 또는 미지원 문자셋 | JSON 요청은 \`application/json\`, 파일 업로드만 \`FormData\`로 전송 |
 | 429 | \`PIN_ATTEMPTS_EXCEEDED\` | \`roomId + profileId\` 기준 IP 가드·Zod 통과 후 PIN 검증 전 차감. 60초 창 내 1~5회 실패는 \`401 INVALID_PIN\`, 5회차에 60초 잠금 재고정 후 **6회차 시도부터 PIN이 맞아도 \`429\`** 반환 (Redis 장애 시 Pod별 인메모리 버킷으로 폴백) | \`Retry-After\` 헤더(읽힐 때) 또는 60초 대기 후 재입력 유도 |
@@ -273,6 +274,7 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
 - **기존 모임원 PIN 재입장**: \`GET /api/spaces/:roomId/profiles\`(프로필 목록 선택) → \`POST /api/spaces/:roomId/session\`(PIN 검증·기존 세션 폐기 후 새 쿠키 발급, 정원·상태 무관 허용) → \`GET /api/spaces/:roomId/my-input\` (참고: 입력 **수정** \`PUT\`은 \`COLLECTING\`에서만 허용)
 - **취향 수집 대기 현황**: \`GET /api/spaces/:roomId/inputs\`(완료 멤버 목록·출발지·\`canStartVoting\`·타이머 기준 시각 조회) + Socket.IO \`meeting:collecting:subscribe\`로 \`meeting:collecting:updated\` 수신 시 \`GET /inputs\` 재조회
 - **프로필 · 모임 설정 수정**: 내 닉네임·사진 변경 \`PATCH /api/me\` (사진 삭제는 \`photoUrl: null\`), 모임장 전용 공간명·모임명·일시 변경 \`PATCH /api/spaces/:roomId\`
+- **새 모임(회차) 추가**: 기존 모임 공간에서 직전 모임 확정(\`CONFIRMED\`) 또는 종료(\`ENDED\`) 후 모임장 전용 \`POST /api/spaces/:roomId/meetings\` → 기존 멤버/세션 유지 상태로 새 \`COLLECTING\` 회차 시작 → \`PUT /api/spaces/:roomId/my-input\` 및 초대 공유 진행
 - **새로고침 / 앱 재진입 복원**: \`GET /api/me\` → \`200\`이면 \`profile\`, \`space\`, \`meeting\`(\`null\`일 수도 있는 정상 200)으로 화면 복원, \`401 UNAUTHENTICATED\`면 비로그인 처리
 - **다중 스페이스 · 프로필 전환**: 동일 API 호스트에서는 \`swyp_session\` 쿠키가 1개만 유지됩니다. \`GET /api/me\`로 현재 쿠키 소속 \`space.id\`를 확인하고, 다른 공간(\`403 SPACE_ACCESS_DENIED\`)이나 다른 프로필로 전환할 때는 필요 시 \`DELETE /api/session\`(204) 후 대상 공간의 신규 참가/PIN 재입장을 호출하고 \`GET /api/me\`를 다시 조회하세요.
 - **지난 모임 히스토리**: \`GET /api/spaces/:roomId/history\` (최근 1년 이내 \`ENDED\` 모임, 없으면 \`items: []\`)
@@ -462,7 +464,7 @@ export function setupSwagger(
     .setVersion('0.0.1')
     .addTag(
       'Space',
-      '모임 공간 생성, 초대장 조회, 랜덤 닉네임 추천, 신규 참가, PIN 재입장, 모임·공간 설정 수정, 출발지·취향·장소 제안, 취향 수집 대기 현황 조회, 공유 기록, 히스토리 조회',
+      '모임 공간 생성, 새 모임 회차 추가, 초대장 조회, 랜덤 닉네임 추천, 신규 참가, PIN 재입장, 모임·공간 설정 수정, 출발지·취향·장소 제안, 취향 수집 대기 현황 조회, 공유 기록, 히스토리 조회',
     )
     .addTag('Place', '카카오 로컬 키워드 장소 검색 프록시')
     .addTag(

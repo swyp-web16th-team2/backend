@@ -1,8 +1,11 @@
-import type {
-  CreatedSession,
-  MeetingStatusValue,
-  MeetingVotingState,
+import {
+  serializeMeetingVotingState,
+  toMeetingVotingState,
+  type CreatedSession,
+  type MeetingStatusValue,
+  type MeetingVotingState,
 } from '../auth/auth.entity.js';
+import { computeVotingAutoStartAt } from './space-share.entity.js';
 
 export const MAX_SPACE_MEMBERS = 8;
 
@@ -27,6 +30,53 @@ export interface CreatedSpaceMeeting extends MeetingVotingState {
   createdAt: Date;
   sharedAt: Date | null;
   votingAutoStartAt: Date | null;
+}
+
+export interface MeetingRowForSummary {
+  id: string;
+  name: string;
+  scheduledAt: Date;
+  expectedMembers: number;
+  status: string;
+  createdAt: Date;
+  sharedAt: Date | null;
+  votingStartedAt: Date | null;
+  votingEndsAt: Date | null;
+  votingEndedAt: Date | null;
+  confirmedAt: Date | null;
+}
+
+export function toCreatedSpaceMeeting(
+  meeting: MeetingRowForSummary,
+  currentMembers: number,
+): CreatedSpaceMeeting {
+  return {
+    id: meeting.id,
+    name: meeting.name,
+    scheduledAt: meeting.scheduledAt,
+    expectedMembers: meeting.expectedMembers,
+    currentMembers,
+    status: meeting.status as MeetingStatusValue,
+    createdAt: meeting.createdAt,
+    sharedAt: meeting.sharedAt,
+    votingAutoStartAt: computeVotingAutoStartAt(meeting.sharedAt),
+    ...toMeetingVotingState(meeting),
+  };
+}
+
+export function serializeCreatedSpaceMeeting(meeting: CreatedSpaceMeeting) {
+  return {
+    id: meeting.id,
+    name: meeting.name,
+    scheduledAt: meeting.scheduledAt.toISOString(),
+    expectedMembers: meeting.expectedMembers,
+    currentMembers: meeting.currentMembers,
+    status: meeting.status,
+    createdAt: meeting.createdAt.toISOString(),
+    sharedAt: meeting.sharedAt?.toISOString() ?? null,
+    votingAutoStartAt: meeting.votingAutoStartAt?.toISOString() ?? null,
+    ...serializeMeetingVotingState(meeting),
+  };
 }
 
 export interface CreatedSpaceHostProfile {

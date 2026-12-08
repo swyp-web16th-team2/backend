@@ -9,6 +9,9 @@ import { SpaceHistoryService } from './space-history.service.js';
 import { SpaceInputsController } from './space-inputs.controller.js';
 import { SpaceInputsRepository } from './space-inputs.repository.js';
 import { SpaceInputsService } from './space-inputs.service.js';
+import { SpaceMeetingsController } from './space-meetings.controller.js';
+import { SpaceMeetingsRepository } from './space-meetings.repository.js';
+import { SpaceMeetingsService } from './space-meetings.service.js';
 import { SpaceMyInputController } from './space-my-input.controller.js';
 import { SpaceMyInputRepository } from './space-my-input.repository.js';
 import { SpaceMyInputService } from './space-my-input.service.js';
@@ -30,6 +33,7 @@ import { SpaceService } from './space.service.js';
     SpaceNicknameController,
     SpaceMyInputController,
     SpaceInputsController,
+    SpaceMeetingsController,
     SpaceHistoryController,
     SpaceShareController,
     SpaceSettingsController,
@@ -42,6 +46,8 @@ import { SpaceService } from './space.service.js';
     SpaceMyInputService,
     SpaceInputsRepository,
     SpaceInputsService,
+    SpaceMeetingsRepository,
+    SpaceMeetingsService,
     SpaceHistoryRepository,
     SpaceHistoryService,
     SpaceShareRepository,
