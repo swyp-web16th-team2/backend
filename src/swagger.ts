@@ -138,18 +138,19 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
   - \`Secure\`: \`SameSite=None\`이거나, \`NODE_ENV\`가 미설정이거나, 명시적 \`development\`·\`test\` 외의 환경이면 자동 적용
   - 수명: 인증 가드(\`SessionAuthGuard\`)가 통과할 때마다 \`min(현재 + 7일, 최초 생성 + 30일)\`로 슬라이딩 갱신
   - \`HttpOnly\`이므로 \`document.cookie\`로는 읽을 수 없습니다. 새로고침·초기 진입 시 \`GET /api/me\`를 호출해 로그인 여부와 현재 모임 상태를 확인하세요.
-- **로컬 개발 · Safari 서드파티 쿠키 차단 대응 (\`vite.config.ts\` 프록시)**:
-  - Chrome 로컬(\`http://localhost:5173\`)에서는 운영 서버(\`https://swyp16th.duckdns.org\`) 직접 호출도 동작하지만, **Safari는 교차 도메인 쿠키를 기본 차단**하므로 로컬 개발 시 아래와 같이 Vite 프록시를 켜서 동일 출처(\`localhost\`)로 요청하세요. (배포 환경에서는 프론트·API 동일 상위 도메인 통합으로 해결되며, Bearer 토큰 인증은 사용하지 않습니다.)
+- **로컬 개발 · 운영 도메인 쿠키 정책 (\`SameSite=Lax\` & \`vite.config.ts\` 프록시)**:
+  - 운영 환경은 프론트(\`https://moit.seoul.kr\`) ↔ 백엔드(\`https://api.moit.seoul.kr\`) 동일 사이트로 연결되며, 서버 쿠키는 \`SameSite=Lax\`로 설정되어 있습니다(Bearer 토큰 인증 미사용). Chrome·Safari 모두 **배포 도메인(\`moit.seoul.kr\` → \`api.moit.seoul.kr\`)에서 동일 사이트 쿠키가 정상 동작**합니다.
+  - 반면 **로컬 개발(\`http://localhost:5173\`)** 은 운영 API와 다른 사이트이므로 **Chrome·Safari 모두 직접 호출 시 로그인 쿠키(\`swyp_session\`)가 전송되지 않습니다.** 로컬 개발 시 반드시 아래 \`vite.config.ts\` 프록시를 켜서 동일 출처(\`localhost\`)로 요청하세요.
   \`\`\`ts
-  // vite.config.ts (로컬 HTTP + Socket.IO 동일 출처 프록시 예시)
+  // vite.config.ts (로컬 HTTP + Socket.IO 동일 출처 프록시 필수 설정)
   server: {
     proxy: {
-      '/api': { target: 'https://swyp16th.duckdns.org', changeOrigin: true, secure: true },
-      '/socket.io': { target: 'https://swyp16th.duckdns.org', changeOrigin: true, secure: true, ws: true },
+      '/api': { target: 'https://api.moit.seoul.kr', changeOrigin: true, secure: true },
+      '/socket.io': { target: 'https://api.moit.seoul.kr', changeOrigin: true, secure: true, ws: true },
     },
   }
   \`\`\`
-  - 프록시 사용 시 HTTP \`baseURL\`은 \`''\`(상대 경로 \`/api/...\`), Socket.IO 접속 URL은 \`window.location.origin\`을 사용합니다.
+  - 프록시 사용 시 HTTP \`baseURL\`은 \`''\`(상대 경로 \`/api/...\`), Socket.IO 접속 URL은 \`window.location.origin\`을 사용합니다(운영 빌드에서는 \`https://api.moit.seoul.kr\`).
 - **조건부 응답 헤더 주의**:
   - 보호 엔드포인트는 \`SessionAuthGuard\`가 먼저 쿠키를 갱신한 뒤 컨트롤러·다른 가드·파이프가 실행되므로, 인증 후 발생한 \`400\`·\`403\`·\`404\`·\`409\`·\`429\`·\`500\` 응답에도 갱신된 \`Set-Cookie\`가 함께 내려갈 수 있습니다.
   - IP 레이트 리밋 가드(\`RateLimitGuard\`)를 통과한 뒤 발생한 \`4xx\`/\`5xx\` 응답(파일 업로드 \`multipart\` 파싱 오류 포함)에도 \`X-RateLimit-Limit\` / \`X-RateLimit-Remaining\` 헤더가 남을 수 있으며, 가드 이전 JSON 파싱 오류에는 붙지 않습니다.
@@ -281,7 +282,7 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
 ## 5. 실시간 이벤트 (Socket.IO — 카카오톡 공유 · 취향 수집 대기)
 
 - **Socket.IO 연결 공통 규칙 (필수 확인)**:
-  - **접속 주소**: API 서버 루트 도메인(\`https://swyp16th.duckdns.org\`, Vite 프록시 사용 시 \`window.location.origin\`) — **뒤에 \`/api\`를 붙이지 마세요.** (\`path: '/socket.io'\`, 기본 네임스페이스 \`/\`)
+  - **접속 주소**: API 서버 루트 도메인(\`https://api.moit.seoul.kr\`, Vite 프록시 사용 시 \`window.location.origin\`) — **뒤에 \`/api\`를 붙이지 마세요.** (\`path: '/socket.io'\`, 기본 네임스페이스 \`/\`)
   - **구독 인자 타입**: \`{ roomId }\` 객체가 아니라 **순수 문자열 \`roomId\`(UUID)** 만 emit 합니다. 객체를 보내면 \`{ subscribed: false }\`가 반환됩니다.
   - **리스너 위치**: \`connect_error\`와 수신 이벤트 리스너(\`kakao:share:success\`, \`meeting:collecting:updated\`)는 \`connect\` 콜백 안이 아니라 **\`io()\` 생성 직후 최상위**에 등록하고, \`socket.on('connect', ...)\` 내부에서는 구독 emit만 재호출하세요.
 
@@ -306,8 +307,8 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
     chatType: string | null;
   }
 
-  // 로컬 Vite 프록시 사용 시 window.location.origin, 직접 연결 시 'https://swyp16th.duckdns.org' (끝에 /api 금지)
-  const SOCKET_URL = import.meta.env.DEV ? window.location.origin : 'https://swyp16th.duckdns.org';
+  // 로컬 Vite 프록시 사용 시 window.location.origin, 운영 연결 시 'https://api.moit.seoul.kr' (끝에 /api 금지)
+  const SOCKET_URL = import.meta.env.DEV ? window.location.origin : 'https://api.moit.seoul.kr';
 
   export function connectKakaoShareSocket(
     roomId: string,
@@ -402,7 +403,7 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
     updatedAt: string;
   }
 
-  const SOCKET_URL = import.meta.env.DEV ? window.location.origin : 'https://swyp16th.duckdns.org';
+  const SOCKET_URL = import.meta.env.DEV ? window.location.origin : 'https://api.moit.seoul.kr';
 
   export function connectCollectingSocket(
     roomId: string,
