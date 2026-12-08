@@ -1,6 +1,10 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { AppException } from '../../common/exceptions/app.exception.js';
 import type {
+  KakaoCategoryGroupCode,
+  KakaoCategoryPlace,
+  KakaoCategorySearchCommand,
+  KakaoCategorySearchResult,
   PlaceSearchCommand,
   PlaceSearchItem,
   PlaceSearchResult,
@@ -8,7 +12,11 @@ import type {
 
 const KAKAO_KEYWORD_SEARCH_URL =
   'https://dapi.kakao.com/v2/local/search/keyword.json';
+const KAKAO_CATEGORY_SEARCH_URL =
+  'https://dapi.kakao.com/v2/local/search/category.json';
 const SEARCH_TIMEOUT_MS = 5_000;
+// 카카오 카테고리 검색은 한 페이지 최대 15건이다. 주변 추천은 카테고리별 가까운 15곳만 쓴다.
+const CATEGORY_PAGE_SIZE = 15;
 
 export interface KakaoLocalClientOptions {
   apiKey?: string;
@@ -164,6 +172,66 @@ function mapDocument(doc: KakaoKeywordDocument): PlaceSearchItem | null {
   };
 }
 
+interface KakaoCategoryDocument extends KakaoKeywordDocument {
+  phone?: unknown;
+  place_url?: unknown;
+  distance?: unknown;
+}
+
+function extractCategoryDetail(categoryName: unknown): string | null {
+  if (typeof categoryName !== 'string') {
+    return null;
+  }
+  // 두 번째 단계를 쓴다. 피그마 카드의 "카페", "공원", "일식" 수준과 맞고,
+  // 마지막 단계는 "스타벅스"처럼 브랜드명이 들어올 수 있어서 쓰지 않는다.
+  // 예: "음식점 > 일식 > 초밥,롤" -> "일식", "여행 > 공원 > 도시근린공원" -> "공원"
+  const parts = categoryName
+    .split('>')
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const detail = parts[1] ?? parts[0];
+  return detail ? detail.slice(0, 50) : null;
+}
+
+function mapCategoryDocument(
+  doc: KakaoCategoryDocument,
+  categoryGroupCode: KakaoCategoryGroupCode,
+): KakaoCategoryPlace | null {
+  const externalPlaceId = trimToMax(doc.id, 100);
+  const name = trimToMax(doc.place_name, 100);
+  const address =
+    trimToMax(doc.road_address_name, 255) || trimToMax(doc.address_name, 255);
+  const latitude = parseCoordinate(doc.y);
+  const longitude = parseCoordinate(doc.x);
+  const distanceM = parseCoordinate(doc.distance);
+
+  if (
+    !externalPlaceId ||
+    !name ||
+    !address ||
+    !Number.isFinite(latitude) ||
+    !Number.isFinite(longitude) ||
+    !Number.isFinite(distanceM) ||
+    distanceM < 0
+  ) {
+    return null;
+  }
+
+  const placeUrl = trimToMax(doc.place_url, 255);
+  return {
+    externalPlaceId,
+    name,
+    categoryGroupCode,
+    categoryDetail: extractCategoryDetail(doc.category_name),
+    address,
+    phone: trimToMax(doc.phone, 30) || null,
+    latitude,
+    longitude,
+    distanceM: Math.round(distanceM),
+    kakaoPlaceUrl: placeUrl.startsWith('http') ? placeUrl : null,
+  };
+}
+
 @Injectable()
 export class KakaoLocalClient {
   private readonly logger = new Logger(KakaoLocalClient.name);
@@ -245,5 +313,82 @@ export class KakaoLocalClient {
         isEnd,
       },
     };
+  }
+
+  /**
+   * 기준 좌표 반경 안의 카테고리 장소를 가까운 순으로 한 페이지(최대 15건) 가져온다.
+   * 카카오 운영정책상 결과를 저장·캐싱하지 않고 매번 실시간으로 호출한다.
+   */
+  async searchByCategory(
+    command: KakaoCategorySearchCommand,
+    options?: KakaoLocalClientOptions,
+  ): Promise<KakaoCategorySearchResult> {
+    const apiKey = resolveKakaoRestApiKey(options);
+    const fetchFn = options?.fetchFn ?? globalThis.fetch;
+
+    const url = new URL(KAKAO_CATEGORY_SEARCH_URL);
+    url.searchParams.set('category_group_code', command.categoryGroupCode);
+    url.searchParams.set('x', String(command.longitude));
+    url.searchParams.set('y', String(command.latitude));
+    url.searchParams.set('radius', String(command.radiusM));
+    url.searchParams.set('sort', 'distance');
+    url.searchParams.set('page', '1');
+    url.searchParams.set('size', String(CATEGORY_PAGE_SIZE));
+
+    let response: Response;
+    try {
+      response = await fetchFn(url.toString(), {
+        method: 'GET',
+        headers: { Authorization: `KakaoAK ${apiKey}` },
+        signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS),
+      });
+    } catch (error) {
+      this.logger.error(
+        `Kakao Local category search network error: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      throw new AppException(
+        HttpStatus.BAD_GATEWAY,
+        'EXTERNAL_API_UNAVAILABLE',
+        '외부 지도 검색 서비스에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.',
+      );
+    }
+
+    if (!response.ok) {
+      this.logger.error(
+        `Kakao Local category search failed with HTTP ${response.status}`,
+      );
+      throw new AppException(
+        HttpStatus.BAD_GATEWAY,
+        'EXTERNAL_API_UNAVAILABLE',
+        '외부 지도 검색 서비스 호출에 실패했습니다. 잠시 후 다시 시도해 주세요.',
+      );
+    }
+
+    let payload: KakaoKeywordResponse & { documents?: KakaoCategoryDocument[] };
+    try {
+      payload = (await response.json()) as typeof payload;
+    } catch (error) {
+      this.logger.error(
+        `Kakao Local category search invalid JSON: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      throw new AppException(
+        HttpStatus.BAD_GATEWAY,
+        'EXTERNAL_API_UNAVAILABLE',
+        '외부 지도 검색 응답을 처리할 수 없습니다. 잠시 후 다시 시도해 주세요.',
+      );
+    }
+
+    const documents = Array.isArray(payload.documents) ? payload.documents : [];
+    const places = documents
+      .map((doc) => mapCategoryDocument(doc, command.categoryGroupCode))
+      .filter((place): place is KakaoCategoryPlace => place !== null);
+
+    const rawTotal = payload.meta?.total_count;
+    const totalCount =
+      typeof rawTotal === 'number' && Number.isFinite(rawTotal)
+        ? rawTotal
+        : places.length;
+
+    return { places, totalCount };
   }
 }

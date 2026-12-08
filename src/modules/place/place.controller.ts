@@ -22,11 +22,16 @@ import {
 } from '../../common/swagger/api-error-responses.decorator.js';
 import { SessionAuthGuard } from '../auth/session-auth.guard.js';
 import {
+  type NearbyPlacesQuery,
+  nearbyPlacesQuerySchema,
+} from './dto/nearby-places.request.dto.js';
+import { NearbyPlacesResponseDto } from './dto/nearby-places.response.dto.js';
+import {
   type PlaceSearchQuery,
   placeSearchQuerySchema,
 } from './dto/place-search.request.dto.js';
 import { PlaceSearchResponseDto } from './dto/place-search.response.dto.js';
-import type { PlaceSearchResult } from './place.entity.js';
+import type { NearbyPlaceResult, PlaceSearchResult } from './place.entity.js';
 import { PlaceService } from './place.service.js';
 
 @ApiTags('Place')
@@ -112,6 +117,110 @@ export class PlaceController {
       size: query.size,
     });
     return this.toResponseDto(result);
+  }
+
+  @Get('nearby')
+  @UseGuards(SessionAuthGuard, RateLimitGuard)
+  @RateLimit({ keyPrefix: 'place-nearby', limit: 30, windowMs: 60_000 })
+  @ApiCookieAuth('swyp_session')
+  @ApiOperation({
+    summary:
+      '기준 좌표 주변 추천 장소 조회 (확정 장소 주변 추천·후보 둘러보기용)',
+    description:
+      '카카오 로컬 카테고리 검색으로 기준 좌표 반경 800m(도보 약 10분) 안의 식당·카페·놀거리(관광명소+문화시설)를 가까운 순으로 반환합니다(`FEAT-026`). `ALL`은 네 카테고리를 합쳐 거리순으로 정렬합니다. 카카오 운영정책에 따라 결과를 저장·캐싱하지 않고 매번 실시간으로 조회합니다. 서울 범위 좌표만 허용합니다.',
+  })
+  @ApiQuery({
+    name: 'lat',
+    required: true,
+    schema: {
+      type: 'number',
+      minimum: 37.41,
+      maximum: 37.72,
+      example: 37.5444,
+    },
+    description: '기준 위도 (서울 범위 37.41~37.72)',
+  })
+  @ApiQuery({
+    name: 'lng',
+    required: true,
+    schema: {
+      type: 'number',
+      minimum: 126.73,
+      maximum: 127.27,
+      example: 127.0374,
+    },
+    description: '기준 경도 (서울 범위 126.73~127.27)',
+  })
+  @ApiQuery({
+    name: 'category',
+    required: false,
+    schema: {
+      type: 'string',
+      enum: ['ALL', 'FOOD', 'CAFE', 'PLAY'],
+      default: 'ALL',
+      example: 'ALL',
+    },
+    description:
+      '카테고리 (ALL: 전체, FOOD: 식당, CAFE: 카페, PLAY: 놀거리=관광명소+문화시설, 기본 ALL)',
+  })
+  @ApiOkResponse({
+    description: '주변 장소 목록 (반경 안에 장소가 없으면 `items: []`)',
+    type: NearbyPlacesResponseDto,
+    headers: {
+      ...SESSION_SET_COOKIE_HEADER,
+      ...rateLimitSuccessHeaders(30),
+    },
+  })
+  @ApiValidationErrorResponse({
+    description:
+      '좌표 누락·서울 범위 밖 좌표 또는 잘못된 `category` (`VALIDATION_ERROR`)',
+    detailsExample: [
+      { field: 'lat', reason: '서울 지역 좌표만 조회할 수 있습니다.' },
+    ],
+  })
+  @ApiSessionUnauthorizedResponse()
+  @ApiRateLimitErrorResponse({ limit: 30 })
+  @ApiInternalServerErrorDocResponse()
+  @ApiMaskedServerErrorResponse(
+    502,
+    '카카오 로컬 카테고리 검색 API 호출 실패 또는 5초 타임아웃. HTTP 상태는 502이지만 5xx 마스킹 정책에 따라 본문 `code`는 `INTERNAL_SERVER_ERROR`로 내려옵니다.',
+  )
+  @ApiMaskedServerErrorResponse(
+    503,
+    '카카오 로컬 검색 API 키(`KAKAO_REST_API_KEY`) 누락 또는 세션 쿠키 설정(`SESSION_COOKIE_SAME_SITE`) 오류. HTTP 상태는 503이지만 5xx 마스킹 정책에 따라 본문 `code`는 `INTERNAL_SERVER_ERROR`로 내려옵니다.',
+  )
+  async searchNearby(
+    @Query(new ZodValidationPipe(nearbyPlacesQuerySchema))
+    query: NearbyPlacesQuery,
+  ): Promise<NearbyPlacesResponseDto> {
+    const result = await this.placeService.searchNearby({
+      latitude: query.lat,
+      longitude: query.lng,
+      category: query.category,
+    });
+    return this.toNearbyResponseDto(result);
+  }
+
+  private toNearbyResponseDto(
+    result: NearbyPlaceResult,
+  ): NearbyPlacesResponseDto {
+    return {
+      radiusM: result.radiusM,
+      totalCount: result.totalCount,
+      items: result.items.map((item) => ({
+        externalPlaceId: item.externalPlaceId,
+        name: item.name,
+        category: item.category,
+        categoryDetail: item.categoryDetail,
+        address: item.address,
+        phone: item.phone,
+        latitude: item.latitude,
+        longitude: item.longitude,
+        distanceM: item.distanceM,
+        walkMinutes: item.walkMinutes,
+        kakaoPlaceUrl: item.kakaoPlaceUrl,
+      })),
+    };
   }
 
   private toResponseDto(result: PlaceSearchResult): PlaceSearchResponseDto {
