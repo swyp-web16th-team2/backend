@@ -138,6 +138,18 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
   - \`Secure\`: \`SameSite=None\`이거나, \`NODE_ENV\`가 미설정이거나, 명시적 \`development\`·\`test\` 외의 환경이면 자동 적용
   - 수명: 인증 가드(\`SessionAuthGuard\`)가 통과할 때마다 \`min(현재 + 7일, 최초 생성 + 30일)\`로 슬라이딩 갱신
   - \`HttpOnly\`이므로 \`document.cookie\`로는 읽을 수 없습니다. 새로고침·초기 진입 시 \`GET /api/me\`를 호출해 로그인 여부와 현재 모임 상태를 확인하세요.
+- **로컬 개발 · Safari 서드파티 쿠키 차단 대응 (\`vite.config.ts\` 프록시)**:
+  - Chrome 로컬(\`http://localhost:5173\`)에서는 운영 서버(\`https://swyp16th.duckdns.org\`) 직접 호출도 동작하지만, **Safari는 교차 도메인 쿠키를 기본 차단**하므로 로컬 개발 시 아래와 같이 Vite 프록시를 켜서 동일 출처(\`localhost\`)로 요청하세요. (배포 환경에서는 프론트·API 동일 상위 도메인 통합으로 해결되며, Bearer 토큰 인증은 사용하지 않습니다.)
+  \`\`\`ts
+  // vite.config.ts (로컬 HTTP + Socket.IO 동일 출처 프록시 예시)
+  server: {
+    proxy: {
+      '/api': { target: 'https://swyp16th.duckdns.org', changeOrigin: true, secure: true },
+      '/socket.io': { target: 'https://swyp16th.duckdns.org', changeOrigin: true, secure: true, ws: true },
+    },
+  }
+  \`\`\`
+  - 프록시 사용 시 HTTP \`baseURL\`은 \`''\`(상대 경로 \`/api/...\`), Socket.IO 접속 URL은 \`window.location.origin\`을 사용합니다.
 - **조건부 응답 헤더 주의**:
   - 보호 엔드포인트는 \`SessionAuthGuard\`가 먼저 쿠키를 갱신한 뒤 컨트롤러·다른 가드·파이프가 실행되므로, 인증 후 발생한 \`400\`·\`403\`·\`404\`·\`409\`·\`429\`·\`500\` 응답에도 갱신된 \`Set-Cookie\`가 함께 내려갈 수 있습니다.
   - IP 레이트 리밋 가드(\`RateLimitGuard\`)를 통과한 뒤 발생한 \`4xx\`/\`5xx\` 응답(파일 업로드 \`multipart\` 파싱 오류 포함)에도 \`X-RateLimit-Limit\` / \`X-RateLimit-Remaining\` 헤더가 남을 수 있으며, 가드 이전 JSON 파싱 오류에는 붙지 않습니다.
@@ -156,6 +168,12 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
 
   - 개인 투표 여부(\`myVoteCompleted\`)는 FEAT-008 Vote 모델 구현 후 \`GET /api/me\`의 \`meeting\`에 추가될 예정이며, 현재는 \`isVotingCompleted\`(모임 전체 기준)만 제공됩니다.
   - \`votingStartedAt\` · \`votingEndsAt\` · \`votingEndedAt\` · \`confirmedAt\`은 UTC ISO 8601이며 해당 시점 전에는 \`null\`입니다.
+- **48시간 카운트다운 계산 규칙 (\`createdAt\` vs \`sharedAt\` vs \`votingAutoStartAt\`)**:
+  - \`votingAutoStartAt\`은 모임장이 초대 링크를 처음 공유한 시각(\`sharedAt\`) + 48시간으로 서버가 계산해 내려주며, 공유 전에는 \`null\`입니다.
+  - 따라서 화면 남은 시간 표시는 **\`votingAutoStartAt ?? addHours(createdAt, 48)\`** 규칙을 권장합니다(공유 완료 후에는 \`votingAutoStartAt\` 우선 사용, 공유 전 대기 화면에서는 \`createdAt + 48시간\`으로 fallback 계산).
+- **현재 문서에 없는 후속 API 범위**:
+  - 현재 Swagger에는 **모임 개설 · 초대 · 참가 · PIN 로그인 · 출발지/취향/장소 제안 · 수집 대기 현황(\`/inputs\`) · 공유 · 히스토리 · 프로필 · 업로드 · 장소 검색**이 제공됩니다.
+  - **후보 장소 투표 · 1위 확정(\`FEAT-008\`) · 주변 추천(\`FEAT-004\`) · 혼잡도(\`REQ-005\`)** API는 타 담당자 구현 후 순차 추가될 예정입니다.
 - **Swagger UI Try-it-out 쿠키 인증 순서**:
   - 브라우저 보안 정책상 우측 상단 Authorize 입력으로 \`HttpOnly\` 쿠키(\`swyp_session\`)를 직접 주입할 수 없습니다.
   - 같은 API 출처의 Swagger UI에서 ① \`POST /api/spaces\` · \`POST /api/spaces/:roomId/profiles\` · \`POST /api/spaces/:roomId/session\` 중 하나를 실행해 쿠키를 발급받은 뒤 → ② \`GET /api/me\` → ③ 보호된 Space API → ④ \`DELETE /api/session\` 순서로 바로 테스트하세요.
@@ -262,15 +280,73 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
 
 ## 5. 실시간 이벤트 (Socket.IO — 카카오톡 공유 · 취향 수집 대기)
 
+- **Socket.IO 연결 공통 규칙 (필수 확인)**:
+  - **접속 주소**: API 서버 루트 도메인(\`https://swyp16th.duckdns.org\`, Vite 프록시 사용 시 \`window.location.origin\`) — **뒤에 \`/api\`를 붙이지 마세요.** (\`path: '/socket.io'\`, 기본 네임스페이스 \`/\`)
+  - **구독 인자 타입**: \`{ roomId }\` 객체가 아니라 **순수 문자열 \`roomId\`(UUID)** 만 emit 합니다. 객체를 보내면 \`{ subscribed: false }\`가 반환됩니다.
+  - **리스너 위치**: \`connect_error\`와 수신 이벤트 리스너(\`kakao:share:success\`, \`meeting:collecting:updated\`)는 \`connect\` 콜백 안이 아니라 **\`io()\` 생성 직후 최상위**에 등록하고, \`socket.on('connect', ...)\` 내부에서는 구독 emit만 재호출하세요.
+
 ### 5-1. 카카오톡 공유 완료 수신 (\`kakao:share:*\`)
 
 모임장이 카카오톡 공유를 완료하면 카카오 서버가 \`POST /api/webhooks/kakao-share\`를 호출하고, 백엔드가 구독 중인 프론트엔드 클라이언트에 Socket.IO 이벤트를 전파합니다. (카카오 디벨로퍼스 콘솔에는 웹훅 URL \`https://<api-domain>/api/webhooks/kakao-share\`를 **POST 메서드**로 등록해야 하며, 카카오 사양상 3초 이내 2xx 응답이 필요합니다.)
 
 - **연결 & 권장 순서**:
-  1. \`socket.on('kakao:share:success', handler)\` 리스너 먼저 등록
+  1. \`socket.on('kakao:share:success', handler)\` · \`socket.on('connect_error', ...)\` 리스너 먼저 등록
   2. Socket.IO 클라이언트(\`socket.io-client\`)로 API 서버 루트(\`path: '/socket.io'\`) 연결
   3. \`kakao:share:subscribe\`에 **문자열 \`roomId\`(UUID)** emit 후 ack \`{ subscribed: true, spaceId }\` 확인 (UUID 형식과 실제 공간 존재 여부만 검증하며 세션·공간 멤버십은 확인하지 않음. 잘못된 형식이거나 존재하지 않는 공간이면 \`{ subscribed: false }\`)
   4. 카카오 공유 SDK 호출 (\`serverCallbackArgs: { shareRequestId: roomId }\`)
+- **프론트엔드 TypeScript 연동 예시 (그대로 복사 사용)**:
+  \`\`\`ts
+  import { io, type Socket } from 'socket.io-client';
+
+  interface KakaoShareSuccessPayload {
+    spaceId: string;
+    meetingId: string;
+    sharedAt: string | null;
+    votingAutoStartAt: string | null;
+    chatType: string | null;
+  }
+
+  // 로컬 Vite 프록시 사용 시 window.location.origin, 직접 연결 시 'https://swyp16th.duckdns.org' (끝에 /api 금지)
+  const SOCKET_URL = import.meta.env.DEV ? window.location.origin : 'https://swyp16th.duckdns.org';
+
+  export function connectKakaoShareSocket(
+    roomId: string,
+    onShareSuccess: (payload: KakaoShareSuccessPayload) => void,
+  ): () => void {
+    const socket: Socket = io(SOCKET_URL, {
+      path: '/socket.io',
+      transports: ['websocket', 'polling'],
+      withCredentials: true,
+    });
+
+    const subscribe = () => {
+      // 객체({ roomId })가 아니라 순수 UUID 문자열만 전달해야 함
+      socket.emit('kakao:share:subscribe', roomId, (ack: { subscribed: boolean; spaceId?: string }) => {
+        if (!ack?.subscribed) {
+          console.warn('kakao:share:subscribe 실패:', roomId);
+        }
+      });
+    };
+
+    socket.on('connect_error', (err) => console.error('Socket connect_error:', err));
+    socket.on('kakao:share:success', onShareSuccess);
+    socket.on('connect', () => {
+      subscribe();
+      // 120초 초과 끊김 등 재연결 복구 실패 시 읽기 전용 GET /share로 누락 상태 확인 (POST /share 자동 호출 금지)
+      if (!socket.recovered) {
+        // fetch('/api/spaces/' + roomId + '/share', { credentials: 'include' });
+      }
+    });
+
+    return () => {
+      socket.off('kakao:share:success', onShareSuccess);
+      socket.disconnect();
+    };
+  }
+
+  // 카카오 공유 SDK 호출 시 serverCallbackArgs에 반드시 shareRequestId(= roomId)를 전달해야 웹훅이 매칭됨
+  // window.Kakao.Share.sendDefault({ ..., serverCallbackArgs: { shareRequestId: roomId } });
+  \`\`\`
 - **CORS 검증**:
   - HTTP CORS는 브라우저 응답 접근 허용 헤더를 제어하고, Socket.IO는 연결 요청(\`allowRequest\`) 시 \`CORS_ORIGINS\` 목록으로 Origin을 직접 검증합니다(Origin 헤더가 없는 비브라우저 클라이언트는 허용, \`CORS_ORIGINS\`에 \`*\` 포함 시 소켓만 \`credentials: false\`로 처리).
   - 미허용 Origin은 연결이 거부되며 클라이언트에는 전송 방식에 따라 \`websocket error\` / \`xhr poll error\` 등 다양한 \`connect_error\` 메시지가 전달될 수 있으므로 **메시지 문자열로 분기하지 말고 \`connect_error\` 이벤트 기준으로 처리하세요.**
@@ -311,7 +387,57 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
     "updatedAt": "2026-12-07T06:00:00.000Z"
   }
   \`\`\`
-- **재연결**: \`socket.recovered === false\`이면 \`meeting:collecting:subscribe\`를 다시 emit 하고 \`GET /api/spaces/:roomId/inputs\`로 누락분을 복구하세요.`;
+- **재연결**: \`socket.recovered === false\`이면 \`meeting:collecting:subscribe\`를 다시 emit 하고 \`GET /api/spaces/:roomId/inputs\`로 누락분을 복구하세요.
+- **프론트엔드 TypeScript 연동 예시 (그대로 복사 사용)**:
+  \`\`\`ts
+  import { io, type Socket } from 'socket.io-client';
+
+  interface CollectingUpdatedPayload {
+    spaceId: string;
+    meetingId: string;
+    expectedMembers: number;
+    currentMembers: number;
+    completedMembers: number;
+    trigger: 'input_updated' | 'member_joined' | 'settings_updated';
+    updatedAt: string;
+  }
+
+  const SOCKET_URL = import.meta.env.DEV ? window.location.origin : 'https://swyp16th.duckdns.org';
+
+  export function connectCollectingSocket(
+    roomId: string,
+    refetchInputs: () => void,
+  ): () => void {
+    const socket: Socket = io(SOCKET_URL, {
+      path: '/socket.io',
+      transports: ['websocket', 'polling'],
+      withCredentials: true,
+    });
+
+    const handleUpdated = (_payload: CollectingUpdatedPayload) => {
+      // 상세 멤버·출발지·isMe·canStartVoting은 GET /api/spaces/:roomId/inputs 재조회로 갱신
+      refetchInputs();
+    };
+
+    socket.on('connect_error', (err) => console.error('Socket connect_error:', err));
+    socket.on('meeting:collecting:updated', handleUpdated);
+    socket.on('connect', () => {
+      socket.emit('meeting:collecting:subscribe', roomId, (ack: { subscribed: boolean; spaceId?: string }) => {
+        if (!ack?.subscribed) {
+          console.warn('meeting:collecting:subscribe 실패:', roomId);
+        }
+      });
+      if (!socket.recovered) {
+        refetchInputs();
+      }
+    });
+
+    return () => {
+      socket.off('meeting:collecting:updated', handleUpdated);
+      socket.disconnect();
+    };
+  }
+  \`\`\``;
 
 export function setupSwagger(
   app: INestApplication,
