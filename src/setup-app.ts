@@ -3,6 +3,10 @@ import cookieParser from 'cookie-parser';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter.js';
 import { CorsIoAdapter } from './cors-io.adapter.js';
 import { setupCors } from './cors.js';
+import {
+  createCsrfProtectionMiddleware,
+  createSecurityHeadersMiddleware,
+} from './security.js';
 import { setupSwagger, type SetupSwaggerOptions } from './swagger.js';
 
 const DEFAULT_TRUST_PROXY = 'loopback, linklocal, uniquelocal';
@@ -48,9 +52,17 @@ export function setupApp(
   app: INestApplication,
   options?: SetupAppOptions,
 ): void {
+  const httpInstance = app.getHttpAdapter().getInstance() as {
+    disable?: (setting: string) => unknown;
+  };
+  if (typeof httpInstance.disable === 'function') {
+    httpInstance.disable('x-powered-by');
+  }
   setupTrustProxy(app, options?.trustProxyEnv);
+  app.use(createSecurityHeadersMiddleware());
   app.use(cookieParser());
   setupCors(app, options?.corsOriginsEnv);
+  app.use(createCsrfProtectionMiddleware(options?.corsOriginsEnv));
   app.useWebSocketAdapter(new CorsIoAdapter(app, options?.corsOriginsEnv));
   app.setGlobalPrefix('api', {
     exclude: [

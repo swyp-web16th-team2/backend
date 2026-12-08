@@ -55,28 +55,60 @@ export class HealthController {
   @Get()
   @ApiOperation({
     summary: '헬스 체크',
-    description: 'DB와 Redis 연결 상태를 확인합니다.',
+    description:
+      'DB와 Redis 연결 상태를 각 2초 타임아웃으로 확인합니다. 전역 `/api` 접두사 제외 경로(`GET /health`)이며, 이 엔드포인트의 `503` 응답만 예외적으로 공통 `ErrorResponseDto`가 아닌 프로브 원형(`{ status: "degraded", db, redis }`)을 그대로 반환합니다.',
   })
   @ApiOkResponse({
     description: 'DB와 Redis가 모두 정상인 경우',
     schema: {
       type: 'object',
       properties: {
-        status: { type: 'string', enum: ['ok'], example: 'ok' },
-        db: { type: 'string', enum: ['up'], example: 'up' },
-        redis: { type: 'string', enum: ['up'], example: 'up' },
+        status: {
+          type: 'string',
+          enum: ['ok'],
+          example: 'ok',
+          description: '전체 헬스 상태 (`ok`)',
+        },
+        db: {
+          type: 'string',
+          enum: ['up'],
+          example: 'up',
+          description: 'PostgreSQL 연결 상태 (`up`)',
+        },
+        redis: {
+          type: 'string',
+          enum: ['up'],
+          example: 'up',
+          description: 'Redis 연결 상태 (`up`)',
+        },
       },
       required: ['status', 'db', 'redis'],
     },
   })
   @ApiServiceUnavailableResponse({
-    description: 'DB 또는 Redis 연결에 문제가 있는 경우',
+    description:
+      'DB 또는 Redis 연결에 문제가 있는 경우 (유일하게 공통 에러 포맷 `{ code, message }` 대신 프로브 원형을 유지합니다)',
     schema: {
       type: 'object',
       properties: {
-        status: { type: 'string', enum: ['degraded'], example: 'degraded' },
-        db: { type: 'string', enum: ['up', 'down'], example: 'up' },
-        redis: { type: 'string', enum: ['up', 'down'], example: 'down' },
+        status: {
+          type: 'string',
+          enum: ['degraded'],
+          example: 'degraded',
+          description: '전체 헬스 상태 (`degraded`)',
+        },
+        db: {
+          type: 'string',
+          enum: ['up', 'down'],
+          example: 'up',
+          description: 'PostgreSQL 연결 상태 (`up` 또는 `down`)',
+        },
+        redis: {
+          type: 'string',
+          enum: ['up', 'down'],
+          example: 'down',
+          description: 'Redis 연결 상태 (`up` 또는 `down`)',
+        },
       },
       required: ['status', 'db', 'redis'],
     },

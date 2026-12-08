@@ -8,6 +8,14 @@ import type {
 } from './space.entity.js';
 import type { SpaceService } from './space.service.js';
 
+const votingState = (status: string) => ({
+  isVotingCompleted: ['VOTE_CLOSED', 'CONFIRMED', 'ENDED'].includes(status),
+  votingStartedAt: null,
+  votingEndsAt: null,
+  votingEndedAt: null,
+  confirmedAt: null,
+});
+
 describe('SpaceController', () => {
   it('createSpace는 세션 쿠키를 설정하고 명시적 DTO만 반환한다', async () => {
     const created: CreatedSpaceResult & { internal?: string } = {
@@ -21,6 +29,10 @@ describe('SpaceController', () => {
         expectedMembers: 4,
         currentMembers: 1,
         status: 'COLLECTING',
+        createdAt: new Date('2026-12-07T06:00:00.000Z'),
+        sharedAt: new Date('2026-12-07T06:00:00.000Z'),
+        votingAutoStartAt: new Date('2026-12-09T06:00:00.000Z'),
+        ...votingState('COLLECTING'),
       },
       profile: {
         id: 'profile-1',
@@ -72,6 +84,10 @@ describe('SpaceController', () => {
         expectedMembers: 4,
         currentMembers: 1,
         status: 'COLLECTING',
+        createdAt: '2026-12-07T06:00:00.000Z',
+        sharedAt: '2026-12-07T06:00:00.000Z',
+        votingAutoStartAt: '2026-12-09T06:00:00.000Z',
+        ...votingState('COLLECTING'),
       },
       profile: {
         id: 'profile-1',
@@ -97,6 +113,10 @@ describe('SpaceController', () => {
         currentMembers: 2,
         isFull: false,
         status: 'VOTING',
+        createdAt: new Date('2026-12-07T06:00:00.000Z'),
+        sharedAt: new Date('2026-12-07T06:00:00.000Z'),
+        votingAutoStartAt: new Date('2026-12-09T06:00:00.000Z'),
+        ...votingState('VOTING'),
       },
     };
     const spaceService = {
@@ -119,6 +139,10 @@ describe('SpaceController', () => {
         currentMembers: 2,
         isFull: false,
         status: 'VOTING',
+        createdAt: '2026-12-07T06:00:00.000Z',
+        sharedAt: '2026-12-07T06:00:00.000Z',
+        votingAutoStartAt: '2026-12-09T06:00:00.000Z',
+        ...votingState('VOTING'),
       },
     });
   });
@@ -172,6 +196,10 @@ describe('SpaceController', () => {
         expectedMembers: 4,
         currentMembers: 2,
         status: 'COLLECTING',
+        createdAt: new Date('2026-12-07T06:00:00.000Z'),
+        sharedAt: new Date('2026-12-07T06:00:00.000Z'),
+        votingAutoStartAt: new Date('2026-12-09T06:00:00.000Z'),
+        ...votingState('COLLECTING'),
       },
       profile: {
         id: 'profile-2',

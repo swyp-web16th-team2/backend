@@ -14,6 +14,7 @@ import type { Redis } from 'ioredis';
 import type { Server, Socket } from 'socket.io';
 import { RedisService } from '../../redis/redis.service.js';
 import { roomIdParamSchema } from '../space/dto/create-space.request.dto.js';
+import { SpaceShareService } from '../space/space-share.service.js';
 import {
   KAKAO_SHARE_REDIS_CHANNEL,
   KAKAO_SHARE_SOCKET_EVENTS,
@@ -35,7 +36,10 @@ export class KakaoShareGateway implements OnModuleInit, OnModuleDestroy {
   private subscriber: Redis | null = null;
   private subscriberReady = false;
 
-  constructor(private readonly redisService: RedisService) {}
+  constructor(
+    private readonly redisService: RedisService,
+    private readonly spaceShareService: SpaceShareService,
+  ) {}
 
   async onModuleInit(): Promise<void> {
     if (!this.redisService.configured) {
@@ -104,6 +108,11 @@ export class KakaoShareGateway implements OnModuleInit, OnModuleDestroy {
     }
 
     const spaceId = parsed.data;
+    const exists = await this.spaceShareService.hasSpace(spaceId);
+    if (!exists) {
+      return { subscribed: false };
+    }
+
     await client.join(shareRoomName(spaceId));
     return { subscribed: true, spaceId };
   }

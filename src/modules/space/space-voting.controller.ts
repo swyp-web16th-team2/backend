@@ -1,0 +1,214 @@
+import {
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  ApiCookieAuth,
+  ApiOkResponse,
+  ApiOperation,
+  ApiParam,
+  ApiTags,
+} from '@nestjs/swagger';
+import { z } from 'zod';
+import {
+  RateLimit,
+  RateLimitGuard,
+} from '../../common/guards/rate-limit.guard.js';
+import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
+import {
+  ApiCookieConfigServiceUnavailableResponse,
+  ApiErrorResponse,
+  ApiInternalServerErrorDocResponse,
+  ApiRateLimitErrorResponse,
+  ApiSessionUnauthorizedResponse,
+  ApiSpaceForbiddenResponse,
+  ApiValidationErrorResponse,
+  rateLimitSuccessHeaders,
+  SESSION_SET_COOKIE_HEADER,
+} from '../../common/swagger/api-error-responses.decorator.js';
+import type { AuthenticatedSession } from '../auth/auth.entity.js';
+import { CurrentSession } from '../auth/current-session.decorator.js';
+import { SessionAuthGuard } from '../auth/session-auth.guard.js';
+import { assertSpaceMembership } from './assert-space-membership.js';
+import { roomIdParamSchema } from './dto/space-validation.js';
+import {
+  SpaceCandidatesResponseDto,
+  SpaceVotingStartResponseDto,
+} from './dto/space-voting.response.dto.js';
+import { SpaceVotingService } from './space-voting.service.js';
+
+const meetingIdSchema = z.uuid('올바른 모임 회차 ID(UUID)가 아닙니다.');
+
+@ApiTags('Space')
+@ApiCookieAuth('swyp_session')
+@ApiParam({ name: 'roomId', format: 'uuid', description: '모임 공간 ID' })
+@Controller('spaces/:roomId')
+@UseGuards(SessionAuthGuard, RateLimitGuard)
+export class SpaceVotingController {
+  constructor(private readonly votingService: SpaceVotingService) {}
+
+  @Get('candidates')
+  @RateLimit({
+    keyPrefix: 'space-candidates-read',
+    limit: 60,
+    windowMs: 60_000,
+  })
+  @ApiOperation({
+    summary: '최신 모임 장소 후보 조회',
+    description:
+      '같은 공간의 모임원이 최신 회차의 직접 제안(USER)과 저장된 AI 추천(AI) 후보를 조회합니다. 입력 수집 중에는 현재 후보, 투표 시작 후에는 시작 시 고정한 후보를 반환합니다. 시작 후 입장한 모임원도 조회할 수 있습니다. 빈 목록이면 투표할 후보가 없어 직접 제안이 필요합니다.',
+  })
+  @ApiOkResponse({
+    type: SpaceCandidatesResponseDto,
+    headers: { ...SESSION_SET_COOKIE_HEADER, ...rateLimitSuccessHeaders(60) },
+  })
+  @ApiValidationErrorResponse({
+    detailsExample: [
+      { field: '_root', reason: '올바른 모임 공간 ID(UUID)가 아닙니다.' },
+    ],
+  })
+  @ApiSessionUnauthorizedResponse()
+  @ApiSpaceForbiddenResponse()
+  @ApiErrorResponse({
+    status: 404,
+    description: '모임 회차 없음',
+    example: {
+      code: 'MEETING_NOT_FOUND',
+      message: '모임 정보를 찾을 수 없습니다.',
+    },
+  })
+  @ApiRateLimitErrorResponse({ limit: 60 })
+  @ApiInternalServerErrorDocResponse()
+  @ApiCookieConfigServiceUnavailableResponse()
+  async getCandidates(
+    @Param('roomId', new ZodValidationPipe(roomIdParamSchema)) roomId: string,
+    @CurrentSession() session: AuthenticatedSession,
+  ): Promise<SpaceCandidatesResponseDto> {
+    assertSpaceMembership(session, roomId);
+    const result = await this.votingService.getCandidates(roomId);
+    return {
+      spaceId: result.spaceId,
+      meetingId: result.meetingId,
+      meetingStatus: result.meetingStatus,
+      votingStartedAt: result.votingStartedAt?.toISOString() ?? null,
+      votingSelectionLimit: result.votingSelectionLimit,
+      candidates: result.candidates.map((candidate) => ({
+        id: candidate.id,
+        sourceType: candidate.sourceType,
+        aiCategory: candidate.aiCategory,
+        name: candidate.name,
+        category: candidate.category,
+        address: candidate.address,
+        subwayLine: candidate.subwayLine,
+        latitude: candidate.latitude,
+        longitude: candidate.longitude,
+        externalPlaceId: candidate.externalPlaceId,
+      })),
+    };
+  }
+
+  @Post('meetings/:meetingId/voting/start')
+  @HttpCode(200)
+  @RateLimit({ keyPrefix: 'space-voting-start', limit: 30, windowMs: 60_000 })
+  @ApiParam({
+    name: 'meetingId',
+    format: 'uuid',
+    description: '시작할 최신 모임 회차 ID',
+  })
+  @ApiOperation({
+    summary: '모임장이 투표 시작',
+    description:
+      '최신 회차의 입력 완료자가 2명 이상이고 후보가 1개 이상이면 시작합니다. 요청 본문은 없습니다. 진행 중인 투표에 재요청하면 최초 시작 시각을 반환합니다. 서버는 설정 인원 전원 입력 완료 시 자동 시작하며, 최초 공유 48시간 이후에는 완료자 2명 이상일 때 시작합니다. 48시간 시점에 완료자가 부족하면 다음 입력 완료 시 재평가합니다. 후보가 0개면 입력 수집을 유지하며, 후보 추가 시 재평가합니다. 시간 경과는 서버가 30초 주기로 확인합니다.',
+  })
+  @ApiOkResponse({
+    type: SpaceVotingStartResponseDto,
+    headers: { ...SESSION_SET_COOKIE_HEADER, ...rateLimitSuccessHeaders(30) },
+  })
+  @ApiValidationErrorResponse({
+    detailsExample: [
+      { field: '_root', reason: '올바른 모임 회차 ID(UUID)가 아닙니다.' },
+    ],
+  })
+  @ApiSessionUnauthorizedResponse()
+  @ApiErrorResponse({
+    status: 403,
+    description: '다른 공간의 세션 또는 모임장이 아닌 모임원',
+    examples: {
+      spaceAccessDenied: {
+        summary: '다른 모임 공간의 세션',
+        value: {
+          code: 'SPACE_ACCESS_DENIED',
+          message: '해당 모임 공간에 속한 프로필이 아닙니다.',
+        },
+      },
+      hostOnly: {
+        summary: '모임장 권한 필요',
+        value: {
+          code: 'HOST_ONLY_ACTION',
+          message: '모임장만 투표를 시작할 수 있습니다.',
+        },
+      },
+    },
+  })
+  @ApiErrorResponse({
+    status: 404,
+    description: '현재 회차 없음 또는 회차 불일치',
+    example: {
+      code: 'MEETING_NOT_FOUND',
+      message: '현재 모임 회차를 찾을 수 없습니다.',
+    },
+  })
+  @ApiErrorResponse({
+    status: 409,
+    description: '현재 회차의 시작 조건을 충족하지 않음',
+    examples: {
+      insufficientInputs: {
+        summary: '완료자 2명 미만',
+        value: {
+          code: 'VOTING_NOT_ENOUGH_COMPLETED_INPUTS',
+          message: '입력을 완료한 사람이 2명 이상이어야 합니다.',
+        },
+      },
+      noCandidates: {
+        summary: '후보 0개',
+        value: {
+          code: 'VOTING_NO_CANDIDATES',
+          message: '투표할 후보가 없습니다. 장소를 직접 제안해 주세요.',
+        },
+      },
+      votingStartClosed: {
+        summary: '이미 투표 마감 또는 종료',
+        value: {
+          code: 'MEETING_VOTING_START_CLOSED',
+          message: '현재 상태에서는 투표를 시작할 수 없습니다.',
+        },
+      },
+    },
+  })
+  @ApiRateLimitErrorResponse({ limit: 30 })
+  @ApiInternalServerErrorDocResponse()
+  @ApiCookieConfigServiceUnavailableResponse()
+  async startVoting(
+    @Param('roomId', new ZodValidationPipe(roomIdParamSchema)) roomId: string,
+    @Param('meetingId', new ZodValidationPipe(meetingIdSchema))
+    meetingId: string,
+    @CurrentSession() session: AuthenticatedSession,
+  ): Promise<SpaceVotingStartResponseDto> {
+    assertSpaceMembership(session, roomId);
+    const result = await this.votingService.startManually(
+      roomId,
+      meetingId,
+      session.profile.id,
+    );
+    return {
+      spaceId: result.spaceId,
+      meetingId: result.meetingId,
+      meetingStatus: result.meetingStatus,
+      votingStartedAt: result.votingStartedAt?.toISOString() ?? null,
+    };
+  }
+}

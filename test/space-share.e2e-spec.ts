@@ -44,6 +44,8 @@ describe.skipIf(!isLocalDb)('Space Share API (e2e)', () => {
         'ratelimit:space-join:::1',
         'ratelimit:space-share:127.0.0.1',
         'ratelimit:space-share:::1',
+        'ratelimit:space-share-read:127.0.0.1',
+        'ratelimit:space-share-read:::1',
       );
     }
   }
@@ -231,7 +233,34 @@ describe.skipIf(!isLocalDb)('Space Share API (e2e)', () => {
     }
   });
 
-  it('Swagger 문서에 POST /api/spaces/{roomId}/share 경로가 등록된다', async () => {
+  it('GET /api/spaces/:roomId/share는 부수 효과 없이 공유 상태를 조회한다', async () => {
+    const host = await createSpaceAsHost('모임장');
+
+    const beforeShare = await request(app.getHttpServer())
+      .get(`/api/spaces/${host.spaceId}/share`)
+      .set('Cookie', host.cookie)
+      .expect(200);
+    expect(beforeShare.body).toEqual({
+      spaceId: host.spaceId,
+      meetingId: host.meetingId,
+      sharedAt: null,
+      votingAutoStartAt: null,
+    });
+
+    const recorded = await request(app.getHttpServer())
+      .post(`/api/spaces/${host.spaceId}/share`)
+      .set('Cookie', host.cookie)
+      .expect(200);
+    expect(recorded.body.sharedAt).toBeTypeOf('string');
+
+    const afterShare = await request(app.getHttpServer())
+      .get(`/api/spaces/${host.spaceId}/share`)
+      .set('Cookie', host.cookie)
+      .expect(200);
+    expect(afterShare.body).toEqual(recorded.body);
+  });
+
+  it('Swagger 문서에 GET/POST /api/spaces/{roomId}/share 경로가 등록된다', async () => {
     const res = await request(app.getHttpServer())
       .get('/api/docs-json')
       .expect(200);
@@ -239,6 +268,7 @@ describe.skipIf(!isLocalDb)('Space Share API (e2e)', () => {
     const paths = (res.body as { paths?: Record<string, unknown> }).paths;
     const endpoint = paths?.['/api/spaces/{roomId}/share'] as
       Record<string, unknown> | undefined;
+    expect(endpoint?.get).toBeDefined();
     expect(endpoint?.post).toBeDefined();
   });
 });

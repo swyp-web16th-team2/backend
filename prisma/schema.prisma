@@ -27,6 +27,26 @@ enum CandidateSource {
   @@map("candidate_source")
 }
 
+/// 서울시 실시간 도시데이터 혼잡도 4단계 (여유 / 보통 / 약간 붐빔 / 붐빔)
+enum CongestionLevel {
+  RELAXED
+  NORMAL
+  SLIGHTLY_CROWDED
+  CROWDED
+
+  @@map("congestion_level")
+}
+
+/// 도로통제 분류 (사고·고장 / 공사 / 집회·행사 / 기타)
+enum RoadIncidentType {
+  ACCIDENT
+  CONSTRUCTION
+  RALLY_EVENT
+  ETC
+
+  @@map("road_incident_type")
+}
+
 /// 재사용 가능한 모임 공간. 초대 링크의 roomId는 Space.id를 사용한다.
 model Space {
   id             String   @id @default(uuid()) @db.Uuid
@@ -93,6 +113,12 @@ model Meeting {
   status                MeetingStatus @default(COLLECTING)
   sharedAt              DateTime?     @map("shared_at") @db.Timestamptz(3)
   votingStartedAt       DateTime?     @map("voting_started_at") @db.Timestamptz(3)
+  /// 투표 시작 때 입력을 완료한 프로필. 전원 제출에 따른 마감의 기준이다.
+  votingParticipantProfileIds String[] @default([]) @map("voting_participant_profile_ids") @db.Uuid
+  /// 투표 시작 때 확정된 후보 ID 목록. 조회와 투표 제출에서 같은 목록을 사용한다.
+  votingCandidateIds          String[] @default([]) @map("voting_candidate_ids") @db.Uuid
+  /// null은 아직 스냅샷이 없음을 뜻한다.
+  votingSelectionLimit        Int?     @map("voting_selection_limit")
   votingEndsAt          DateTime?     @map("voting_ends_at") @db.Timestamptz(3)
   votingEndedAt         DateTime?     @map("voting_ended_at") @db.Timestamptz(3)
   confirmedAt           DateTime?     @map("confirmed_at") @db.Timestamptz(3)
@@ -173,4 +199,56 @@ model PlaceCandidate {
   @@index([meetingId])
   @@index([createdByProfileId])
   @@map("place_candidate")
+}
+
+/// 서울시 실시간 도시데이터가 혼잡도를 제공하는 주요 장소(약 100곳). 확정 장소와 가장 가까운 지역을 찾는 데 쓴다.
+model SeoulArea {
+  code      String   @id @map("area_code")
+  name      String   @map("area_name")
+  latitude  Float
+  longitude Float
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  congestions AreaCongestion[]
+
+  @@map("seoul_area")
+}
+
+/// 스케줄러가 주기적으로 수집한 지역별 혼잡도. 같은 측정 시각은 한 번만 저장하고, 오래된 기록은 정리한다.
+model AreaCongestion {
+  id            String          @id @default(uuid()) @db.Uuid
+  areaCode      String          @map("area_code")
+  level         CongestionLevel
+  message       String?
+  populationMin Int?            @map("population_min")
+  populationMax Int?            @map("population_max")
+  measuredAt    DateTime        @map("measured_at") @db.Timestamptz(3)
+  collectedAt   DateTime        @default(now()) @map("collected_at") @db.Timestamptz(3)
+
+  area SeoulArea @relation(fields: [areaCode], references: [code], onDelete: Cascade)
+
+  @@unique([areaCode, measuredAt])
+  @@index([measuredAt])
+  @@map("area_congestion")
+}
+
+/// TOPIS 실시간 돌발 정보에서 수집한 도로통제(사고·공사·집회 등). acc_id 기준으로 갱신한다.
+model RoadIncident {
+  id              String           @id @default(uuid()) @db.Uuid
+  accId           String           @unique @map("acc_id")
+  accType         String           @map("acc_type")
+  accDtype        String           @map("acc_dtype")
+  type            RoadIncidentType
+  description     String
+  latitude        Float
+  longitude       Float
+  startedAt       DateTime         @map("started_at") @db.Timestamptz(3)
+  expectedClearAt DateTime?        @map("expected_clear_at") @db.Timestamptz(3)
+  lastSeenAt      DateTime         @map("last_seen_at") @db.Timestamptz(3)
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([lastSeenAt])
+  @@map("road_incident")
 }

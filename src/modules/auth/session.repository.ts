@@ -2,10 +2,12 @@ import { TransactionHost } from '@nestjs-cls/transactional';
 import type { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-prisma';
 import { Inject, Injectable } from '@nestjs/common';
 import type { PrismaService } from '../../db/prisma.service.js';
-import type {
-  AuthenticatedSession,
-  MeetingStatusValue,
+import {
+  toMeetingVotingState,
+  type AuthenticatedSession,
+  type MeetingStatusValue,
 } from './auth.entity.js';
+import { computeVotingAutoStartAt } from '../space/space-share.entity.js';
 
 export interface CreateSessionInput {
   profileId: string;
@@ -101,6 +103,10 @@ export class SessionRepository {
             expectedMembers: meeting.expectedMembers,
             currentMembers: space._count.profiles,
             status: meeting.status as MeetingStatusValue,
+            createdAt: meeting.createdAt,
+            sharedAt: meeting.sharedAt,
+            votingAutoStartAt: computeVotingAutoStartAt(meeting.sharedAt),
+            ...toMeetingVotingState(meeting),
             myInput: {
               startingPointCompleted:
                 myInputRow?.startingPointCompletedAt != null,
