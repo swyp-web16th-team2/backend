@@ -43,7 +43,7 @@ export class SpaceInputsController {
   @ApiOperation({
     summary: '취향 수집 대기 현황 조회',
     description:
-      '최신 모임에서 출발지·취향·장소 제안 3단계를 모두 마친 멤버 목록과 진행 현황(`completedMembers`/`expectedMembers`)을 조회합니다. `completedMembers >= 2`이면 `canStartVoting`이 `true`입니다. 부수 효과가 없는 읽기 전용 API입니다.',
+      '최신 모임에서 출발지·취향·장소 제안 3단계를 모두 마친 멤버 목록과 진행 현황(`completedMembers`/`expectedMembers`)을 조회합니다. `canStartVoting`은 완료자가 2명 이상임을 나타냅니다. 수동 시작은 모임장 권한·현재 상태·후보 존재 여부도 검사합니다. 부수 효과가 없는 읽기 전용 API입니다.',
   })
   @ApiParam({
     name: 'roomId',

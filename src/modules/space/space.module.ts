@@ -25,6 +25,9 @@ import { SpaceShareRepository } from './space-share.repository.js';
 import { SpaceShareService } from './space-share.service.js';
 import { SpaceRepository } from './space.repository.js';
 import { SpaceService } from './space.service.js';
+import { SpaceVotingController } from './space-voting.controller.js';
+import { SpaceVotingRepository } from './space-voting.repository.js';
+import { SpaceVotingService } from './space-voting.service.js';
 
 @Module({
   imports: [AuthModule],
@@ -32,6 +35,7 @@ import { SpaceService } from './space.service.js';
     SpaceController,
     SpaceNicknameController,
     SpaceMyInputController,
+    SpaceVotingController,
     SpaceInputsController,
     SpaceMeetingsController,
     SpaceHistoryController,
@@ -44,6 +48,8 @@ import { SpaceService } from './space.service.js';
     SpaceNicknameService,
     SpaceMyInputRepository,
     SpaceMyInputService,
+    SpaceVotingRepository,
+    SpaceVotingService,
     SpaceInputsRepository,
     SpaceInputsService,
     SpaceMeetingsRepository,
