@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Convert public-data station and business CSV files to a SPEC-004 catalog."""
 import argparse
+import codecs
 import csv
 import json
 import math
@@ -8,12 +9,16 @@ from pathlib import Path
 
 
 def read_rows(path):
+    with path.open("rb") as source:
+        sample = source.read(65536)
     for encoding in ("utf-8-sig", "cp949"):
         try:
-            with path.open(encoding=encoding, newline="") as source:
-                return list(csv.DictReader(source))
+            codecs.getincrementaldecoder(encoding)().decode(sample, final=False)
         except UnicodeDecodeError:
             continue
+        with path.open(encoding=encoding, newline="") as source:
+            yield from csv.DictReader(source)
+        return
     raise ValueError(f"Unsupported CSV encoding: {path}")
 
 
@@ -82,18 +87,42 @@ def businesses_from(paths):
     return list(businesses.values())
 
 
+def write_json(path, data):
+    path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n",
+                    encoding="utf-8")
+
+
+def write_catalog_directory(path, stations, businesses):
+    # Use a new directory so removed cells from an older snapshot cannot leak into this one.
+    path.mkdir()
+    cells = {}
+    for item in businesses:
+        lat_cell = math.floor(item["latitude"] * 20)
+        lng_cell = math.floor(item["longitude"] * 20)
+        cells.setdefault((lat_cell, lng_cell), []).append(item)
+    shops = path / "businesses"
+    shops.mkdir()
+    for (lat_cell, lng_cell), records in sorted(cells.items()):
+        write_json(shops / f"{lat_cell}_{lng_cell}.json", records)
+    write_json(path / "stations.json", stations)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--stations", required=True, type=Path)
     parser.add_argument("--businesses", required=True, nargs="+", type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--sharded", action="store_true",
+                        help="Write a new directory split into coordinate cells.")
     args = parser.parse_args()
     stations = stations_from(args.stations)
     businesses = businesses_from(args.businesses)
     if not stations or not businesses:
         parser.error("No usable station or business records. Check CSV columns and coordinates.")
-    args.output.write_text(json.dumps({"stations": stations, "businesses": businesses},
-                                      ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+    if args.sharded:
+        write_catalog_directory(args.output, stations, businesses)
+    else:
+        write_json(args.output, {"stations": stations, "businesses": businesses})
     print(f"Stations: {len(stations)}, businesses: {len(businesses)}")
 
 
