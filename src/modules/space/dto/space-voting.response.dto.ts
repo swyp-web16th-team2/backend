@@ -17,6 +17,16 @@ class PlaceCandidateDto {
   @ApiProperty({ type: String, nullable: true, description: 'AI 추천 유형' })
   aiCategory!: string | null;
 
+  @ApiProperty({ type: String, nullable: true })
+  aiReason!: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    enum: ['DISTANCE', 'TRANSIT_TIME'],
+  })
+  aiBasis!: string | null;
+
   @ApiProperty()
   name!: string;
 
@@ -86,4 +96,12 @@ export class SpaceCandidatesResponseDto {
       '후보가 없으면 빈 배열. 시작 시 고정한 후보 목록은 추가 입장 후에도 유지됩니다.',
   })
   candidates!: PlaceCandidateDto[];
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    enum: ['READY', 'PARTIAL', 'UNAVAILABLE'],
+    description: '투표 시작 시 추천 결과. 미사용 또는 시작 전에는 null',
+  })
+  recommendationStatus!: string | null;
 }

@@ -3,6 +3,7 @@ import {
   HttpStatus,
   Injectable,
   Logger,
+  Optional,
   type OnModuleDestroy,
   type OnModuleInit,
 } from '@nestjs/common';
@@ -10,6 +11,12 @@ import { AppException } from '../../common/exceptions/app.exception.js';
 import { databaseUrl } from '../../db/database-url.js';
 import { SpaceCollectingGateway } from './space-collecting.gateway.js';
 import { SpaceVotingRepository } from './space-voting.repository.js';
+
+import { SpaceRecommendationService } from './space-recommendation.service.js';
+import {
+  recommendationInputVersion,
+  type PreparedRecommendations,
+} from './space-recommendation.entity.js';
 
 const AUTO_START_POLL_INTERVAL_MS = 30_000;
 
@@ -23,6 +30,7 @@ export class SpaceVotingService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly repository: SpaceVotingRepository,
     private readonly collectingGateway: SpaceCollectingGateway,
+    @Optional() private readonly recommendations?: SpaceRecommendationService,
   ) {}
 
   onModuleInit(): void {
@@ -65,7 +73,7 @@ export class SpaceVotingService implements OnModuleInit, OnModuleDestroy {
     meetingId: string,
     hostProfileId: string,
   ) {
-    const result = await this.startInTransaction(
+    const result = await this.startWithRecommendations(
       spaceId,
       meetingId,
       hostProfileId,
@@ -82,20 +90,67 @@ export class SpaceVotingService implements OnModuleInit, OnModuleDestroy {
   }
 
   async startEligibleMeetings(): Promise<void> {
-    const meetings = await this.repository.findAutoStartMeetings(new Date());
+    const meetings = await this.repository.findAutoStartMeetings(
+      new Date(),
+      this.recommendations?.configured,
+    );
     for (const { spaceId, id } of meetings) {
       if (this.stopped) return;
       try {
-        const result = await this.startInTransaction(spaceId, id);
-        if (result?.started) {
-          await this.collectingGateway.publishUpdated(
-            spaceId,
-            'voting_started',
-          );
-        }
+        await this.startAutomatically(spaceId, id);
       } catch (error) {
         this.logger.error(`모임 ${id} 자동 투표 시작 실패`, error);
       }
+    }
+  }
+
+  async startAutomatically(spaceId: string, meetingId: string) {
+    const result = await this.startWithRecommendations(spaceId, meetingId);
+    if (result?.started) {
+      await this.collectingGateway.publishUpdated(spaceId, 'voting_started');
+    }
+    return result;
+  }
+
+  private async startWithRecommendations(
+    spaceId: string,
+    meetingId: string,
+    hostProfileId?: string,
+  ) {
+    const service = this.recommendations;
+    if (!service?.configured)
+      return this.startInTransaction(spaceId, meetingId, hostProfileId);
+
+    const snapshot = await this.repository.findRecommendationInputs(
+      spaceId,
+      meetingId,
+      hostProfileId,
+    );
+    if (!snapshot || snapshot.inputs.length < 2)
+      return this.startInTransaction(spaceId, meetingId, hostProfileId);
+    const preparation = service.prepare(meetingId, snapshot.inputs);
+    if (!snapshot.eligible) return null;
+    const timeoutResult: PreparedRecommendations = {
+      inputVersion: recommendationInputVersion(snapshot.inputs),
+      candidates: [],
+      status: 'UNAVAILABLE',
+    };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const prepared = await Promise.race([
+        preparation,
+        new Promise<PreparedRecommendations>((resolve) => {
+          timer = setTimeout(resolve, 5_000, timeoutResult);
+        }),
+      ]);
+      return await this.startInTransaction(
+        spaceId,
+        meetingId,
+        hostProfileId,
+        prepared,
+      );
+    } finally {
+      clearTimeout(timer);
     }
   }
 
@@ -104,7 +159,13 @@ export class SpaceVotingService implements OnModuleInit, OnModuleDestroy {
     spaceId: string,
     meetingId: string,
     hostProfileId?: string,
+    prepared?: PreparedRecommendations,
   ) {
-    return this.repository.tryStart(spaceId, meetingId, hostProfileId);
+    return this.repository.tryStart(
+      spaceId,
+      meetingId,
+      hostProfileId,
+      prepared,
+    );
   }
 }
