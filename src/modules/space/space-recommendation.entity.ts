@@ -46,17 +46,23 @@ export function distanceKm(a: Coordinates, b: Coordinates): number {
   return 6371 * 2 * Math.asin(Math.sqrt(Math.min(1, haversine)));
 }
 
-export function scoreMidpoints(
+export function recommendationCenter(
   inputs: RecommendationInput[],
-  stations: CatalogPlace[],
-  businesses: CatalogPlace[],
-): CatalogPlace[] {
-  const center = {
+): Coordinates {
+  return {
     latitude:
       inputs.reduce((sum, input) => sum + input.latitude, 0) / inputs.length,
     longitude:
       inputs.reduce((sum, input) => sum + input.longitude, 0) / inputs.length,
   };
+}
+
+export function scoreMidpoints(
+  inputs: RecommendationInput[],
+  stations: CatalogPlace[],
+  businesses: CatalogPlace[],
+): CatalogPlace[] {
+  const center = recommendationCenter(inputs);
   const nearby = stations.map((place) => ({
     place,
     distance: distanceKm(center, place),

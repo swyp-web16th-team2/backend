@@ -1,22 +1,21 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
 import {
-  catalogPlaceSchema,
+  loadRecommendationCatalog,
+  type RecommendationCatalog,
+} from './space-recommendation.catalog.js';
+import {
   type CatalogPlace,
   type PreparedRecommendations,
   type RecommendationCandidate,
   type RecommendationInput,
   rankNearby,
+  recommendationCenter,
   recommendationInputVersion,
   recommendationLimit,
   scoreMidpoints,
 } from './space-recommendation.entity.js';
 
-const catalogSchema = z.object({
-  stations: z.array(catalogPlaceSchema),
-  businesses: z.array(catalogPlaceSchema),
-});
 const choicesSchema = z
   .array(
     z.object({
@@ -29,7 +28,7 @@ const choicesSchema = z
 @Injectable()
 export class SpaceRecommendationService {
   private readonly logger = new Logger(SpaceRecommendationService.name);
-  private catalog?: Promise<z.output<typeof catalogSchema>>;
+  private catalog?: Promise<RecommendationCatalog>;
   private readonly jobs = new Map<
     string,
     {
@@ -75,13 +74,11 @@ export class SpaceRecommendationService {
 
   private loadCatalog() {
     const path = process.env.SPACE_RECOMMENDATION_CATALOG_PATH?.trim();
-    if (!path) return Promise.resolve({ stations: [], businesses: [] });
-    this.catalog ??= readFile(path, 'utf8')
-      .then((data) => catalogSchema.parse(JSON.parse(data)))
-      .catch((error: unknown) => {
-        this.catalog = undefined;
-        throw error;
-      });
+    if (!path) throw new Error('Recommendation catalog is not configured');
+    this.catalog ??= loadRecommendationCatalog(path).catch((error: unknown) => {
+      this.catalog = undefined;
+      throw error;
+    });
     return this.catalog;
   }
 
@@ -89,11 +86,20 @@ export class SpaceRecommendationService {
     inputs: RecommendationInput[],
     signal: AbortSignal,
   ): Promise<Omit<PreparedRecommendations, 'inputVersion'>> {
-    const { stations, businesses } = await this.loadCatalog();
-    const shortlist = scoreMidpoints(inputs, stations, businesses);
+    const catalog = await this.loadCatalog();
+    let shortlist = scoreMidpoints(inputs, catalog.stations, []);
+    if (!shortlist.length) {
+      const center = recommendationCenter(inputs);
+      shortlist = scoreMidpoints(
+        inputs,
+        [],
+        await catalog.findBusinesses(center, 20),
+      );
+    }
     const midpoint = await this.chooseMidpoint(inputs, shortlist, signal);
     if (!midpoint) return { candidates: [], status: 'UNAVAILABLE' };
     const { place, basis } = midpoint;
+    const businesses = await catalog.findBusinesses(place, 5);
     const { ranked, commonTastes } = rankNearby(place, businesses, inputs);
     const matched = ranked
       .filter((item) => item.tasteScore > 0)
