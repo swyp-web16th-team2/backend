@@ -39,9 +39,9 @@ export class SpaceShareRepository {
     const meeting = await this.txHost.tx.meeting.findFirst({
       where: { spaceId },
       orderBy: { createdAt: 'desc' },
-      select: { id: true, expectedMembers: true },
+      select: { id: true, status: true, expectedMembers: true },
     });
-    if (!meeting) {
+    if (!meeting || meeting.status !== 'COLLECTING') {
       return null;
     }
 
