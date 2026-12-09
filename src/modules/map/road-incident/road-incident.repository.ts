@@ -2,7 +2,11 @@ import { TransactionHost } from '@nestjs-cls/transactional';
 import type { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-prisma';
 import { Inject, Injectable } from '@nestjs/common';
 import type { PrismaService } from '../../../db/prisma.service.js';
-import type { RoadIncident } from './road-incident.entity.js';
+import type { LatLngBox } from '../common/geo.js';
+import type {
+  RoadIncident,
+  StoredRoadIncident,
+} from './road-incident.entity.js';
 
 @Injectable()
 export class RoadIncidentRepository {
@@ -45,5 +49,46 @@ export class RoadIncidentRepository {
       where: { lastSeenAt: { lt: cutoff } },
     });
     return result.count;
+  }
+
+  /** 가장 최근에 수집된 시각. 수집이 한 번도 안 됐으면 null. */
+  async findLatestSeenAt(): Promise<Date | null> {
+    const row = await this.txHost.tx.roadIncident.findFirst({
+      orderBy: { lastSeenAt: 'desc' },
+      select: { lastSeenAt: true },
+    });
+    return row?.lastSeenAt ?? null;
+  }
+
+  /**
+   * 사각형 범위 안에서 지금 진행 중인 통제(발생 ≤ now ≤ 해제 예정, 해제 예정 없음 포함)를 찾는다.
+   * TOPIS 목록에서 사라진 건(last_seen_at이 seenAfter보다 오래됨)은 해제된 것으로 보고 뺀다.
+   */
+  async findActiveInBox(
+    box: LatLngBox,
+    now: Date,
+    seenAfter: Date,
+  ): Promise<StoredRoadIncident[]> {
+    const rows = await this.txHost.tx.roadIncident.findMany({
+      where: {
+        latitude: { gte: box.minLatitude, lte: box.maxLatitude },
+        longitude: { gte: box.minLongitude, lte: box.maxLongitude },
+        startedAt: { lte: now },
+        lastSeenAt: { gte: seenAfter },
+        OR: [{ expectedClearAt: null }, { expectedClearAt: { gte: now } }],
+      },
+    });
+    return rows.map((row) => ({
+      accId: row.accId,
+      accType: row.accType,
+      accDtype: row.accDtype,
+      type: row.type,
+      description: row.description,
+      lat: row.latitude,
+      lng: row.longitude,
+      startedAt: row.startedAt,
+      expectedClearAt: row.expectedClearAt,
+      lastSeenAt: row.lastSeenAt,
+    }));
   }
 }

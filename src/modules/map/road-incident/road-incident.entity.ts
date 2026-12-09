@@ -29,6 +29,11 @@ export interface RoadIncident {
   expectedClearAt: Date | null;
 }
 
+/** DB에 저장된 도로통제(마지막 수집 시각 포함). */
+export interface StoredRoadIncident extends RoadIncident {
+  lastSeenAt: Date;
+}
+
 export interface RoadIncidentCollectResult {
   /** 지금 진행 중인 돌발 건. */
   incidents: RoadIncident[];
