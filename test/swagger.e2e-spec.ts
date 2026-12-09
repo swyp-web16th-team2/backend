@@ -805,6 +805,7 @@ describe('Swagger 설정 (e2e)', () => {
           method: 'get',
           expectedStatuses: ['200', '400', '401', '429', '500', '502', '503'],
           expectedErrorCodes: [
+            'EXTERNAL_API_UNAVAILABLE',
             'VALIDATION_ERROR',
             'UNAUTHENTICATED',
             'TOO_MANY_REQUESTS',
@@ -819,6 +820,7 @@ describe('Swagger 설정 (e2e)', () => {
           method: 'get',
           expectedStatuses: ['200', '400', '401', '429', '500', '502', '503'],
           expectedErrorCodes: [
+            'EXTERNAL_API_UNAVAILABLE',
             'VALIDATION_ERROR',
             'UNAUTHENTICATED',
             'TOO_MANY_REQUESTS',

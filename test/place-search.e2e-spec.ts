@@ -135,7 +135,7 @@ describe.skipIf(!isLocalDb)('Place Search API (e2e)', () => {
     });
   });
 
-  it('KAKAO_REST_API_KEY 누락 시 503, 업스트림 오류 시 502를 마스킹해 반환한다', async () => {
+  it('KAKAO_REST_API_KEY 누락 시 503은 마스킹하고, 업스트림 오류 502는 EXTERNAL_API_UNAVAILABLE로 반환한다', async () => {
     const { cookie } = await createAuthenticatedSpace();
     delete process.env.KAKAO_REST_API_KEY;
 
@@ -158,8 +158,9 @@ describe.skipIf(!isLocalDb)('Place Search API (e2e)', () => {
       .set('Cookie', cookie)
       .expect(502);
     expect(upstreamFail.body).toEqual({
-      code: 'INTERNAL_SERVER_ERROR',
-      message: '일시적인 오류가 발생했습니다.',
+      code: 'EXTERNAL_API_UNAVAILABLE',
+      message:
+        '외부 지도 검색 서비스 호출에 실패했습니다. 잠시 후 다시 시도해 주세요.',
     });
   });
 

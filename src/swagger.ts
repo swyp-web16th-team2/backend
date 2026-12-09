@@ -209,9 +209,10 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
     "message": "일시적인 오류가 발생했습니다."
   }
   \`\`\`
-- **예외 2건**:
+- **예외 3건**:
   1. \`GET /health\`의 503 프로브 응답만 계약 유지를 위해 \`{ status: "degraded", db, redis }\` 원형을 반환합니다.
   2. Swagger 문서 경로(\`/api/docs*\`)의 Basic Auth 미들웨어는 예외 필터를 거치지 않으므로 자체 401 \`UNAUTHORIZED\`(\`WWW-Authenticate\` 포함) / 503 \`SWAGGER_NOT_CONFIGURED\`를 반환합니다.
+  3. **외부 API 장애**(카카오 로컬 검색 호출 실패·타임아웃)는 502 \`EXTERNAL_API_UNAVAILABLE\`을 마스킹하지 않고 그대로 반환합니다. 화면은 기존 공통 에러 화면("잠시 후 다시 시도해 주세요")을 그대로 써도 되고, 필요하면 \`code\`로 서버 오류와 구분할 수 있습니다. API 키 누락 같은 설정 오류(503)는 계속 마스킹됩니다.
 
 ### 전체 에러 코드 일람표
 
