@@ -6,6 +6,7 @@ import { AppException } from '../../common/exceptions/app.exception.js';
 import type { PrismaService } from '../../db/prisma.service.js';
 import {
   toMeetingVotingState,
+  toSessionMeetingInputStatus,
   type MeetingStatusValue,
 } from '../auth/auth.entity.js';
 import { computeVotingAutoStartAt } from './space-share.entity.js';
@@ -366,6 +367,20 @@ export class SpaceRepository {
     }
 
     const latestMeeting = space.meetings[0];
+    const myInputRow = await this.txHost.tx.meetingParticipantInput.findUnique({
+      where: {
+        meetingId_profileId: {
+          meetingId: latestMeeting.id,
+          profileId: member.id,
+        },
+      },
+      select: {
+        startingPointCompletedAt: true,
+        tasteCompletedAt: true,
+        placeProposalCompletedAt: true,
+      },
+    });
+
     return {
       spaceFound: true,
       member: {
@@ -387,6 +402,7 @@ export class SpaceRepository {
           sharedAt: latestMeeting.sharedAt,
           votingAutoStartAt: computeVotingAutoStartAt(latestMeeting.sharedAt),
           ...toMeetingVotingState(latestMeeting),
+          myInput: toSessionMeetingInputStatus(myInputRow),
         },
       },
     };

@@ -690,27 +690,95 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
       .send({ profileId: profile.id, pin: '7777' })
       .expect(200);
 
+    expect(
+      (
+        loginRes.body as {
+          meeting: {
+            myInput: {
+              startingPointCompleted: boolean;
+              tasteCompleted: boolean;
+              placeProposalCompleted: boolean;
+            };
+          };
+        }
+      ).meeting.myInput,
+    ).toEqual({
+      startingPointCompleted: false,
+      tasteCompleted: false,
+      placeProposalCompleted: false,
+    });
+
     const { rawToken: newToken } = extractSessionCookie(
       loginRes.headers['set-cookie'],
     );
     expect(newToken).not.toBe(hostToken);
+
+    // 입력 완료 상태에서는 재입장 응답 meeting.myInput 3개 필드가 모두 true로 내려온다
+    await prisma.meetingParticipantInput.create({
+      data: {
+        spaceId,
+        meetingId: meeting.id,
+        profileId: profile.id,
+        startingPointName: '강남역',
+        startingPointAddress: '서울 강남구 강남대로 396',
+        startingPointLat: 37.4979,
+        startingPointLng: 127.0276,
+        startingPointCompletedAt: new Date('2026-12-08T01:00:00.000Z'),
+        tastes: ['맛집', '카페', '야경'],
+        tasteCompletedAt: new Date('2026-12-08T01:01:00.000Z'),
+        placeProposalSkipped: true,
+        placeProposalCompletedAt: new Date('2026-12-08T01:02:00.000Z'),
+      },
+    });
+    const completedLoginRes = await request(app.getHttpServer())
+      .post(`/api/spaces/${spaceId}/session`)
+      .set('Cookie', [`swyp_session=${newToken}`])
+      .set('X-Forwarded-For', '203.0.113.60')
+      .send({ profileId: profile.id, pin: '7777' })
+      .expect(200);
+
+    expect(
+      (
+        completedLoginRes.body as {
+          meeting: {
+            myInput: {
+              startingPointCompleted: boolean;
+              tasteCompleted: boolean;
+              placeProposalCompleted: boolean;
+            };
+          };
+        }
+      ).meeting.myInput,
+    ).toEqual({
+      startingPointCompleted: true,
+      tasteCompleted: true,
+      placeProposalCompleted: true,
+    });
+
+    const { rawToken: latestToken } = extractSessionCookie(
+      completedLoginRes.headers['set-cookie'],
+    );
 
     // 기존 세션 토큰은 폐기됨
     await request(app.getHttpServer())
       .get('/api/me')
       .set('Cookie', [`swyp_session=${hostToken}`])
       .expect(401);
+    await request(app.getHttpServer())
+      .get('/api/me')
+      .set('Cookie', [`swyp_session=${newToken}`])
+      .expect(401);
 
     // 새 세션으로 /api/me 성공
     await request(app.getHttpServer())
       .get('/api/me')
-      .set('Cookie', [`swyp_session=${newToken}`])
+      .set('Cookie', [`swyp_session=${latestToken}`])
       .expect(200);
 
     // DELETE /api/session 로그아웃 -> 204 + 쿠키 삭제 + 이후 /api/me 401
     const logoutRes = await request(app.getHttpServer())
       .delete('/api/session')
-      .set('Cookie', [`swyp_session=${newToken}`])
+      .set('Cookie', [`swyp_session=${latestToken}`])
       .expect(204);
     expect(JSON.stringify(logoutRes.headers['set-cookie'])).toContain(
       'swyp_session=;',
@@ -718,7 +786,7 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
 
     await request(app.getHttpServer())
       .get('/api/me')
-      .set('Cookie', [`swyp_session=${newToken}`])
+      .set('Cookie', [`swyp_session=${latestToken}`])
       .expect(401);
 
     // 쿠키 없이 호출해도 204 멱등 응답

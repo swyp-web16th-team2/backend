@@ -3,6 +3,7 @@ import { vi } from 'vitest';
 import { SpaceController } from './space.controller.js';
 import type {
   CreatedSpaceResult,
+  LoginSpaceResult,
   SpaceInvitationInfo,
   SpaceProfilesResult,
 } from './space.entity.js';
@@ -212,8 +213,19 @@ describe('SpaceController', () => {
         expiresAt: new Date('2026-12-14T10:00:00.000Z'),
       },
     };
+    const loginResult: LoginSpaceResult = {
+      ...authResult,
+      meeting: {
+        ...authResult.meeting,
+        myInput: {
+          startingPointCompleted: true,
+          tasteCompleted: false,
+          placeProposalCompleted: true,
+        },
+      },
+    };
     const joinSpace = vi.fn().mockResolvedValue(authResult);
-    const loginToSpace = vi.fn().mockResolvedValue(authResult);
+    const loginToSpace = vi.fn().mockResolvedValue(loginResult);
     const cookieMock = vi.fn();
     const controller = new SpaceController({
       joinSpace,
@@ -253,6 +265,11 @@ describe('SpaceController', () => {
       previousSessionToken: 'old-cookie',
     });
     expect('session' in loggedIn).toBe(false);
+    expect(loggedIn.meeting.myInput).toEqual({
+      startingPointCompleted: true,
+      tasteCompleted: false,
+      placeProposalCompleted: true,
+    });
     expect(cookieMock).toHaveBeenCalledTimes(2);
   });
 });

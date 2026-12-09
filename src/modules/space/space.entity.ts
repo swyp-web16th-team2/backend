@@ -4,6 +4,7 @@ import {
   type CreatedSession,
   type MeetingStatusValue,
   type MeetingVotingState,
+  type SessionMeetingInputStatus,
 } from '../auth/auth.entity.js';
 import { computeVotingAutoStartAt } from './space-share.entity.js';
 
@@ -132,6 +133,18 @@ export interface LoginSpaceCommand {
   previousSessionToken?: string;
 }
 
+export type LoginSpaceMeeting = CreatedSpaceMeeting & {
+  myInput: SessionMeetingInputStatus;
+};
+
+export interface LoginSpaceResult {
+  spaceId: string;
+  spaceName: string;
+  meeting: LoginSpaceMeeting;
+  profile: CreatedSpaceHostProfile;
+  session: CreatedSession;
+}
+
 export interface MemberAuthCandidate {
   id: string;
   spaceId: string;
@@ -140,7 +153,7 @@ export interface MemberAuthCandidate {
   photoUrl: string | null;
   pinHash: string;
   isHost: boolean;
-  meeting: CreatedSpaceMeeting;
+  meeting: LoginSpaceMeeting;
 }
 
 export type MemberAuthLookupResult =
