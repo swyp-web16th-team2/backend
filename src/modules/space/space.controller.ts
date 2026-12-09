@@ -207,7 +207,7 @@ export class SpaceController {
   @ApiOperation({
     summary: '모임 공간 프로필 목록 조회 (재입장 선택용)',
     description:
-      '인증 없이 호출 가능한 재입장 프로필 선택용 API입니다. 초대 링크로 재참여할 때 본인 프로필을 선택할 수 있도록 참여 순서(`joinedAt` 오름차순)대로 닉네임과 사진 목록을 반환합니다.',
+      '인증 없이 호출 가능한 재입장 프로필 선택용 API입니다. 초대 링크로 재참여할 때 본인 프로필을 선택할 수 있도록 참여 순서(`joinedAt` 오름차순)대로 닉네임과 사진 목록을 반환합니다. (**취향 수집 대기 화면의 "입력한 멤버" 목록 및 출발지명(`startingPointName`) 조회는 인증 전용 `GET /api/spaces/:roomId/inputs`를 사용하세요.**)',
   })
   @ApiParam({
     name: 'roomId',

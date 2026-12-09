@@ -86,11 +86,11 @@ describe('SpaceCollectingGateway', () => {
     Object.assign(redis, { configured: true, status: 'ready', publish });
     (gateway as unknown as { subscriberReady: boolean }).subscriberReady = true;
 
-    await gateway.publishUpdated(ROOM_ID, 'member_joined');
+    await gateway.publishUpdated(ROOM_ID, 'input_updated');
 
     expect(publish).toHaveBeenCalledWith(
       COLLECTING_REDIS_CHANNEL,
-      expect.stringContaining('"trigger":"member_joined"'),
+      expect.stringContaining('"trigger":"input_updated"'),
     );
     expect(emit).not.toHaveBeenCalled();
   });
@@ -106,7 +106,7 @@ describe('SpaceCollectingGateway', () => {
     });
     (gateway as unknown as { subscriberReady: boolean }).subscriberReady = true;
 
-    await gateway.publishUpdated(ROOM_ID, 'settings_updated');
+    await gateway.publishUpdated(ROOM_ID, 'input_updated');
 
     expect(emit).toHaveBeenCalledTimes(1);
   });

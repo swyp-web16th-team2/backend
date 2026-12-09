@@ -155,46 +155,38 @@ describe.skipIf(!isLocalDb)('Collecting Socket.IO (e2e)', () => {
     ).toEqual({ subscribed: false });
   });
 
-  it('신규 참가·입력 완료·설정 수정 시 구독자에게 집계 이벤트를 보내고 다른 공간 구독자에게는 보내지 않는다', async () => {
+  it('COLLECTING 상태에서 PUT /my-input 성공 시에만 구독자에게 집계 이벤트를 보내고 다른 공간이나 참가·설정 변경·VOTING 이후에는 보내지 않는다', async () => {
     const host = await createSpace();
     const other = await createSpace();
     const socket = await subscribe(host.spaceId);
     const otherSocket = await subscribe(other.spaceId);
+    const receivedEvents: CollectingPayload[] = [];
+    socket.on(COLLECTING_SOCKET_EVENTS.UPDATED, (p: CollectingPayload) => {
+      receivedEvents.push(p);
+    });
     let leaked = false;
     otherSocket.on(COLLECTING_SOCKET_EVENTS.UPDATED, () => {
       leaked = true;
     });
 
-    // member_joined
-    let pending = nextUpdate(socket);
+    // 신규 참가(POST /profiles)는 이벤트를 발행하지 않음
     await request(app.getHttpServer())
       .post(`/api/spaces/${host.spaceId}/profiles`)
       .send({ nickname: '멤버1', pin: '5678' })
       .expect(201);
-    const joined = await pending;
-    expect(joined).toMatchObject({
-      spaceId: host.spaceId,
-      meetingId: host.meetingId,
-      expectedMembers: 4,
-      currentMembers: 2,
-      completedMembers: 0,
-      trigger: 'member_joined',
-    });
-    expect(Number.isNaN(Date.parse(joined.updatedAt))).toBe(false);
-    expect(Object.keys(joined).sort()).toEqual(
-      [
-        'spaceId',
-        'meetingId',
-        'expectedMembers',
-        'currentMembers',
-        'completedMembers',
-        'trigger',
-        'updatedAt',
-      ].sort(),
-    );
 
-    // input_updated
-    pending = nextUpdate(socket);
+    // 설정 수정(PATCH /spaces/:roomId)도 이벤트를 발행하지 않음
+    await request(app.getHttpServer())
+      .patch(`/api/spaces/${host.spaceId}`)
+      .set('Cookie', host.cookie)
+      .send({ spaceName: '이름변경' })
+      .expect(200);
+
+    await new Promise((r) => setTimeout(r, 200));
+    expect(receivedEvents).toHaveLength(0);
+
+    // COLLECTING 상태에서 PUT /my-input 성공 시에만 input_updated 발행
+    const pending = nextUpdate(socket);
     await request(app.getHttpServer())
       .put(`/api/spaces/${host.spaceId}/my-input`)
       .set('Cookie', host.cookie)
@@ -208,21 +200,67 @@ describe.skipIf(!isLocalDb)('Collecting Socket.IO (e2e)', () => {
         tastes: ['맛집', '카페', '야경'],
       })
       .expect(200);
-    expect(await pending).toMatchObject({
+    const inputUpdated = await pending;
+    expect(inputUpdated).toMatchObject({
+      spaceId: host.spaceId,
+      meetingId: host.meetingId,
+      expectedMembers: 4,
       completedMembers: 1,
       currentMembers: 2,
       trigger: 'input_updated',
     });
+    expect(Number.isNaN(Date.parse(inputUpdated.updatedAt))).toBe(false);
+    expect(Object.keys(inputUpdated).sort()).toEqual(
+      [
+        'spaceId',
+        'meetingId',
+        'expectedMembers',
+        'currentMembers',
+        'completedMembers',
+        'trigger',
+        'updatedAt',
+      ].sort(),
+    );
 
-    // settings_updated
-    pending = nextUpdate(socket);
+    // VOTING 상태 전환 후에는 PUT /my-input(409)도, 신규 참가도 이벤트를 발행하지 않음
+    await prisma.meeting.update({
+      where: { id: host.meetingId },
+      data: { status: 'VOTING' },
+    });
     await request(app.getHttpServer())
-      .patch(`/api/spaces/${host.spaceId}`)
+      .post(`/api/spaces/${host.spaceId}/profiles`)
+      .send({ nickname: '멤버2', pin: '5678' })
+      .expect(201);
+    await request(app.getHttpServer())
+      .put(`/api/spaces/${host.spaceId}/my-input`)
       .set('Cookie', host.cookie)
-      .send({ spaceName: '이름변경' })
-      .expect(200);
-    expect(await pending).toMatchObject({ trigger: 'settings_updated' });
+      .send({
+        startingPoint: {
+          name: '역삼역',
+          address: '서울 강남구 테헤란로 156',
+          latitude: 37.5006,
+          longitude: 127.0365,
+        },
+        tastes: ['맛집', '카페', '야경'],
+      })
+      .expect(409);
 
+    // CONFIRMED 후 새 모임 생성(POST /meetings)도 이벤트를 발행하지 않음
+    await prisma.meeting.update({
+      where: { id: host.meetingId },
+      data: { status: 'CONFIRMED' },
+    });
+    await request(app.getHttpServer())
+      .post(`/api/spaces/${host.spaceId}/meetings`)
+      .set('Cookie', host.cookie)
+      .send({
+        meetingName: '신년번개',
+        scheduledAt: '2026-12-28T18:00:00+09:00',
+      })
+      .expect(201);
+
+    await new Promise((r) => setTimeout(r, 300));
+    expect(receivedEvents).toHaveLength(1);
     expect(leaked).toBe(false);
   });
 
@@ -234,11 +272,20 @@ describe.skipIf(!isLocalDb)('Collecting Socket.IO (e2e)', () => {
       received = true;
     });
 
-    // 중복 닉네임 → 참가 실패
+    // 검증 실패 PUT /my-input → 400 및 이벤트 미발행
     await request(app.getHttpServer())
-      .post(`/api/spaces/${host.spaceId}/profiles`)
-      .send({ nickname: '모임장', pin: '5678' })
-      .expect(409);
+      .put(`/api/spaces/${host.spaceId}/my-input`)
+      .set('Cookie', host.cookie)
+      .send({
+        startingPoint: {
+          name: '강남역',
+          address: '서울 강남구 강남대로 396',
+          latitude: 37.4979,
+          longitude: 127.0276,
+        },
+        tastes: ['맛집', '카페'],
+      })
+      .expect(400);
 
     await new Promise((r) => setTimeout(r, 300));
     expect(received).toBe(false);
