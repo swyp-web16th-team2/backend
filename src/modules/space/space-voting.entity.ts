@@ -6,6 +6,8 @@ export interface VotingPlaceCandidate {
   id: string;
   sourceType: 'USER' | 'AI';
   aiCategory: string | null;
+  aiReason: string | null;
+  aiBasis: string | null;
   name: string;
   category: string | null;
   address: string;
@@ -21,6 +23,7 @@ export interface MeetingCandidates {
   meetingStatus: MeetingStatusValue;
   votingStartedAt: Date | null;
   votingSelectionLimit: number | null;
+  recommendationStatus: string | null;
   candidates: VotingPlaceCandidate[];
 }
 

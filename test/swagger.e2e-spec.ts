@@ -630,6 +630,7 @@ describe('Swagger 설정 (e2e)', () => {
             'HOST_ONLY_ACTION',
             'MEETING_NOT_FOUND',
             'VOTING_NOT_ENOUGH_COMPLETED_INPUTS',
+            'VOTING_INPUT_CHANGED',
             'VOTING_NO_CANDIDATES',
             'MEETING_VOTING_START_CLOSED',
             'TOO_MANY_REQUESTS',

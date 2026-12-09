@@ -118,6 +118,7 @@ model Meeting {
   /// 투표 시작 때 확정된 후보 ID 목록. 조회와 투표 제출에서 같은 목록을 사용한다.
   votingCandidateIds          String[] @default([]) @map("voting_candidate_ids") @db.Uuid
   /// null은 아직 스냅샷이 없음을 뜻한다.
+  recommendationStatus       String?  @map("recommendation_status")
   votingSelectionLimit        Int?     @map("voting_selection_limit")
   votingEndsAt          DateTime?     @map("voting_ends_at") @db.Timestamptz(3)
   votingEndedAt         DateTime?     @map("voting_ended_at") @db.Timestamptz(3)
@@ -179,6 +180,8 @@ model PlaceCandidate {
   meetingId          String          @map("meeting_id") @db.Uuid
   sourceType         CandidateSource @map("source_type")
   aiCategory         String?         @map("ai_category")
+  aiReason           String?         @map("ai_reason")
+  aiBasis            String?         @map("ai_basis")
   name               String
   category           String?
   address            String

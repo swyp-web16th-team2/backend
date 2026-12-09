@@ -13,7 +13,6 @@ import type {
   UpsertMyInputCommand,
 } from './space-my-input.entity.js';
 import { areSamePlaceIdentity } from './space-place-normalize.js';
-import { SpaceVotingRepository } from './space-voting.repository.js';
 
 interface LatestMeetingRow {
   id: string;
@@ -28,7 +27,6 @@ export class SpaceMyInputRepository {
     private readonly txHost: TransactionHost<
       TransactionalAdapterPrisma<PrismaService>
     >,
-    private readonly votingRepository: SpaceVotingRepository,
   ) {}
 
   async findMyInputByProfile(
@@ -161,12 +159,6 @@ export class SpaceMyInputRepository {
         },
       });
     }
-
-    const voting = await this.votingRepository.tryStart(
-      command.spaceId,
-      meeting.id,
-    );
-    if (voting?.started) meeting.status = 'VOTING';
 
     return this.loadMyInputResult(command.spaceId, meeting, command.profileId);
   }

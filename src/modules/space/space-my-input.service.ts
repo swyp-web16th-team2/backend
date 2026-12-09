@@ -1,5 +1,5 @@
 import { Transactional } from '@nestjs-cls/transactional';
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable, Optional } from '@nestjs/common';
 import { AppException } from '../../common/exceptions/app.exception.js';
 import type {
   MyInputResult,
@@ -8,11 +8,14 @@ import type {
 import { SpaceCollectingGateway } from './space-collecting.gateway.js';
 import { SpaceMyInputRepository } from './space-my-input.repository.js';
 
+import { SpaceVotingService } from './space-voting.service.js';
+
 @Injectable()
 export class SpaceMyInputService {
   constructor(
     private readonly spaceMyInputRepository: SpaceMyInputRepository,
     private readonly collectingGateway: SpaceCollectingGateway,
+    @Optional() private readonly votingService?: SpaceVotingService,
   ) {}
 
   async getMyInput(spaceId: string, profileId: string): Promise<MyInputResult> {
@@ -37,6 +40,11 @@ export class SpaceMyInputService {
       command.spaceId,
       'input_updated',
     );
+    const voting = await this.votingService?.startAutomatically(
+      command.spaceId,
+      result.meetingId,
+    );
+    if (voting) return { ...result, meetingStatus: 'VOTING' };
     return result;
   }
 

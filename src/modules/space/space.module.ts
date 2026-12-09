@@ -32,6 +32,8 @@ import { SpaceVotingController } from './space-voting.controller.js';
 import { SpaceVotingRepository } from './space-voting.repository.js';
 import { SpaceVotingService } from './space-voting.service.js';
 
+import { SpaceRecommendationService } from './space-recommendation.service.js';
+
 @Module({
   imports: [AuthModule],
   controllers: [
@@ -54,6 +56,7 @@ import { SpaceVotingService } from './space-voting.service.js';
     SpaceMyInputService,
     SpaceVotingRepository,
     SpaceVotingService,
+    SpaceRecommendationService,
     SpaceInputsRepository,
     SpaceInputsService,
     SpaceMeetingsRepository,
