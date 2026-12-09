@@ -83,6 +83,20 @@ export interface SessionMeetingInputStatus {
   placeProposalCompleted: boolean;
 }
 
+export function toSessionMeetingInputStatus(
+  row: {
+    startingPointCompletedAt: Date | null;
+    tasteCompletedAt: Date | null;
+    placeProposalCompletedAt: Date | null;
+  } | null,
+): SessionMeetingInputStatus {
+  return {
+    startingPointCompleted: row?.startingPointCompletedAt != null,
+    tasteCompleted: row?.tasteCompletedAt != null,
+    placeProposalCompleted: row?.placeProposalCompletedAt != null,
+  };
+}
+
 export interface SessionMeetingSummary extends MeetingVotingState {
   id: string;
   name: string;

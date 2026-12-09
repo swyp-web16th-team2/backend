@@ -9,6 +9,7 @@ import type {
   CreateSpaceCommand,
   JoinSpaceCommand,
   LoginSpaceCommand,
+  LoginSpaceResult,
   MemberAuthCandidate,
   SpaceInvitationInfo,
   SpaceProfilesResult,
@@ -116,7 +117,7 @@ export class SpaceService {
     };
   }
 
-  async loginToSpace(command: LoginSpaceCommand): Promise<CreatedSpaceResult> {
+  async loginToSpace(command: LoginSpaceCommand): Promise<LoginSpaceResult> {
     // verifyPin(scrypt) 실행 전에 시도를 원자적으로 먼저 차감해 동시 요청 레이스를 차단한다.
     await this.pinAttemptLimiter.consumeAttempt(
       command.roomId,
@@ -167,7 +168,7 @@ export class SpaceService {
   async issueMemberLoginSession(
     member: MemberAuthCandidate,
     previousSessionToken?: string,
-  ): Promise<CreatedSpaceResult> {
+  ): Promise<LoginSpaceResult> {
     if (previousSessionToken) {
       await this.sessionService.revokeByRawToken(previousSessionToken);
     }

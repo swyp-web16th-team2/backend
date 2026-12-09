@@ -204,6 +204,8 @@ describe('Swagger 설정 (e2e)', () => {
       expect(schemas.ErrorResponseDto).toBeDefined();
       expect(schemas.ErrorDetailDto).toBeDefined();
       expect(schemas.MeMeetingDto).toBeDefined();
+      expect(schemas.LoginSpaceResponseDto).toBeDefined();
+      expect(schemas.LoginSpaceMeetingDto).toBeDefined();
       expect(schemas.MyInputStartingPointDto).toBeDefined();
       expect(schemas.MyInputProposedPlaceDto).toBeDefined();
 
@@ -286,6 +288,7 @@ describe('Swagger 설정 (e2e)', () => {
       for (const [dtoName, propNames] of [
         ['MeMeetingDto', ['expectedMembers', 'currentMembers']],
         ['SpaceMeetingSummaryDto', ['expectedMembers', 'currentMembers']],
+        ['LoginSpaceMeetingDto', ['expectedMembers', 'currentMembers']],
         ['SpaceInvitationMeetingDto', ['expectedMembers', 'currentMembers']],
         ['MeetingInputProgressDto', ['expectedMembers', 'completedMembers']],
         ['SpaceHistoryItemDto', ['expectedMembers', 'participantCount']],
@@ -303,6 +306,7 @@ describe('Swagger 설정 (e2e)', () => {
       for (const dtoName of [
         'MeMeetingDto',
         'SpaceMeetingSummaryDto',
+        'LoginSpaceMeetingDto',
         'SpaceInvitationMeetingDto',
       ]) {
         const dtoProps = (

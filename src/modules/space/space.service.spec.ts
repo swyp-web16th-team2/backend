@@ -281,6 +281,11 @@ describe('SpaceService', () => {
           sharedAt: new Date('2026-12-07T06:00:00.000Z'),
           votingAutoStartAt: new Date('2026-12-09T06:00:00.000Z'),
           ...votingState('CONFIRMED'),
+          myInput: {
+            startingPointCompleted: true,
+            tasteCompleted: true,
+            placeProposalCompleted: true,
+          },
         },
       },
     };
@@ -307,6 +312,11 @@ describe('SpaceService', () => {
     );
     expect(sessionService.revokeByRawToken).toHaveBeenCalledWith('old-token');
     expect(result.session.rawToken).toBe('rejoin-token');
+    expect(result.meeting.myInput).toEqual({
+      startingPointCompleted: true,
+      tasteCompleted: true,
+      placeProposalCompleted: true,
+    });
   });
 
   it('loginToSpace는 PIN이 틀리거나 프로필이 없으면 clearFailures 없이 401 INVALID_PIN을 던진다', async () => {
@@ -330,6 +340,11 @@ describe('SpaceService', () => {
           currentMembers: 2,
           status: 'COLLECTING',
           ...votingState('COLLECTING'),
+          myInput: {
+            startingPointCompleted: false,
+            tasteCompleted: false,
+            placeProposalCompleted: false,
+          },
         },
       },
     });

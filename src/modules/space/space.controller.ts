@@ -53,10 +53,15 @@ import {
 } from './dto/join-space.request.dto.js';
 import {
   CreateSpaceResponseDto,
+  LoginSpaceResponseDto,
   SpaceInfoResponseDto,
   SpaceProfilesResponseDto,
 } from './dto/space.response.dto.js';
-import type { CreatedSpaceResult } from './space.entity.js';
+import {
+  serializeCreatedSpaceMeeting,
+  type CreatedSpaceResult,
+  type LoginSpaceResult,
+} from './space.entity.js';
 import { SpaceService } from './space.service.js';
 
 @ApiTags('Space')
@@ -351,6 +356,7 @@ export class SpaceController {
     summary: '기존 모임원 PIN 재입장 (로그인)',
     description:
       '기존 모임원 프로필(`profileId`)과 4자리 PIN을 검증해 새 `swyp_session` 쿠키를 발급합니다(기존 쿠키가 있으면 이전 세션을 자동 폐기 후 교체). 정원 8명 도달 여부나 모임 진행 상태(`VOTE_CLOSED`·`CONFIRMED`·`ENDED` 포함)와 무관하게 허용됩니다.\n\n' +
+      '- **로그인 직후 화면 분기**: 응답 `meeting.myInput`(`startingPointCompleted`, `tasteCompleted`, `placeProposalCompleted`)이 모두 `true`이면 최신 회차의 취향 수집 입력을 마친 상태이므로 추가 조회 없이 곧바로 대기방/투표/모임 홈으로 이동할 수 있습니다(`COLLECTING`+미완료 → 입력 화면, `COLLECTING`+완료 → 대기방, `VOTING` → 투표 화면, `isVotingCompleted=true` → 모임 홈).\n' +
       '- **PIN 시도 제한 동작**: IP 가드(분당 20회)와 Zod 검증을 통과한 뒤, 공간·프로필 조회 및 PIN 비교 **전에** `roomId + profileId` 기준 카운터를 먼저 차감합니다. 첫 시도에 60초 창이 열리고 1~5회 실패는 `401 INVALID_PIN`을 반환하며, 창 내 5회차 시도가 들어오면 그 시각부터 60초 잠금이 재고정되어 **6회차 시도부터는 올바른 PIN을 입력해도 `429 PIN_ATTEMPTS_EXCEEDED`** 를 반환합니다. 잠금 중 추가 시도는 만료를 연장하지 않고, 만료 후 다음 요청부터 새 카운터를 시작하며, 올바른 PIN으로 로그인에 성공하면 카운터가 초기화됩니다. 존재하지 않는 공간·프로필 요청도 먼저 횟수를 소비한 뒤 `404`/`401`이 반환될 수 있습니다.',
   })
   @ApiParam({
@@ -360,8 +366,9 @@ export class SpaceController {
     description: '모임 공간 ID (UUID)',
   })
   @ApiOkResponse({
-    description: '재입장 및 세션 쿠키 발급 완료',
-    type: CreateSpaceResponseDto,
+    description:
+      '재입장·세션 쿠키 발급 완료 (최신 회차의 내 입력 완료 여부 포함)',
+    type: LoginSpaceResponseDto,
     headers: {
       ...SESSION_SET_COOKIE_HEADER,
       ...rateLimitSuccessHeaders(20),
@@ -417,7 +424,7 @@ export class SpaceController {
     body: LoginSessionRequestBody,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
-  ): Promise<CreateSpaceResponseDto> {
+  ): Promise<LoginSpaceResponseDto> {
     const previousSessionToken = extractSessionToken(req) || undefined;
     const loggedIn = await this.spaceService.loginToSpace({
       roomId,
@@ -426,7 +433,7 @@ export class SpaceController {
       previousSessionToken,
     });
 
-    return this.respondWithSession(res, loggedIn);
+    return this.respondWithLoginSession(res, loggedIn);
   }
 
   private respondWithSession(
@@ -440,18 +447,30 @@ export class SpaceController {
     return {
       spaceId: result.spaceId,
       spaceName: result.spaceName,
+      meeting: serializeCreatedSpaceMeeting(result.meeting),
+      profile: {
+        id: result.profile.id,
+        nickname: result.profile.nickname,
+        photoUrl: result.profile.photoUrl,
+        isHost: result.profile.isHost,
+      },
+    };
+  }
+
+  private respondWithLoginSession(
+    res: Response,
+    result: LoginSpaceResult,
+  ): LoginSpaceResponseDto {
+    setSessionCookie(res, result.session.rawToken, {
+      expiresAt: result.session.expiresAt,
+    });
+
+    return {
+      spaceId: result.spaceId,
+      spaceName: result.spaceName,
       meeting: {
-        id: result.meeting.id,
-        name: result.meeting.name,
-        scheduledAt: result.meeting.scheduledAt.toISOString(),
-        expectedMembers: result.meeting.expectedMembers,
-        currentMembers: result.meeting.currentMembers,
-        status: result.meeting.status,
-        createdAt: result.meeting.createdAt.toISOString(),
-        sharedAt: result.meeting.sharedAt?.toISOString() ?? null,
-        votingAutoStartAt:
-          result.meeting.votingAutoStartAt?.toISOString() ?? null,
-        ...serializeMeetingVotingState(result.meeting),
+        ...serializeCreatedSpaceMeeting(result.meeting),
+        myInput: result.meeting.myInput,
       },
       profile: {
         id: result.profile.id,
