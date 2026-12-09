@@ -15,10 +15,49 @@ import {
   votingSelectionLimit,
 } from './space-voting.entity.js';
 
+import { areSamePlaceIdentity } from './space-place-normalize.js';
+import {
+  type PreparedRecommendations,
+  type RecommendationInput,
+  recommendationInputVersion,
+  recommendationLimit,
+} from './space-recommendation.entity.js';
+
+function recommendationInputs(
+  rows: {
+    profileId: string;
+    startingPointLat: number | null;
+    startingPointLng: number | null;
+    tastes: string[];
+  }[],
+): RecommendationInput[] {
+  return rows.flatMap((row) =>
+    row.startingPointLat === null || row.startingPointLng === null
+      ? []
+      : [
+          {
+            profileId: row.profileId,
+            latitude: row.startingPointLat,
+            longitude: row.startingPointLng,
+            tastes: row.tastes,
+          },
+        ],
+  );
+}
+
+const inputSelect = {
+  profileId: true,
+  startingPointLat: true,
+  startingPointLng: true,
+  tastes: true,
+} as const;
+
 const candidateSelect = {
   id: true,
   sourceType: true,
   aiCategory: true,
+  aiReason: true,
+  aiBasis: true,
   name: true,
   category: true,
   address: true,
@@ -54,6 +93,7 @@ export class SpaceVotingRepository {
         votingStartedAt: true,
         votingCandidateIds: true,
         votingSelectionLimit: true,
+        recommendationStatus: true,
       },
     });
     if (!meeting) return null;
@@ -75,14 +115,54 @@ export class SpaceVotingRepository {
       meetingStatus: meeting.status,
       votingStartedAt: meeting.votingStartedAt,
       votingSelectionLimit: meeting.votingSelectionLimit,
+      recommendationStatus: meeting.recommendationStatus,
       candidates,
     };
   }
 
-  async findAutoStartMeetings(now: Date) {
+  async findRecommendationInputs(
+    spaceId: string,
+    meetingId: string,
+    hostProfileId?: string,
+  ) {
+    const meeting = await this.txHost.tx.meeting.findFirst({
+      where: { spaceId },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        status: true,
+        expectedMembers: true,
+        sharedAt: true,
+        space: { select: { ownerProfileId: true } },
+        participantInputs: {
+          where: COMPLETED_INPUT_FILTER,
+          orderBy: { profileId: 'asc' },
+          select: inputSelect,
+        },
+      },
+    });
+    if (
+      !meeting ||
+      meeting.id !== meetingId ||
+      meeting.status !== 'COLLECTING' ||
+      (hostProfileId !== undefined &&
+        meeting.space.ownerProfileId !== hostProfileId)
+    )
+      return null;
+    return {
+      inputs: recommendationInputs(meeting.participantInputs),
+      eligible: canOpenVoting(
+        meeting,
+        meeting.participantInputs.length,
+        new Date(),
+        hostProfileId !== undefined,
+      ),
+    };
+  }
+
+  async findAutoStartMeetings(now: Date, canGenerateCandidates = false) {
     const deadlineCutoff = new Date(now.getTime() - AUTO_VOTING_DELAY_MS);
-    // 재시작 후에도 DB에 남은 시작 조건을 평가한다. 인원 또는 후보 부족 회차는
-    // 작업 대상에서 제외하고 입력 저장 시 다시 평가한다.
+    // 재시작 후에도 DB에 남은 시작 조건을 평가한다. 추천이 꺼져 있으면 후보가 있는 회차만 조회한다.
     return this.txHost.tx.$queryRaw<Array<{ id: string; spaceId: string }>>`
       SELECT m.id, m.space_id AS "spaceId"
       FROM "meeting" m
@@ -91,7 +171,7 @@ export class SpaceVotingRepository {
           SELECT 1 FROM "meeting" latest
           WHERE latest.space_id = m.space_id AND latest.created_at > m.created_at
         )
-        AND EXISTS (SELECT 1 FROM "place_candidate" c WHERE c.meeting_id = m.id)
+        AND (${canGenerateCandidates} OR EXISTS (SELECT 1 FROM "place_candidate" c WHERE c.meeting_id = m.id))
         AND (
           SELECT count(*) FROM "meeting_participant_input" i
           WHERE i.meeting_id = m.id
@@ -110,6 +190,7 @@ export class SpaceVotingRepository {
     spaceId: string,
     meetingId: string,
     hostProfileId?: string,
+    prepared?: PreparedRecommendations,
   ): Promise<VotingStartResult | null> {
     const manual = hostProfileId !== undefined;
     const tx = this.txHost.tx;
@@ -148,10 +229,10 @@ export class SpaceVotingRepository {
       );
     }
     if (meeting.status !== 'COLLECTING') {
-      if (!manual) return null;
       if (meeting.status === 'VOTING') {
         return { votingStartedAt: meeting.votingStartedAt, started: false };
       }
+      if (!manual) return null;
       throw new AppException(
         HttpStatus.CONFLICT,
         'MEETING_VOTING_START_CLOSED',
@@ -162,7 +243,7 @@ export class SpaceVotingRepository {
     const participants = await tx.meetingParticipantInput.findMany({
       where: { meetingId, ...COMPLETED_INPUT_FILTER },
       orderBy: { profileId: 'asc' },
-      select: { profileId: true },
+      select: inputSelect,
     });
     const now = new Date();
     if (!canOpenVoting(meeting, participants.length, now, manual)) {
@@ -174,11 +255,63 @@ export class SpaceVotingRepository {
       );
     }
 
+    if (
+      prepared &&
+      prepared.inputVersion !==
+        recommendationInputVersion(recommendationInputs(participants))
+    ) {
+      if (!manual) return null;
+      throw new AppException(
+        HttpStatus.CONFLICT,
+        'VOTING_INPUT_CHANGED',
+        '모임원 입력이 바뀌었습니다. 투표 시작을 다시 요청해 주세요.',
+      );
+    }
+
     const candidates = await tx.placeCandidate.findMany({
       where: { meetingId },
       orderBy: [...candidateOrder],
-      select: { id: true },
+      select: candidateSelect,
     });
+    const newCandidates = [];
+    const usedCategories = new Set<string>();
+    const limit = recommendationLimit(participants.length);
+    for (const candidate of prepared?.candidates ?? []) {
+      if (newCandidates.length >= limit) break;
+      if (
+        candidate.aiCategory === 'COMMON_TASTE' &&
+        usedCategories.has(candidate.aiCategory)
+      )
+        continue;
+      if (
+        [...candidates, ...newCandidates].some(
+          (existing) =>
+            existing.externalPlaceId === candidate.id ||
+            areSamePlaceIdentity(existing, candidate),
+        )
+      )
+        continue;
+      const created = await tx.placeCandidate.create({
+        data: {
+          meetingId,
+          sourceType: 'AI',
+          aiCategory: candidate.aiCategory,
+          aiReason: candidate.aiReason,
+          aiBasis: candidate.aiBasis,
+          externalPlaceId: candidate.id,
+          name: candidate.name,
+          address: candidate.address,
+          category: candidate.category,
+          subwayLine: candidate.subwayLine,
+          latitude: candidate.latitude,
+          longitude: candidate.longitude,
+        },
+        select: candidateSelect,
+      });
+      newCandidates.push(created);
+      usedCategories.add(candidate.aiCategory);
+    }
+    candidates.push(...newCandidates);
     if (candidates.length === 0) {
       if (!manual) return null;
       throw new AppException(
@@ -193,6 +326,10 @@ export class SpaceVotingRepository {
       data: {
         status: 'VOTING',
         votingStartedAt: now,
+        recommendationStatus:
+          prepared?.status === 'READY' && newCandidates.length < limit
+            ? 'PARTIAL'
+            : prepared?.status,
         votingParticipantProfileIds: participants.map(
           ({ profileId }) => profileId,
         ),

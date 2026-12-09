@@ -1,0 +1,169 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { SpaceRecommendationService } from './space-recommendation.service.js';
+
+const station = {
+  id: 'public-station:example',
+  name: '테스트역',
+  category: '지하철역',
+  address: '테스트 주소',
+  latitude: 37.5,
+  longitude: 127,
+};
+const inputs = [
+  { profileId: 'a', latitude: 37.49, longitude: 127, tastes: ['카페'] },
+  { profileId: 'b', latitude: 37.51, longitude: 127, tastes: ['카페'] },
+];
+
+describe('장소 추천 공급자 연동', () => {
+  let directory: string;
+
+  beforeEach(async () => {
+    directory = await mkdtemp(join(tmpdir(), 'spec-004-unit-'));
+    const path = join(directory, 'catalog.json');
+    await writeFile(
+      path,
+      JSON.stringify({
+        stations: [station],
+        businesses: [
+          {
+            ...station,
+            id: 'public-business:a',
+            name: '카페 A',
+            category: '카페',
+            latitude: 37.501,
+          },
+          {
+            ...station,
+            id: 'public-business:b',
+            name: '카페 B',
+            category: '카페',
+            latitude: 37.502,
+          },
+          {
+            ...station,
+            id: 'public-business:c',
+            name: '식당 C',
+            category: '한식',
+            latitude: 37.503,
+          },
+          {
+            ...station,
+            id: 'public-business:distant',
+            name: '먼 카페',
+            category: '카페',
+            latitude: 37.7,
+          },
+        ],
+      }),
+    );
+    vi.stubEnv('SPACE_RECOMMENDATION_CATALOG_PATH', path);
+    vi.stubEnv('GEMINI_API_KEY', 'test-key');
+    vi.stubEnv('TMAP_TRANSIT_APP_KEY', '');
+  });
+
+  afterEach(async () => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    await rm(directory, { recursive: true });
+  });
+
+  it('검증된 임시 ID의 선택을 적용하고 좌표·프로필 식별자를 전송하지 않는다', async () => {
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      expect(init?.body).not.toContain('profileId');
+      expect(init?.body).not.toContain('latitude');
+      expect(init?.body).not.toContain('먼 카페');
+      return Response.json({
+        candidates: [
+          {
+            content: {
+              parts: [
+                {
+                  text: JSON.stringify([
+                    { id: '1', reason: '공통 취향인 카페입니다.' },
+                  ]),
+                },
+              ],
+            },
+          },
+        ],
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const service = new SpaceRecommendationService();
+    const jobs = [
+      service.prepare('meeting', inputs),
+      service.prepare('meeting', inputs),
+    ];
+    expect(jobs[0]).toBe(jobs[1]);
+    const result = await jobs[0];
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(
+      result?.candidates.find(({ aiCategory }) => aiCategory === 'COMMON_TASTE')
+        ?.aiReason,
+    ).toBe('공통 취향인 카페입니다.');
+    expect(result?.candidates.map(({ id }) => id)).not.toContain(
+      'public-business:distant',
+    );
+  });
+
+  it('잘못된 Gemini ID는 버리고 공급자 실패 시에도 거리 기준 후보를 유지한다', async () => {
+    vi.stubEnv('TMAP_TRANSIT_APP_KEY', 'test-tmap-key');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        url.includes('openapi.sk.com')
+          ? new Response(null, { status: 503 })
+          : Response.json({
+              candidates: [
+                {
+                  content: {
+                    parts: [
+                      {
+                        text: JSON.stringify([
+                          { id: '999', reason: '없는 후보' },
+                        ]),
+                      },
+                    ],
+                  },
+                },
+              ],
+            }),
+      ),
+    );
+    const result = await new SpaceRecommendationService().prepare(
+      'meeting',
+      inputs,
+    );
+    expect(result.status).toBe('PARTIAL');
+    expect(result.candidates[0]).toMatchObject({
+      aiCategory: 'MIDPOINT',
+      aiBasis: 'DISTANCE',
+    });
+    expect(result.candidates.map(({ aiReason }) => aiReason)).not.toContain(
+      '없는 후보',
+    );
+  });
+
+  it('모든 출발지의 경로를 확보하면 대중교통 시간으로 중간 지점을 표시한다', async () => {
+    vi.stubEnv('GEMINI_API_KEY', '');
+    vi.stubEnv('TMAP_TRANSIT_APP_KEY', 'test-tmap-key');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({
+          metaData: { plan: { itineraries: [{ totalTime: 900 }] } },
+        }),
+      ),
+    );
+    const result = await new SpaceRecommendationService().prepare(
+      'meeting',
+      inputs,
+    );
+    expect(result.candidates[0]).toMatchObject({
+      aiCategory: 'MIDPOINT',
+      aiBasis: 'TRANSIT_TIME',
+    });
+  });
+});

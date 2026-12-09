@@ -1,3 +1,6 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join as joinPath } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -6,6 +9,11 @@ import { AppModule } from '../src/app.module.js';
 import { RateLimitGuard } from '../src/common/guards/rate-limit.guard.js';
 import { PrismaService } from '../src/db/prisma.service.js';
 import { SpaceCollectingGateway } from '../src/modules/space/space-collecting.gateway.js';
+import { SpaceRecommendationService } from '../src/modules/space/space-recommendation.service.js';
+import {
+  recommendationInputVersion,
+  type PreparedRecommendations,
+} from '../src/modules/space/space-recommendation.entity.js';
 import { AUTO_VOTING_DELAY_MS } from '../src/modules/space/space-share.entity.js';
 import { SpaceVotingService } from '../src/modules/space/space-voting.service.js';
 import { setupApp } from '../src/setup-app.js';
@@ -27,6 +35,9 @@ describe.skipIf(!isLocalDb)('장소 후보 조회와 투표 시작 (e2e)', () =>
   let prisma: PrismaService;
   let votingService: SpaceVotingService;
   let gateway: SpaceCollectingGateway;
+  let recommendations: SpaceRecommendationService;
+  let catalogPath: string;
+  let catalogDirectory: string;
   const spaceIds: string[] = [];
 
   beforeAll(async () => {
@@ -40,15 +51,63 @@ describe.skipIf(!isLocalDb)('장소 후보 조회와 투표 시작 (e2e)', () =>
     prisma = module.get(PrismaService);
     votingService = module.get(SpaceVotingService);
     gateway = module.get(SpaceCollectingGateway);
+    recommendations = module.get(SpaceRecommendationService);
+    catalogDirectory = await mkdtemp(joinPath(tmpdir(), 'spec-004-'));
+    catalogPath = joinPath(catalogDirectory, 'catalog.json');
+    await writeFile(
+      catalogPath,
+      JSON.stringify({
+        stations: [
+          {
+            ...location,
+            id: 'public-station:test',
+            category: '지하철역',
+            subwayLine: '2호선',
+          },
+        ],
+        businesses: [
+          { ...proposedPlace, id: 'public-business:cafe', category: '카페' },
+          {
+            ...location,
+            id: 'public-business:restaurant',
+            name: '테스트 식당',
+            category: '한식',
+          },
+          {
+            ...location,
+            id: 'public-business:culture',
+            name: '테스트 문화시설',
+            category: '전시',
+          },
+          {
+            ...location,
+            id: 'public-business:far',
+            name: '먼 테스트 식당',
+            category: '한식',
+            latitude: 38,
+          },
+        ],
+      }),
+    );
   });
 
   afterEach(async () => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
     await prisma.space.deleteMany({
       where: { id: { in: spaceIds.splice(0) } },
     });
   });
-  afterAll(async () => app?.close());
+  afterAll(async () => {
+    await app?.close();
+    if (catalogDirectory) await rm(catalogDirectory, { recursive: true });
+  });
+
+  function enableRecommendations() {
+    vi.stubEnv('SPACE_RECOMMENDATION_CATALOG_PATH', catalogPath);
+    vi.stubEnv('GEMINI_API_KEY', '');
+    vi.stubEnv('TMAP_TRANSIT_APP_KEY', '');
+  }
 
   function cookie(headers: Record<string, unknown>): string {
     const cookies = headers['set-cookie'] as string[];
@@ -354,5 +413,130 @@ describe.skipIf(!isLocalDb)('장소 후보 조회와 투표 시작 (e2e)', () =>
       status: 'VOTING',
       sharedAt: null,
     });
+  });
+  it('직접 제안 없이 공공데이터 추천을 고정하고 시작 후 늦은 참가자에게 같은 후보를 제공한다', async () => {
+    enableRecommendations();
+    const host = await createSpace(2);
+    const member = await join(host.root);
+    await save(host.root, host.cookie).expect(200);
+    const saved = await save(host.root, member.cookie).expect(200);
+    expect(saved.body).toMatchObject({ meetingStatus: 'VOTING' });
+    const listForHost = await list(host.root, host.cookie).expect(200);
+    expect(listForHost.body).toMatchObject({
+      recommendationStatus: 'READY',
+      candidates: expect.arrayContaining([
+        expect.objectContaining({
+          sourceType: 'AI',
+          aiCategory: 'MIDPOINT',
+          aiBasis: 'DISTANCE',
+        }),
+        expect.objectContaining({
+          sourceType: 'AI',
+          aiCategory: 'COMMON_TASTE',
+          aiReason: expect.any(String),
+        }),
+        expect.objectContaining({ sourceType: 'AI', aiCategory: 'NEARBY' }),
+      ]),
+    });
+    const late = await join(host.root, '늦은 참가자');
+    expect((await list(host.root, late.cookie).expect(200)).body).toEqual(
+      listForHost.body,
+    );
+  });
+
+  it('48시간 자동 작업과 수동 시작이 겹쳐도 추천 후보를 한 번만 저장한다', async () => {
+    enableRecommendations();
+    const host = await createSpace();
+    const member = await join(host.root);
+    await save(host.root, host.cookie).expect(200);
+    await save(host.root, member.cookie).expect(200);
+    expect((await readMeeting(host.meetingId)).status).toBe('COLLECTING');
+    await setSharedAt(host.meetingId, 1_000);
+
+    const published = vi.spyOn(gateway, 'publishUpdated');
+    await Promise.all([
+      votingService.startEligibleMeetings(),
+      start(host.startPath, host.cookie).expect(200),
+    ]);
+    const meeting = await readMeeting(host.meetingId);
+    const candidates = await prisma.placeCandidate.findMany({
+      where: { meetingId: host.meetingId },
+    });
+    expect(meeting.status).toBe('VOTING');
+    expect(candidates).toHaveLength(3);
+    expect(meeting.votingCandidateIds).toEqual(
+      expect.arrayContaining(candidates.map(({ id }) => id)),
+    );
+    expect(
+      published.mock.calls.filter(
+        ([, trigger]) => trigger === 'voting_started',
+      ),
+    ).toHaveLength(1);
+  });
+
+  it('직접 제안과 겹친 추천은 직접 제안으로 유지하고 다른 후보로 채운다', async () => {
+    enableRecommendations();
+    const host = await createSpace(2);
+    const member = await join(host.root);
+    await save(host.root, host.cookie, proposedPlace).expect(200);
+    await save(host.root, member.cookie).expect(200);
+    const result = await list(host.root, member.cookie).expect(200);
+    const { candidates } = result.body as {
+      candidates: { name: string; sourceType: string }[];
+    };
+    expect(
+      candidates.filter((item) => item.name === proposedPlace.name),
+    ).toEqual([expect.objectContaining({ sourceType: 'USER' })]);
+    expect(candidates.filter((item) => item.sourceType === 'AI')).toHaveLength(
+      3,
+    );
+  });
+
+  it('추천 준비 중 입력 변경은 이전 입력의 후보를 고정하지 않는다', async () => {
+    const host = await createSpace();
+    const member = await join(host.root);
+    await save(host.root, host.cookie, proposedPlace).expect(200);
+    await save(host.root, member.cookie).expect(200);
+    enableRecommendations();
+    let resolvePreparation!: (result: PreparedRecommendations) => void;
+    let notifyStarted!: () => void;
+    const started = new Promise<void>((resolve) => {
+      notifyStarted = resolve;
+    });
+    const prepare = vi
+      .spyOn(recommendations, 'prepare')
+      .mockImplementationOnce((_, inputs) => {
+        return new Promise<PreparedRecommendations>((resolve) => {
+          resolvePreparation = (result) =>
+            resolve({
+              ...result,
+              inputVersion: recommendationInputVersion(inputs),
+            });
+          notifyStarted();
+        });
+      });
+    const starting = start(host.startPath, host.cookie).then(
+      (response) => response,
+    );
+    await started;
+    await request(app.getHttpServer())
+      .put(`${host.root}/my-input`)
+      .set('Cookie', member.cookie)
+      .send({
+        startingPoint: { ...location, latitude: 37.51 },
+        tastes: ['맛집', '카페', '야경'],
+      })
+      .expect(200);
+    resolvePreparation({
+      inputVersion: '',
+      candidates: [],
+      status: 'UNAVAILABLE',
+    });
+    const response = await starting;
+    expect(response.status).toBe(409);
+    expect(response.body).toMatchObject({ code: 'VOTING_INPUT_CHANGED' });
+    expect((await readMeeting(host.meetingId)).status).toBe('COLLECTING');
+    expect(prepare).toHaveBeenCalledTimes(2);
+    await start(host.startPath, host.cookie).expect(200);
   });
 });

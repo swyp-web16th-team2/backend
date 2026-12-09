@@ -96,10 +96,13 @@ export class SpaceVotingController {
       meetingStatus: result.meetingStatus,
       votingStartedAt: result.votingStartedAt?.toISOString() ?? null,
       votingSelectionLimit: result.votingSelectionLimit,
+      recommendationStatus: result.recommendationStatus,
       candidates: result.candidates.map((candidate) => ({
         id: candidate.id,
         sourceType: candidate.sourceType,
         aiCategory: candidate.aiCategory,
+        aiReason: candidate.aiReason,
+        aiBasis: candidate.aiBasis,
         name: candidate.name,
         category: candidate.category,
         address: candidate.address,
@@ -122,7 +125,7 @@ export class SpaceVotingController {
   @ApiOperation({
     summary: '모임장이 투표 시작',
     description:
-      '최신 회차의 입력 완료자가 2명 이상이고 후보가 1개 이상이면 시작합니다. 요청 본문은 없습니다. 진행 중인 투표에 재요청하면 최초 시작 시각을 반환합니다. 서버는 설정 인원 전원 입력 완료 시 자동 시작하며, 최초 공유 48시간 이후에는 완료자 2명 이상일 때 시작합니다. 48시간 시점에 완료자가 부족하면 다음 입력 완료 시 재평가합니다. 후보가 0개면 입력 수집을 유지하며, 후보 추가 시 재평가합니다. 시간 경과는 서버가 30초 주기로 확인합니다.',
+      '최신 회차의 입력 완료자가 2명 이상이고 후보가 1개 이상이면 시작합니다. 요청 본문은 없습니다. 진행 중인 투표에 재요청하면 최초 시작 시각을 반환합니다. 서버는 설정 인원 전원 입력 완료 시 자동 시작하며, 최초 공유 48시간 이후에는 완료자 2명 이상일 때 시작합니다. 48시간 시점에 완료자가 부족하면 다음 입력 완료 시 재평가합니다. 후보가 0개면 입력 수집을 유지하며, 후보 추가 시 재평가합니다. 시간 경과는 서버가 30초 주기로 확인합니다. 추천이 진행 중이면 최대 5초 기다린 뒤 확보한 후보를 고정합니다.',
   })
   @ApiOkResponse({
     type: SpaceVotingStartResponseDto,
@@ -171,6 +174,14 @@ export class SpaceVotingController {
         value: {
           code: 'VOTING_NOT_ENOUGH_COMPLETED_INPUTS',
           message: '입력을 완료한 사람이 2명 이상이어야 합니다.',
+        },
+      },
+      inputChanged: {
+        summary: '추천 준비 중 입력 변경',
+        value: {
+          code: 'VOTING_INPUT_CHANGED',
+          message:
+            '모임원 입력이 바뀌었습니다. 투표 시작을 다시 요청해 주세요.',
         },
       },
       noCandidates: {
