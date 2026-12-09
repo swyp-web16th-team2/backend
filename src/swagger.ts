@@ -272,6 +272,7 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
 - **모임 개설**: (선택) \`GET /api/nicknames/random\` · \`POST /api/uploads/profile-photo\` → \`POST /api/spaces\` (세션 쿠키 발급, 기존 쿠키 미폐기) → (선택) \`GET /api/places/search\` → 내 입력 저장 \`PUT /api/spaces/:roomId/my-input\` → 카카오톡 공유 연동
 - **초대 링크 신규 참가**: \`GET /api/spaces/:roomId\`(초대장·\`isFull\`·상태 확인) → (선택) \`GET /api/nicknames/random?roomId=:roomId\` · \`POST /api/uploads/profile-photo\` → \`POST /api/spaces/:roomId/profiles\` (기존 세션 폐기 후 새 쿠키 발급) → (선택) \`GET /api/places/search\` → \`PUT /api/spaces/:roomId/my-input\`
 - **기존 모임원 PIN 재입장**: \`GET /api/spaces/:roomId/profiles\`(프로필 목록 선택) → \`POST /api/spaces/:roomId/session\`(PIN 검증·기존 세션 폐기 후 새 쿠키 발급, 정원·상태 무관 허용) → \`GET /api/spaces/:roomId/my-input\` (참고: 입력 **수정** \`PUT\`은 \`COLLECTING\`에서만 허용)
+- **후보 조회 및 투표 시작 (SW2-132)**: 모임원은 \`GET /api/spaces/:roomId/candidates\`로 현재 후보를 조회합니다. 모임장은 \`POST /api/spaces/:roomId/meetings/:meetingId/voting/start\`로 최신 회차의 투표를 시작할 수 있습니다. \`meeting:collecting:updated\` 수신 시 \`GET /inputs\`의 \`meetingStatus\`를 확인하고 \`VOTING\`이면 고정된 후보 목록을 조회하세요.
 - **취향 수집 대기 현황**: \`GET /api/spaces/:roomId/inputs\`(완료 멤버 목록·출발지·\`canStartVoting\`·타이머 기준 시각 조회) + Socket.IO \`meeting:collecting:subscribe\`로 \`meeting:collecting:updated\` 수신 시 \`GET /inputs\` 재조회
 - **프로필 · 모임 설정 수정**: 내 닉네임·사진 변경 \`PATCH /api/me\` (사진 삭제는 \`photoUrl: null\`), 모임장 전용 공간명·모임명·일시 변경 \`PATCH /api/spaces/:roomId\`
 - **새 모임(회차) 추가**: 기존 모임 공간에서 직전 모임 확정(\`CONFIRMED\`) 또는 종료(\`ENDED\`) 후 모임장 전용 \`POST /api/spaces/:roomId/meetings\` → 기존 멤버/세션 유지 상태로 새 \`COLLECTING\` 회차 시작 → \`PUT /api/spaces/:roomId/my-input\` 및 초대 공유 진행
@@ -372,14 +373,14 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
 
 ### 5-2. 취향 수집 대기 화면 실시간 갱신 (\`meeting:collecting:*\`)
 
-취향 수집 대기 화면에서 모임원이 투표 시작 전(\`COLLECTING\` 상태)에 출발지·취향·장소 제안 입력을 완료·수정(\`PUT /api/spaces/:roomId/my-input\`)하면 구독 중인 클라이언트에 경량 갱신 신호가 전달됩니다. 신규 참가(\`POST /api/spaces/:roomId/profiles\`)·설정 수정(\`PATCH /api/spaces/:roomId\`)·새 모임 추가(\`POST /api/spaces/:roomId/meetings\`)나 투표 시작 이후(\`VOTING\` 이상) 상태에서는 발행되지 않으며, DB 커밋이 끝난 뒤에만 발행되므로 실패·롤백된 요청은 푸시되지 않습니다.
+취향 수집 대기 화면에서 모임원이 투표 시작 전(\`COLLECTING\` 상태)에 출발지·취향·장소 제안 입력을 완료·수정(\`PUT /api/spaces/:roomId/my-input\`)하거나 투표가 시작(\`POST /api/spaces/:roomId/meetings/:meetingId/voting/start\` 또는 48시간 경과 자동 시작)되면 구독 중인 클라이언트에 경량 갱신 신호가 전달됩니다. 신규 참가(\`POST /api/spaces/:roomId/profiles\`)·설정 수정(\`PATCH /api/spaces/:roomId\`)·새 모임 추가(\`POST /api/spaces/:roomId/meetings\`) 시에는 발행되지 않으며, DB 커밋이 끝난 뒤에만 발행되므로 실패·롤백된 요청은 푸시되지 않습니다.
 
 - **중요 — 상세 데이터는 재조회**: \`swyp_session\` 쿠키는 \`Path=/api\` 전용이라 \`/socket.io\` 핸드셰이크에 전달되지 않습니다. 그래서 출발지명·\`isMe\` 같은 개인화·상세 정보는 소켓 payload에 싣지 않고 집계 수치만 보냅니다. **이벤트를 받으면 \`GET /api/spaces/:roomId/inputs\`를 다시 호출해 화면을 갱신하세요.**
 - **연결 & 권장 순서**:
   1. \`socket.on('meeting:collecting:updated', handler)\` 리스너 먼저 등록
   2. API 서버 루트(\`path: '/socket.io'\`)로 연결
   3. \`meeting:collecting:subscribe\`에 **문자열 \`roomId\`(UUID)** emit 후 ack 확인: \`{ subscribed: true, spaceId }\` (UUID 형식 오류이거나 존재하지 않는 공간이면 \`{ subscribed: false }\`. 세션·멤버십은 확인하지 않음)
-- **수신 이벤트 (\`meeting:collecting:updated\`)**: \`trigger\`는 \`input_updated\`(입력 완료·수정) 단일 값입니다. 여러 요청이 겹치면 순서가 바뀌어 도착할 수 있으므로 수치를 그대로 믿기보다 **재조회 트리거로만 사용**하고 핸들러는 멱등하게 처리하세요.
+- **수신 이벤트 (\`meeting:collecting:updated\`)**: \`trigger\`는 \`input_updated\`(입력 완료·수정) | \`voting_started\`(수동 또는 기한 경과로 투표 시작)입니다. 여러 요청이 겹치면 순서가 바뀌어 도착할 수 있으므로 수치를 그대로 믿기보다 **재조회 트리거로만 사용**하고 핸들러는 멱등하게 처리하세요.
   \`\`\`json
   {
     "spaceId": "550e8400-e29b-41d4-a716-446655440000",
@@ -402,7 +403,7 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
     expectedMembers: number;
     currentMembers: number;
     completedMembers: number;
-    trigger: 'input_updated';
+    trigger: 'input_updated' | 'voting_started';
     updatedAt: string;
   }
 

@@ -6,6 +6,9 @@ import { SpaceCollectingGateway } from './space-collecting.gateway.js';
 import { SpaceHistoryController } from './space-history.controller.js';
 import { SpaceHistoryRepository } from './space-history.repository.js';
 import { SpaceHistoryService } from './space-history.service.js';
+import { SpaceHomeController } from './space-home.controller.js';
+import { SpaceHomeRepository } from './space-home.repository.js';
+import { SpaceHomeService } from './space-home.service.js';
 import { SpaceInputsController } from './space-inputs.controller.js';
 import { SpaceInputsRepository } from './space-inputs.repository.js';
 import { SpaceInputsService } from './space-inputs.service.js';
@@ -25,6 +28,9 @@ import { SpaceShareRepository } from './space-share.repository.js';
 import { SpaceShareService } from './space-share.service.js';
 import { SpaceRepository } from './space.repository.js';
 import { SpaceService } from './space.service.js';
+import { SpaceVotingController } from './space-voting.controller.js';
+import { SpaceVotingRepository } from './space-voting.repository.js';
+import { SpaceVotingService } from './space-voting.service.js';
 
 @Module({
   imports: [AuthModule],
@@ -32,10 +38,12 @@ import { SpaceService } from './space.service.js';
     SpaceController,
     SpaceNicknameController,
     SpaceMyInputController,
+    SpaceVotingController,
     SpaceInputsController,
     SpaceMeetingsController,
     SpaceHistoryController,
     SpaceShareController,
+    SpaceHomeController,
     SpaceSettingsController,
   ],
   providers: [
@@ -44,6 +52,8 @@ import { SpaceService } from './space.service.js';
     SpaceNicknameService,
     SpaceMyInputRepository,
     SpaceMyInputService,
+    SpaceVotingRepository,
+    SpaceVotingService,
     SpaceInputsRepository,
     SpaceInputsService,
     SpaceMeetingsRepository,
@@ -52,6 +62,8 @@ import { SpaceService } from './space.service.js';
     SpaceHistoryService,
     SpaceShareRepository,
     SpaceShareService,
+    SpaceHomeRepository,
+    SpaceHomeService,
     SpaceSettingsRepository,
     SpaceSettingsService,
     SpaceCollectingGateway,

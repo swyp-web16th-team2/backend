@@ -3,7 +3,10 @@ import type { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapt
 import { Inject, Injectable } from '@nestjs/common';
 import type { PrismaService } from '../../db/prisma.service.js';
 import type { MeetingStatusValue } from '../auth/auth.entity.js';
-import type { SpaceInputsSnapshot } from './space-inputs.entity.js';
+import {
+  COMPLETED_INPUT_FILTER,
+  type SpaceInputsSnapshot,
+} from './space-inputs.entity.js';
 
 @Injectable()
 export class SpaceInputsRepository {
@@ -34,11 +37,7 @@ export class SpaceInputsRepository {
           },
         },
         participantInputs: {
-          where: {
-            startingPointCompletedAt: { not: null },
-            tasteCompletedAt: { not: null },
-            placeProposalCompletedAt: { not: null },
-          },
+          where: COMPLETED_INPUT_FILTER,
           select: {
             profileId: true,
             startingPointName: true,

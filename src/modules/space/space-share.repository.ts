@@ -5,6 +5,7 @@ import { AppException } from '../../common/exceptions/app.exception.js';
 import type { PrismaService } from '../../db/prisma.service.js';
 import type { MeetingStatusValue } from '../auth/auth.entity.js';
 import type { CollectingSnapshot } from './space-collecting.entity.js';
+import { COMPLETED_INPUT_FILTER } from './space-inputs.entity.js';
 import {
   computeVotingAutoStartAt,
   type RecordSpaceShareCommand,
@@ -39,9 +40,9 @@ export class SpaceShareRepository {
     const meeting = await this.txHost.tx.meeting.findFirst({
       where: { spaceId },
       orderBy: { createdAt: 'desc' },
-      select: { id: true, status: true, expectedMembers: true },
+      select: { id: true, expectedMembers: true },
     });
-    if (!meeting || meeting.status !== 'COLLECTING') {
+    if (!meeting) {
       return null;
     }
 
@@ -50,9 +51,7 @@ export class SpaceShareRepository {
       this.txHost.tx.meetingParticipantInput.count({
         where: {
           meetingId: meeting.id,
-          startingPointCompletedAt: { not: null },
-          tasteCompletedAt: { not: null },
-          placeProposalCompletedAt: { not: null },
+          ...COMPLETED_INPUT_FILTER,
         },
       }),
     ]);
