@@ -4,6 +4,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { PrismaService } from '../../db/prisma.service.js';
 import {
   toMeetingVotingState,
+  toSessionMeetingInputStatus,
   type AuthenticatedSession,
   type MeetingStatusValue,
 } from './auth.entity.js';
@@ -107,13 +108,7 @@ export class SessionRepository {
             sharedAt: meeting.sharedAt,
             votingAutoStartAt: computeVotingAutoStartAt(meeting.sharedAt),
             ...toMeetingVotingState(meeting),
-            myInput: {
-              startingPointCompleted:
-                myInputRow?.startingPointCompletedAt != null,
-              tasteCompleted: myInputRow?.tasteCompletedAt != null,
-              placeProposalCompleted:
-                myInputRow?.placeProposalCompletedAt != null,
-            },
+            myInput: toSessionMeetingInputStatus(myInputRow),
           }
         : null,
     };

@@ -68,7 +68,8 @@ export class SpaceInputsResponseDto {
   completedMembers!: number;
 
   @ApiProperty({
-    description: '`completedMembers >= 2`인 인원 조건을 표시. 수동 시작 API에서 모임장 권한·현재 상태·후보도 검사',
+    description:
+      '`completedMembers >= 2`인 인원 조건을 표시. 수동 시작 API에서 모임장 권한·현재 상태·후보도 검사',
   })
   canStartVoting!: boolean;
 

@@ -21,7 +21,6 @@ import type {
   SpaceInvitationInfo,
   SpaceProfilesResult,
 } from './space.entity.js';
-import type { SpaceCollectingGateway } from './space-collecting.gateway.js';
 import type { SpaceRepository } from './space.repository.js';
 import { SpaceService } from './space.service.js';
 
@@ -73,18 +72,15 @@ function makeSpaceService() {
   const spaceRepo = createMockSpaceRepository();
   const sessionService = createMockSessionService();
   const pinAttemptLimiter = createMockPinAttemptLimiter();
-  const publishUpdated = vi.fn().mockResolvedValue(undefined);
   const service = new SpaceService(
     spaceRepo as unknown as SpaceRepository,
     sessionService as unknown as SessionService,
     pinAttemptLimiter as unknown as PinAttemptLimiter,
-    { publishUpdated } as unknown as SpaceCollectingGateway,
   );
   return {
     spaceRepo,
     sessionService,
     pinAttemptLimiter,
-    publishUpdated,
     service,
   };
 }
@@ -212,8 +208,7 @@ describe('SpaceService', () => {
   });
 
   it('joinSpace는 새 모임원을 참가시키고 기존 세션 폐기 후 새 세션을 발급한다', async () => {
-    const { spaceRepo, sessionService, publishUpdated, service } =
-      makeSpaceService();
+    const { spaceRepo, sessionService, service } = makeSpaceService();
     spaceRepo.lockSpaceAndJoinMember.mockResolvedValue({
       spaceId: 'space-1',
       spaceName: '강남번개',
@@ -259,7 +254,6 @@ describe('SpaceService', () => {
       'profile-2',
     );
     expect(res.session.rawToken).toBe('joined-token');
-    expect(publishUpdated).toHaveBeenCalledWith('space-1', 'member_joined');
   });
 
   it('loginToSpace는 PIN 검증 성공 시 실패 카운터를 비우고 세션을 발급한다', async () => {
@@ -287,6 +281,11 @@ describe('SpaceService', () => {
           sharedAt: new Date('2026-12-07T06:00:00.000Z'),
           votingAutoStartAt: new Date('2026-12-09T06:00:00.000Z'),
           ...votingState('CONFIRMED'),
+          myInput: {
+            startingPointCompleted: true,
+            tasteCompleted: true,
+            placeProposalCompleted: true,
+          },
         },
       },
     };
@@ -313,6 +312,11 @@ describe('SpaceService', () => {
     );
     expect(sessionService.revokeByRawToken).toHaveBeenCalledWith('old-token');
     expect(result.session.rawToken).toBe('rejoin-token');
+    expect(result.meeting.myInput).toEqual({
+      startingPointCompleted: true,
+      tasteCompleted: true,
+      placeProposalCompleted: true,
+    });
   });
 
   it('loginToSpace는 PIN이 틀리거나 프로필이 없으면 clearFailures 없이 401 INVALID_PIN을 던진다', async () => {
@@ -336,6 +340,11 @@ describe('SpaceService', () => {
           currentMembers: 2,
           status: 'COLLECTING',
           ...votingState('COLLECTING'),
+          myInput: {
+            startingPointCompleted: false,
+            tasteCompleted: false,
+            placeProposalCompleted: false,
+          },
         },
       },
     });

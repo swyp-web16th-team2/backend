@@ -119,7 +119,7 @@ describe('Swagger 설정 (e2e)', () => {
       });
     });
 
-    it('모든 엔드포인트의 에러 스키마·통신 실패 가이드·DTO/요청 메타데이터 및 23개 operation 계약이 일관되게 생성된다', async () => {
+    it('모든 엔드포인트의 에러 스키마·통신 실패 가이드·DTO/요청 메타데이터 및 25개 operation 계약이 일관되게 생성된다', async () => {
       const res = await request(app.getHttpServer())
         .get('/api/docs-json')
         .expect(200);
@@ -204,6 +204,8 @@ describe('Swagger 설정 (e2e)', () => {
       expect(schemas.ErrorResponseDto).toBeDefined();
       expect(schemas.ErrorDetailDto).toBeDefined();
       expect(schemas.MeMeetingDto).toBeDefined();
+      expect(schemas.LoginSpaceResponseDto).toBeDefined();
+      expect(schemas.LoginSpaceMeetingDto).toBeDefined();
       expect(schemas.MyInputStartingPointDto).toBeDefined();
       expect(schemas.MyInputProposedPlaceDto).toBeDefined();
 
@@ -286,6 +288,7 @@ describe('Swagger 설정 (e2e)', () => {
       for (const [dtoName, propNames] of [
         ['MeMeetingDto', ['expectedMembers', 'currentMembers']],
         ['SpaceMeetingSummaryDto', ['expectedMembers', 'currentMembers']],
+        ['LoginSpaceMeetingDto', ['expectedMembers', 'currentMembers']],
         ['SpaceInvitationMeetingDto', ['expectedMembers', 'currentMembers']],
         ['MeetingInputProgressDto', ['expectedMembers', 'completedMembers']],
         ['SpaceHistoryItemDto', ['expectedMembers', 'participantCount']],
@@ -303,6 +306,7 @@ describe('Swagger 설정 (e2e)', () => {
       for (const dtoName of [
         'MeMeetingDto',
         'SpaceMeetingSummaryDto',
+        'LoginSpaceMeetingDto',
         'SpaceInvitationMeetingDto',
       ]) {
         const dtoProps = (
@@ -661,6 +665,60 @@ describe('Swagger 설정 (e2e)', () => {
             'INTERNAL_SERVER_ERROR',
           ],
           rateLimit: 20,
+          setsCookieOnSuccess: true,
+          authProtected: true,
+        },
+        {
+          path: '/api/spaces/{roomId}/home',
+          method: 'get',
+          expectedStatuses: [
+            '200',
+            '400',
+            '401',
+            '403',
+            '404',
+            '429',
+            '500',
+            '503',
+          ],
+          expectedErrorCodes: [
+            'VALIDATION_ERROR',
+            'UNAUTHENTICATED',
+            'SPACE_ACCESS_DENIED',
+            'MEETING_NOT_FOUND',
+            'TOO_MANY_REQUESTS',
+            'INTERNAL_SERVER_ERROR',
+          ],
+          rateLimit: 60,
+          setsCookieOnSuccess: true,
+          authProtected: true,
+        },
+        {
+          path: '/api/spaces/{roomId}/meetings/{meetingId}/end',
+          method: 'post',
+          expectedStatuses: [
+            '200',
+            '400',
+            '401',
+            '403',
+            '404',
+            '409',
+            '429',
+            '500',
+            '503',
+          ],
+          expectedErrorCodes: [
+            'VALIDATION_ERROR',
+            'UNAUTHENTICATED',
+            'SPACE_ACCESS_DENIED',
+            'HOST_ONLY_ACTION',
+            'MEETING_NOT_FOUND',
+            'MEETING_NOT_CONFIRMED',
+            'MEETING_NOT_FINISHED',
+            'TOO_MANY_REQUESTS',
+            'INTERNAL_SERVER_ERROR',
+          ],
+          rateLimit: 10,
           setsCookieOnSuccess: true,
           authProtected: true,
         },

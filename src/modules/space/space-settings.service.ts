@@ -5,26 +5,18 @@ import type {
   SpaceSettingsResult,
   UpdateSpaceSettingsCommand,
 } from './space-settings.entity.js';
-import { SpaceCollectingGateway } from './space-collecting.gateway.js';
 import { SpaceSettingsRepository } from './space-settings.repository.js';
 
 @Injectable()
 export class SpaceSettingsService {
   constructor(
     private readonly spaceSettingsRepository: SpaceSettingsRepository,
-    private readonly collectingGateway: SpaceCollectingGateway,
   ) {}
 
   async updateSettings(
     command: UpdateSpaceSettingsCommand,
   ): Promise<SpaceSettingsResult> {
-    const result = await this.persistSettings(command);
-    // 커밋 이후에만 발행해 롤백된 수정이 푸시되지 않게 한다.
-    await this.collectingGateway.publishUpdated(
-      command.spaceId,
-      'settings_updated',
-    );
-    return result;
+    return this.persistSettings(command);
   }
 
   @Transactional()

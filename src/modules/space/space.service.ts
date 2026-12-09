@@ -9,11 +9,11 @@ import type {
   CreateSpaceCommand,
   JoinSpaceCommand,
   LoginSpaceCommand,
+  LoginSpaceResult,
   MemberAuthCandidate,
   SpaceInvitationInfo,
   SpaceProfilesResult,
 } from './space.entity.js';
-import { SpaceCollectingGateway } from './space-collecting.gateway.js';
 import { SpaceRepository } from './space.repository.js';
 
 @Injectable()
@@ -22,7 +22,6 @@ export class SpaceService {
     private readonly spaceRepository: SpaceRepository,
     private readonly sessionService: SessionService,
     private readonly pinAttemptLimiter: PinAttemptLimiter,
-    private readonly collectingGateway: SpaceCollectingGateway,
   ) {}
 
   async createSpace(command: CreateSpaceCommand): Promise<CreatedSpaceResult> {
@@ -86,13 +85,7 @@ export class SpaceService {
 
   async joinSpace(command: JoinSpaceCommand): Promise<CreatedSpaceResult> {
     const pinHash = await hashPin(command.pin);
-    const joined = await this.persistJoinedMember(command, pinHash);
-    // 커밋 이후에만 발행해 롤백된 참가가 푸시되지 않게 한다.
-    await this.collectingGateway.publishUpdated(
-      joined.spaceId,
-      'member_joined',
-    );
-    return joined;
+    return this.persistJoinedMember(command, pinHash);
   }
 
   @Transactional()
@@ -124,7 +117,7 @@ export class SpaceService {
     };
   }
 
-  async loginToSpace(command: LoginSpaceCommand): Promise<CreatedSpaceResult> {
+  async loginToSpace(command: LoginSpaceCommand): Promise<LoginSpaceResult> {
     // verifyPin(scrypt) 실행 전에 시도를 원자적으로 먼저 차감해 동시 요청 레이스를 차단한다.
     await this.pinAttemptLimiter.consumeAttempt(
       command.roomId,
@@ -175,7 +168,7 @@ export class SpaceService {
   async issueMemberLoginSession(
     member: MemberAuthCandidate,
     previousSessionToken?: string,
-  ): Promise<CreatedSpaceResult> {
+  ): Promise<LoginSpaceResult> {
     if (previousSessionToken) {
       await this.sessionService.revokeByRawToken(previousSessionToken);
     }

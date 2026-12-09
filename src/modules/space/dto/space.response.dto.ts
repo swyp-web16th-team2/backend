@@ -4,6 +4,7 @@ import {
   MEETING_STATUS_VALUES,
   type MeetingStatusValue,
 } from '../../auth/auth.entity.js';
+import { MeMeetingInputStatusDto } from '../../auth/dto/me.response.dto.js';
 import { MeetingVotingStateDto } from '../../auth/dto/meeting-voting-state.dto.js';
 
 export class SpaceMeetingSummaryDto extends MeetingVotingStateDto {
@@ -134,6 +135,24 @@ export class CreateSpaceResponseDto {
     description: '현재 세션이 발급된 참여자 프로필 정보',
   })
   profile!: SpaceHostProfileDto;
+}
+
+export class LoginSpaceMeetingDto extends SpaceMeetingSummaryDto {
+  @ApiProperty({
+    type: MeMeetingInputStatusDto,
+    description:
+      '재입장한 사용자의 최신 모임 입력 단계별 완료 상태 (3개 필드 모두 `true`이면 취향 수집 완료)',
+  })
+  myInput!: MeMeetingInputStatusDto;
+}
+
+export class LoginSpaceResponseDto extends CreateSpaceResponseDto {
+  @ApiProperty({
+    type: LoginSpaceMeetingDto,
+    description:
+      '모임 공간의 최신 모임 회차 요약 정보 및 재입장 사용자의 입력 완료 상태',
+  })
+  declare meeting: LoginSpaceMeetingDto;
 }
 
 export class SpaceInvitationMeetingDto extends SpaceMeetingSummaryDto {

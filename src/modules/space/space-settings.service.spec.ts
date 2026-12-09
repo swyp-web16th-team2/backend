@@ -16,7 +16,6 @@ import {
   AppException,
   type ErrorResponseBody,
 } from '../../common/exceptions/app.exception.js';
-import type { SpaceCollectingGateway } from './space-collecting.gateway.js';
 import type { SpaceSettingsRepository } from './space-settings.repository.js';
 import { SpaceSettingsService } from './space-settings.service.js';
 
@@ -35,11 +34,9 @@ describe('SpaceSettingsService', () => {
       },
     }));
 
-    const publishUpdated = vi.fn();
-    const service = new SpaceSettingsService(
-      { updateSpaceSettings } as unknown as SpaceSettingsRepository,
-      { publishUpdated } as unknown as SpaceCollectingGateway,
-    );
+    const service = new SpaceSettingsService({
+      updateSpaceSettings,
+    } as unknown as SpaceSettingsRepository);
 
     const scheduledAt = new Date('2026-12-25T18:00:00.000Z');
     const result = await service.updateSettings({
@@ -61,16 +58,13 @@ describe('SpaceSettingsService', () => {
     });
     expect(result.spaceName).toBe('새공간명');
     expect(result.meeting?.name).toBe('송년회');
-    expect(publishUpdated).toHaveBeenCalledWith('space-1', 'settings_updated');
   });
 
   it('모임장이 아니면 repository를 부르지 않고 403 HOST_ONLY_ACTION을 던진다', async () => {
     const updateSpaceSettings = vi.fn();
-    const publishUpdated = vi.fn();
-    const service = new SpaceSettingsService(
-      { updateSpaceSettings } as unknown as SpaceSettingsRepository,
-      { publishUpdated } as unknown as SpaceCollectingGateway,
-    );
+    const service = new SpaceSettingsService({
+      updateSpaceSettings,
+    } as unknown as SpaceSettingsRepository);
 
     try {
       await service.updateSettings({
@@ -89,6 +83,5 @@ describe('SpaceSettingsService', () => {
       );
     }
     expect(updateSpaceSettings).not.toHaveBeenCalled();
-    expect(publishUpdated).not.toHaveBeenCalled();
   });
 });

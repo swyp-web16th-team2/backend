@@ -56,7 +56,9 @@ export class SpaceMyInputRepository {
     command: UpsertMyInputCommand,
   ): Promise<MyInputResult> {
     // 동일 모임 회차의 후보 생성·고아 후보 정리·완료 인원 집계를 직렬화하기 위해 최신 모임 행을 잠근다.
-    const [lockedMeeting] = await this.txHost.tx.$queryRaw<Array<{ id: string }>>`
+    const [lockedMeeting] = await this.txHost.tx.$queryRaw<
+      Array<{ id: string }>
+    >`
       SELECT id
       FROM "meeting"
       WHERE space_id = ${command.spaceId}::uuid
