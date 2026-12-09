@@ -12,6 +12,7 @@ import {
 } from '../../common/guards/rate-limit.guard.js';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import {
+  ApiErrorResponse,
   ApiInternalServerErrorDocResponse,
   ApiMaskedServerErrorResponse,
   ApiRateLimitErrorResponse,
@@ -99,10 +100,16 @@ export class PlaceController {
   @ApiSessionUnauthorizedResponse()
   @ApiRateLimitErrorResponse({ limit: 60 })
   @ApiInternalServerErrorDocResponse()
-  @ApiMaskedServerErrorResponse(
-    502,
-    '카카오 로컬 검색 API 호출 실패 또는 5초 타임아웃. HTTP 상태는 502이지만 5xx 마스킹 정책에 따라 본문 `code`는 `INTERNAL_SERVER_ERROR`로 내려옵니다.',
-  )
+  @ApiErrorResponse({
+    status: 502,
+    description:
+      '카카오 로컬 검색 API 호출 실패 또는 5초 타임아웃 (`EXTERNAL_API_UNAVAILABLE`). 외부 API 장애는 5xx 마스킹 예외라 code·message가 그대로 내려옵니다. 화면은 공통 에러 화면을 그대로 써도 됩니다.',
+    example: {
+      code: 'EXTERNAL_API_UNAVAILABLE',
+      message:
+        '외부 지도 검색 서비스 호출에 실패했습니다. 잠시 후 다시 시도해 주세요.',
+    },
+  })
   @ApiMaskedServerErrorResponse(
     503,
     '카카오 로컬 검색 API 키(`KAKAO_REST_API_KEY`) 누락 또는 세션 쿠키 설정(`SESSION_COOKIE_SAME_SITE`) 오류. HTTP 상태는 503이지만 5xx 마스킹 정책에 따라 본문 `code`는 `INTERNAL_SERVER_ERROR`로 내려옵니다.',
@@ -181,10 +188,16 @@ export class PlaceController {
   @ApiSessionUnauthorizedResponse()
   @ApiRateLimitErrorResponse({ limit: 30 })
   @ApiInternalServerErrorDocResponse()
-  @ApiMaskedServerErrorResponse(
-    502,
-    '카카오 로컬 카테고리 검색 API 호출 실패 또는 5초 타임아웃. HTTP 상태는 502이지만 5xx 마스킹 정책에 따라 본문 `code`는 `INTERNAL_SERVER_ERROR`로 내려옵니다.',
-  )
+  @ApiErrorResponse({
+    status: 502,
+    description:
+      '카카오 로컬 카테고리 검색 API 호출 실패 또는 5초 타임아웃 (`EXTERNAL_API_UNAVAILABLE`). 외부 API 장애는 5xx 마스킹 예외라 code·message가 그대로 내려옵니다. 화면은 공통 에러 화면을 그대로 써도 됩니다.',
+    example: {
+      code: 'EXTERNAL_API_UNAVAILABLE',
+      message:
+        '외부 지도 검색 서비스 호출에 실패했습니다. 잠시 후 다시 시도해 주세요.',
+    },
+  })
   @ApiMaskedServerErrorResponse(
     503,
     '카카오 로컬 검색 API 키(`KAKAO_REST_API_KEY`) 누락 또는 세션 쿠키 설정(`SESSION_COOKIE_SAME_SITE`) 오류. HTTP 상태는 503이지만 5xx 마스킹 정책에 따라 본문 `code`는 `INTERNAL_SERVER_ERROR`로 내려옵니다.',

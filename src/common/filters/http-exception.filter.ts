@@ -28,6 +28,15 @@ const DEFAULT_ERROR_CODES: Record<number, string> = {
   [HttpStatus.SERVICE_UNAVAILABLE]: 'SERVICE_UNAVAILABLE',
 };
 
+/**
+ * 5xx 마스킹의 예외. 외부 서비스(카카오 등) 장애는 우리 서버 내부 정보가 아니고,
+ * 프론트가 "서버 오류"와 구분해 해당 영역에만 안내를 띄울 수 있도록 code·message를 그대로 내려준다.
+ * 설정 누락(503)이나 예상치 못한 오류는 계속 가린다. 다른 외부 장애 코드도 필요하면 여기에 추가한다.
+ */
+export const UNMASKED_SERVER_ERROR_CODES: ReadonlySet<string> = new Set([
+  'EXTERNAL_API_UNAVAILABLE',
+]);
+
 const INTERNAL_ERROR_BODY: ErrorResponseBody = {
   code: 'INTERNAL_SERVER_ERROR',
   message: '일시적인 오류가 발생했습니다.',
@@ -100,6 +109,20 @@ export class HttpExceptionFilter implements ExceptionFilter {
           `${request?.method ?? 'UNKNOWN'} ${targetUrl} -> ${status}`,
           exception.stack ?? exception.message,
         );
+        if (
+          exception instanceof AppException &&
+          isRecord(rawResponse) &&
+          typeof rawResponse.code === 'string' &&
+          typeof rawResponse.message === 'string' &&
+          UNMASKED_SERVER_ERROR_CODES.has(rawResponse.code)
+        ) {
+          const body: ErrorResponseBody = {
+            code: rawResponse.code,
+            message: rawResponse.message,
+          };
+          response.status(status).json(body);
+          return;
+        }
         response.status(status).json(INTERNAL_ERROR_BODY);
         return;
       }

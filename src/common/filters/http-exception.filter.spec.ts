@@ -124,6 +124,54 @@ describe('HttpExceptionFilter', () => {
     }
   });
 
+  it('외부 API 장애(EXTERNAL_API_UNAVAILABLE) AppException은 5xx여도 code·message를 그대로 내려준다', () => {
+    const errorSpy = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+    const { host, status, json } = createHost('/api/places/nearby', 'GET');
+
+    filter.catch(
+      new AppException(
+        HttpStatus.BAD_GATEWAY,
+        'EXTERNAL_API_UNAVAILABLE',
+        '외부 지도 검색 서비스 호출에 실패했습니다. 잠시 후 다시 시도해 주세요.',
+      ),
+      host,
+    );
+
+    expect(status).toHaveBeenCalledWith(502);
+    expect(json).toHaveBeenCalledWith({
+      code: 'EXTERNAL_API_UNAVAILABLE',
+      message:
+        '외부 지도 검색 서비스 호출에 실패했습니다. 잠시 후 다시 시도해 주세요.',
+    });
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('허용 목록에 없는 5xx AppException(설정 누락 등)과 같은 코드를 쓴 일반 HttpException은 계속 가린다', () => {
+    vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const cases: HttpException[] = [
+      new AppException(
+        HttpStatus.SERVICE_UNAVAILABLE,
+        'KAKAO_REST_API_KEY_NOT_CONFIGURED',
+        '장소 검색 API 키가 설정되지 않았습니다.',
+      ),
+      new HttpException(
+        { code: 'EXTERNAL_API_UNAVAILABLE', message: 'secret upstream body' },
+        502,
+      ),
+    ];
+
+    for (const err of cases) {
+      const { host, json } = createHost('/api/places/search', 'GET');
+      filter.catch(err, host);
+      expect(json).toHaveBeenCalledWith({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: '일시적인 오류가 발생했습니다.',
+      });
+    }
+  });
+
   it('5xx HttpException 및 AppException도 로그만 남기고 내부 메시지를 숨긴다', () => {
     const errorSpy = vi
       .spyOn(Logger.prototype, 'error')
