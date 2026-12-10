@@ -106,7 +106,7 @@ describe.skipIf(!isLocalDb)('장소 후보 조회와 투표 시작 (e2e)', () =>
   function enableRecommendations() {
     vi.stubEnv('SPACE_RECOMMENDATION_CATALOG_PATH', catalogPath);
     vi.stubEnv('GEMINI_API_KEY', '');
-    vi.stubEnv('TMAP_TRANSIT_APP_KEY', '');
+    vi.stubEnv('KAKAO_REST_API_KEY', '');
   }
 
   function cookie(headers: Record<string, unknown>): string {

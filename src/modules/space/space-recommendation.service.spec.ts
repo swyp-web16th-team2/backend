@@ -60,7 +60,7 @@ describe('장소 추천 공급자 연동', () => {
     );
     vi.stubEnv('SPACE_RECOMMENDATION_CATALOG_PATH', path);
     vi.stubEnv('GEMINI_API_KEY', 'test-key');
-    vi.stubEnv('TMAP_TRANSIT_APP_KEY', '');
+    vi.stubEnv('KAKAO_REST_API_KEY', '');
   });
 
   afterEach(async () => {
@@ -109,11 +109,11 @@ describe('장소 추천 공급자 연동', () => {
   });
 
   it('잘못된 Gemini ID는 버리고 공급자 실패 시에도 거리 기준 후보를 유지한다', async () => {
-    vi.stubEnv('TMAP_TRANSIT_APP_KEY', 'test-tmap-key');
+    vi.stubEnv('KAKAO_REST_API_KEY', 'test-kakao-key');
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string) =>
-        url.includes('openapi.sk.com')
+        url.includes('dapi.kakao.com')
           ? new Response(null, { status: 503 })
           : Response.json({
               candidates: [
@@ -148,22 +148,52 @@ describe('장소 추천 공급자 연동', () => {
 
   it('모든 출발지의 경로를 확보하면 대중교통 시간으로 중간 지점을 표시한다', async () => {
     vi.stubEnv('GEMINI_API_KEY', '');
-    vi.stubEnv('TMAP_TRANSIT_APP_KEY', 'test-tmap-key');
+    vi.stubEnv('KAKAO_REST_API_KEY', 'test-kakao-key');
+    const fetchMock = vi.fn(async (url: URL, options: RequestInit) => {
+      expect(url.origin + url.pathname).toBe(
+        'https://dapi.kakao.com/v2/routing/publictraffic',
+      );
+      expect(url.searchParams.get('start_x')).toBe('127');
+      expect(url.searchParams.get('end_y')).toBe('37.5');
+      expect(options.headers).toEqual({
+        Authorization: 'KakaoAK test-kakao-key',
+      });
+      return Response.json({
+        status: 'OK',
+        routes: [
+          { properties: { totalTime: 900 } },
+          { properties: { totalTime: 600 } },
+        ],
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const result = await new SpaceRecommendationService().prepare(
+      'meeting',
+      inputs,
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(result.candidates[0]).toMatchObject({
+      aiCategory: 'MIDPOINT',
+      aiBasis: 'TRANSIT_TIME',
+    });
+  });
+  it('HTTP 성공 응답이어도 출발지 하나의 경로가 없으면 거리 기준으로 돌아간다', async () => {
+    vi.stubEnv('GEMINI_API_KEY', '');
+    vi.stubEnv('KAKAO_REST_API_KEY', 'test-kakao-key');
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () =>
-        Response.json({
-          metaData: { plan: { itineraries: [{ totalTime: 900 }] } },
-        }),
+      vi.fn(async (url: URL) =>
+        Response.json(
+          url.searchParams.get('start_y') === '37.49'
+            ? { status: 'NO_RESULTS' }
+            : { status: 'OK', routes: [{ properties: { totalTime: 600 } }] },
+        ),
       ),
     );
     const result = await new SpaceRecommendationService().prepare(
       'meeting',
       inputs,
     );
-    expect(result.candidates[0]).toMatchObject({
-      aiCategory: 'MIDPOINT',
-      aiBasis: 'TRANSIT_TIME',
-    });
+    expect(result.candidates[0]).toMatchObject({ aiBasis: 'DISTANCE' });
   });
 });

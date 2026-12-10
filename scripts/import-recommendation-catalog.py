@@ -36,7 +36,11 @@ def location(row, lat_keys, lng_keys):
     return None
 
 
-def stations_from(path):
+def is_seoul(address):
+    return address.split(maxsplit=1)[0] in {"서울", "서울시", "서울특별시"} if address else False
+
+
+def stations_from(path, seoul_only=False):
     stations = {}
     stations_by_name = {}
     for row in read_rows(path):
@@ -44,7 +48,7 @@ def stations_from(path):
         address = text(row, "역사도로명주소", "역사도로명", "도로명주소", "역사소재지도로명주소", "역사도로명소재지")
         line = text(row, "노선명") or text(row, "노선번호")
         point = location(row, ("역위도", "역사위도", "위도"), ("역경도", "역사경도", "경도"))
-        if not name or not address or not point:
+        if not name or not address or not point or (seoul_only and not is_seoul(address)):
             continue
         lat, lng = point
         # 좌표 끝자리가 다른 노선별 환승역 행도 약 300m 안이면 합친다.
@@ -68,7 +72,7 @@ def stations_from(path):
     return list(stations.values())
 
 
-def businesses_from(paths):
+def businesses_from(paths, seoul_only=False):
     businesses = {}
     for path in paths:
         for row in read_rows(path):
@@ -77,7 +81,7 @@ def businesses_from(paths):
             address = text(row, "도로명주소", "지번주소")
             category = text(row, "상권업종소분류명", "표준산업분류명", "상권업종중분류명")
             point = location(row, ("위도",), ("경도",))
-            if not all((identity, name, address, category, point)):
+            if not all((identity, name, address, category, point)) or (seoul_only and not is_seoul(address)):
                 continue
             lat, lng = point
             businesses[identity] = {
@@ -114,9 +118,11 @@ def main():
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--sharded", action="store_true",
                         help="Write a new directory split into coordinate cells.")
+    parser.add_argument("--seoul-only", action="store_true",
+                        help="Keep station and business addresses in Seoul.")
     args = parser.parse_args()
-    stations = stations_from(args.stations)
-    businesses = businesses_from(args.businesses)
+    stations = stations_from(args.stations, args.seoul_only)
+    businesses = businesses_from(args.businesses, args.seoul_only)
     if not stations or not businesses:
         parser.error("No usable station or business records. Check CSV columns and coordinates.")
     if args.sharded:
