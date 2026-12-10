@@ -80,6 +80,7 @@ model Profile {
   sessions          Session[]
   participantInputs MeetingParticipantInput[]
   createdCandidates PlaceCandidate[]
+  ballots           MeetingBallot[]
 
   @@unique([id, spaceId])
   @@unique([spaceId, nickname])
@@ -113,7 +114,7 @@ model Meeting {
   status                MeetingStatus @default(COLLECTING)
   sharedAt              DateTime?     @map("shared_at") @db.Timestamptz(3)
   votingStartedAt       DateTime?     @map("voting_started_at") @db.Timestamptz(3)
-  /// 투표 시작 때 입력을 완료한 프로필. 전원 제출에 따른 마감의 기준이다.
+  /// 투표 시작 때 입력을 완료한 투표 대상 프로필.
   votingParticipantProfileIds String[] @default([]) @map("voting_participant_profile_ids") @db.Uuid
   /// 투표 시작 때 확정된 후보 ID 목록. 조회와 투표 제출에서 같은 목록을 사용한다.
   votingCandidateIds          String[] @default([]) @map("voting_candidate_ids") @db.Uuid
@@ -134,6 +135,7 @@ model Meeting {
 
   space              Space                     @relation(fields: [spaceId], references: [id], onDelete: Cascade)
   confirmedCandidate PlaceCandidate?           @relation("MeetingConfirmedCandidate", fields: [confirmedCandidateId, id], references: [id, meetingId], onDelete: NoAction)
+  ballots            MeetingBallot[]
   participantInputs  MeetingParticipantInput[]
   candidates         PlaceCandidate[]          @relation("MeetingCandidates")
 
@@ -142,6 +144,22 @@ model Meeting {
   @@index([spaceId, status])
   @@index([confirmedCandidateId])
   @@map("meeting")
+}
+
+/// 회차·모임원별 최신 투표.
+model MeetingBallot {
+  spaceId      String   @map("space_id") @db.Uuid
+  meetingId    String   @map("meeting_id") @db.Uuid
+  profileId    String   @map("profile_id") @db.Uuid
+  candidateIds String[] @map("candidate_ids") @db.Uuid
+  submittedAt  DateTime @map("submitted_at") @db.Timestamptz(3)
+
+  meeting Meeting @relation(fields: [meetingId, spaceId], references: [id, spaceId], onDelete: Cascade)
+  profile Profile @relation(fields: [profileId, spaceId], references: [id, spaceId], onDelete: Cascade)
+
+  @@id([meetingId, profileId])
+  @@index([profileId, spaceId])
+  @@map("meeting_ballot")
 }
 
 /// 모임 회차별 참여자의 출발 위치, 취향, 희망 장소 제안 상태.

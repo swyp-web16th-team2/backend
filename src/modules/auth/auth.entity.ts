@@ -1,3 +1,5 @@
+import { votingDeadline } from '../space/space-voting.entity.js';
+
 export const MEETING_STATUS_VALUES = [
   'COLLECTING',
   'VOTING',
@@ -11,7 +13,7 @@ export const MEETING_STATUS_SWAGGER_DESCRIPTION =
 
 /** 공유 URL 진입 라우팅 기준표 (초대장·내 정보 API 문서 공용) */
 export const SHARE_URL_ROUTING_DESCRIPTION =
-  '공유 URL 진입 라우팅 기준: `COLLECTING` → 초대장·입력 단계 / `VOTING` → 투표 페이지(추후 `myVoteCompleted=false`일 때만 이동, 개인 투표 여부는 FEAT-008 Vote 모델 구현 시 `GET /api/me`의 `meeting.myVoteCompleted`로 추가 예정) / `VOTE_CLOSED`·`CONFIRMED`·`ENDED`(`isVotingCompleted=true`) → 모임 홈 이동.';
+  '공유 URL 진입 라우팅 기준: `COLLECTING` → 초대장·입력 단계 / `VOTING` → 투표 페이지 / `VOTE_CLOSED` → 투표 결과 및 확정 대기 / `CONFIRMED`·`ENDED` → 모임 홈.';
 
 export type MeetingStatusValue = (typeof MEETING_STATUS_VALUES)[number];
 
@@ -42,7 +44,11 @@ export function toMeetingVotingState(meeting: {
       meeting.status as MeetingStatusValue,
     ),
     votingStartedAt: meeting.votingStartedAt,
-    votingEndsAt: meeting.votingEndsAt,
+    votingEndsAt:
+      meeting.votingEndsAt ??
+      (meeting.status === 'VOTING'
+        ? votingDeadline(meeting.votingStartedAt)
+        : null),
     votingEndedAt: meeting.votingEndedAt,
     confirmedAt: meeting.confirmedAt,
   };

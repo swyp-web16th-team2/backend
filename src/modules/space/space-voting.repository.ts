@@ -10,6 +10,7 @@ import {
 import { AUTO_VOTING_DELAY_MS } from './space-share.entity.js';
 import {
   canOpenVoting,
+  votingDeadline,
   type MeetingCandidates,
   type VotingStartResult,
   votingSelectionLimit,
@@ -83,6 +84,7 @@ export class SpaceVotingRepository {
   })
   async findLatestCandidates(
     spaceId: string,
+    profileId: string,
   ): Promise<MeetingCandidates | null> {
     const meeting = await this.txHost.tx.meeting.findFirst({
       where: { spaceId },
@@ -91,6 +93,8 @@ export class SpaceVotingRepository {
         id: true,
         status: true,
         votingStartedAt: true,
+        votingEndsAt: true,
+        ballots: { select: { profileId: true, candidateIds: true } },
         votingCandidateIds: true,
         votingSelectionLimit: true,
         recommendationStatus: true,
@@ -115,24 +119,44 @@ export class SpaceVotingRepository {
         },
       },
     });
+    const byId = new Map(
+      candidates.map((candidate) => [candidate.id, candidate]),
+    );
+    const orderedCandidates =
+      meeting.votingSelectionLimit === null
+        ? candidates
+        : meeting.votingCandidateIds.flatMap((id) => {
+            const candidate = byId.get(id);
+            return candidate ? [candidate] : [];
+          });
+    const votingEndsAt =
+      meeting.votingEndsAt ?? votingDeadline(meeting.votingStartedAt);
+    const submittedBallotCount = meeting.ballots.length;
     return {
       spaceId,
       meetingId: meeting.id,
       meetingStatus: meeting.status,
       votingStartedAt: meeting.votingStartedAt,
+      votingEndsAt,
+      myCandidateIds:
+        meeting.ballots.find((ballot) => ballot.profileId === profileId)
+          ?.candidateIds ?? [],
+      submittedBallotCount,
       votingSelectionLimit: meeting.votingSelectionLimit,
       recommendationStatus: meeting.recommendationStatus,
-      candidates: candidates.map(({ proposedByInputs, ...candidate }) => {
-        const proposerNicknames =
-          candidate.sourceType === 'USER'
-            ? proposedByInputs.map(({ profile }) => profile.nickname)
-            : [];
-        return {
-          ...candidate,
-          proposerNicknames,
-          proposerCount: proposerNicknames.length,
-        };
-      }),
+      candidates: orderedCandidates.map(
+        ({ proposedByInputs, ...candidate }) => {
+          const proposerNicknames =
+            candidate.sourceType === 'USER'
+              ? proposedByInputs.map(({ profile }) => profile.nickname)
+              : [];
+          return {
+            ...candidate,
+            proposerNicknames,
+            proposerCount: proposerNicknames.length,
+          };
+        },
+      ),
     };
   }
 
@@ -226,6 +250,7 @@ export class SpaceVotingRepository {
           expectedMembers: true,
           sharedAt: true,
           votingStartedAt: true,
+          votingEndsAt: true,
           space: { select: { ownerProfileId: true } },
         },
       }));
@@ -246,7 +271,12 @@ export class SpaceVotingRepository {
     }
     if (meeting.status !== 'COLLECTING') {
       if (meeting.status === 'VOTING') {
-        return { votingStartedAt: meeting.votingStartedAt, started: false };
+        return {
+          votingStartedAt: meeting.votingStartedAt,
+          votingEndsAt:
+            meeting.votingEndsAt ?? votingDeadline(meeting.votingStartedAt),
+          started: false,
+        };
       }
       if (!manual) return null;
       throw new AppException(
@@ -337,11 +367,13 @@ export class SpaceVotingRepository {
       );
     }
 
+    const votingEndsAt = votingDeadline(now);
     await tx.meeting.update({
       where: { id: meetingId },
       data: {
         status: 'VOTING',
         votingStartedAt: now,
+        votingEndsAt,
         recommendationStatus:
           prepared?.status === 'READY' && newCandidates.length < limit
             ? 'PARTIAL'
@@ -353,6 +385,97 @@ export class SpaceVotingRepository {
         votingSelectionLimit: votingSelectionLimit(candidates.length),
       },
     });
-    return { votingStartedAt: now, started: true };
+    return { votingStartedAt: now, votingEndsAt, started: true };
+  }
+  @Transactional<TransactionalAdapterPrisma<PrismaService>>({
+    isolationLevel: 'ReadCommitted',
+  })
+  async submitBallot(
+    spaceId: string,
+    meetingId: string,
+    profileId: string,
+    candidateIds: string[],
+  ) {
+    const meeting = await this.lockMeeting(spaceId, meetingId);
+    const now = new Date();
+    const deadline =
+      meeting.votingEndsAt ?? votingDeadline(meeting.votingStartedAt);
+    if (meeting.status !== 'VOTING' || (deadline !== null && now >= deadline)) {
+      throw new AppException(
+        HttpStatus.CONFLICT,
+        'VOTING_NOT_OPEN',
+        '투표를 제출할 수 있는 상태가 아닙니다.',
+      );
+    }
+
+    const tx = this.txHost.tx;
+    const profile = await tx.profile.findUnique({
+      where: { id_spaceId: { id: profileId, spaceId } },
+      select: { joinedAt: true },
+    });
+    if (
+      !profile ||
+      (!meeting.votingParticipantProfileIds.includes(profileId) &&
+        (meeting.votingStartedAt === null ||
+          profile.joinedAt < meeting.votingStartedAt))
+    ) {
+      throw new AppException(
+        HttpStatus.FORBIDDEN,
+        'VOTING_INELIGIBLE_MEMBER',
+        '이 회차의 투표 대상이 아닙니다.',
+      );
+    }
+
+    if (
+      meeting.votingSelectionLimit === null ||
+      meeting.votingCandidateIds.length === 0
+    ) {
+      throw new AppException(
+        HttpStatus.CONFLICT,
+        'VOTING_NO_CANDIDATES',
+        '투표할 후보가 없습니다.',
+      );
+    }
+    if (
+      candidateIds.length === 0 ||
+      candidateIds.length > meeting.votingSelectionLimit ||
+      new Set(candidateIds).size !== candidateIds.length ||
+      candidateIds.some((id) => !meeting.votingCandidateIds.includes(id))
+    ) {
+      throw new AppException(
+        HttpStatus.BAD_REQUEST,
+        'INVALID_VOTING_SELECTION',
+        '현재 회차의 후보를 선택 한도 내에서 중복 없이 선택해 주세요.',
+      );
+    }
+    return tx.meetingBallot.upsert({
+      where: { meetingId_profileId: { meetingId, profileId } },
+      create: { spaceId, meetingId, profileId, candidateIds, submittedAt: now },
+      update: { candidateIds, submittedAt: now },
+      select: { meetingId: true, candidateIds: true, submittedAt: true },
+    });
+  }
+
+  // 시작·입력 저장과 같은 회차 잠금을 사용한다. 상태와 표는 잠금 획득 후 읽는다.
+  private async lockMeeting(spaceId: string, meetingId: string) {
+    const tx = this.txHost.tx;
+    const [locked] = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM "meeting" WHERE id = ${meetingId}::uuid AND space_id = ${spaceId}::uuid FOR UPDATE
+    `;
+    const latest =
+      locked &&
+      (await tx.meeting.findFirst({
+        where: { spaceId },
+        orderBy: { createdAt: 'desc' },
+        include: { space: { select: { ownerProfileId: true } } },
+      }));
+    if (!latest || latest.id !== meetingId) {
+      throw new AppException(
+        HttpStatus.NOT_FOUND,
+        'MEETING_NOT_FOUND',
+        '현재 모임 회차를 찾을 수 없습니다.',
+      );
+    }
+    return latest;
   }
 }
