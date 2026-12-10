@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join as joinPath } from 'node:path';
@@ -15,6 +16,7 @@ import {
   type PreparedRecommendations,
 } from '../src/modules/space/space-recommendation.entity.js';
 import { AUTO_VOTING_DELAY_MS } from '../src/modules/space/space-share.entity.js';
+import { SpaceVotingRepository } from '../src/modules/space/space-voting.repository.js';
 import { SpaceVotingService } from '../src/modules/space/space-voting.service.js';
 import { setupApp } from '../src/setup-app.js';
 
@@ -34,6 +36,7 @@ describe.skipIf(!isLocalDb)('장소 후보 조회와 투표 시작 (e2e)', () =>
   let app: INestApplication<App>;
   let prisma: PrismaService;
   let votingService: SpaceVotingService;
+  let votingRepository: SpaceVotingRepository;
   let gateway: SpaceCollectingGateway;
   let recommendations: SpaceRecommendationService;
   let catalogPath: string;
@@ -50,6 +53,7 @@ describe.skipIf(!isLocalDb)('장소 후보 조회와 투표 시작 (e2e)', () =>
     await app.init();
     prisma = module.get(PrismaService);
     votingService = module.get(SpaceVotingService);
+    votingRepository = module.get(SpaceVotingRepository);
     gateway = module.get(SpaceCollectingGateway);
     recommendations = module.get(SpaceRecommendationService);
     catalogDirectory = await mkdtemp(joinPath(tmpdir(), 'spec-004-'));
@@ -454,12 +458,22 @@ describe.skipIf(!isLocalDb)('장소 후보 조회와 투표 시작 (e2e)', () =>
       sharedAt: null,
     });
   });
-  it('직접 제안 없이 공공데이터 추천을 고정하고 시작 후 늦은 참가자에게 같은 후보를 제공한다', async () => {
+  it('추천 후보 저장 트랜잭션이 5초를 넘어도 자동 시작하고 늦은 참가자에게 같은 후보를 제공한다', async () => {
     enableRecommendations();
     const host = await createSpace(2);
     const member = await join(host.root);
     await save(host.root, host.cookie).expect(200);
-    const saved = await save(host.root, member.cookie).expect(200);
+    const tryStart = votingRepository.tryStart.bind(votingRepository);
+    const slowStart = vi
+      .spyOn(votingRepository, 'tryStart')
+      .mockImplementationOnce(async (...args) => {
+        await delay(5_200);
+        return tryStart(...args);
+      });
+    const saved = await save(host.root, member.cookie)
+      .expect(200)
+      .then((response) => response)
+      .finally(() => slowStart.mockRestore());
     expect(saved.body).toMatchObject({ meetingStatus: 'VOTING' });
     const listForHost = await list(host.root, host.cookie).expect(200);
     expect(listForHost.body).toMatchObject({
@@ -484,7 +498,7 @@ describe.skipIf(!isLocalDb)('장소 후보 조회와 투표 시작 (e2e)', () =>
     expect((await list(host.root, late.cookie).expect(200)).body).toEqual(
       listForHost.body,
     );
-  });
+  }, 15_000);
 
   it('48시간 자동 작업과 수동 시작이 겹쳐도 추천 후보를 한 번만 저장한다', async () => {
     enableRecommendations();
