@@ -29,6 +29,7 @@ export interface MeetingCandidates {
   recommendationStatus: string | null;
   candidates: VotingPlaceCandidate[];
   votingEndedAt: Date | null;
+  confirmedCandidateId: string | null;
   myCandidateIds: string[];
   submittedBallotCount: number;
   allMembersVoted: boolean;

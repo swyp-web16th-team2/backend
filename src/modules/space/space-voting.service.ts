@@ -120,6 +120,23 @@ export class SpaceVotingService implements OnModuleInit, OnModuleDestroy {
     return result;
   }
 
+  async confirmPlace(
+    spaceId: string,
+    meetingId: string,
+    profileId: string,
+    candidateId: string,
+  ) {
+    const result = await this.repository.confirmPlace(
+      spaceId,
+      meetingId,
+      profileId,
+      candidateId,
+    );
+    if (result.changed)
+      await this.collectingGateway.publishUpdated(spaceId, 'place_confirmed');
+    return result;
+  }
+
   private async sweepVoting() {
     const results = await Promise.allSettled([
       this.startEligibleMeetings(),

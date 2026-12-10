@@ -581,7 +581,7 @@ describe.skipIf(!isLocalDb)('장소 후보 조회와 투표 시작 (e2e)', () =>
     expect(prepare).toHaveBeenCalledTimes(2);
     await start(host.startPath, host.cookie).expect(200);
   });
-  it('늦은 합류자의 투표와 최신 선택을 집계한다', async () => {
+  it('늦은 합류자의 투표와 최신 선택을 집계하고 공동 1위 중 한 곳만 확정한다', async () => {
     const host = await createSpace();
     const member = await join(host.root);
     const ineligible = await join(host.root, '입력 미완료');
@@ -615,6 +615,12 @@ describe.skipIf(!isLocalDb)('장소 후보 조회와 투표 시작 (e2e)', () =>
         .send({ candidateIds });
     const close = (session: string) =>
       request(app.getHttpServer()).post(`${root}/close`).set('Cookie', session);
+    const confirm = (session: string, candidateId: string) =>
+      request(app.getHttpServer())
+        .post(`${root}/confirm`)
+        .set('Cookie', session)
+        .send({ candidateId });
+
     const [first, second, third] = places.map(({ id }) => id) as [
       string,
       string,
@@ -667,6 +673,22 @@ describe.skipIf(!isLocalDb)('장소 후보 조회와 투표 시작 (e2e)', () =>
       ]),
     );
     await ballot(host.cookie, [third]).expect(409);
+    await confirm(late.cookie, first).expect(403);
+    await confirm(host.cookie, third).expect(400);
+    const confirmations = await Promise.all([
+      confirm(host.cookie, first).expect(200),
+      confirm(host.cookie, second).expect(200),
+    ]);
+    expect(confirmations[0].body).toEqual(confirmations[1].body);
+    const winner = confirmations[0].body.candidateId;
+    expect([first, second]).toContain(winner);
+    expect(
+      await prisma.meeting.findUnique({ where: { id: host.meetingId } }),
+    ).toMatchObject({
+      status: 'CONFIRMED',
+      confirmedCandidateId: winner,
+      confirmedPlaceName: places.find(({ id }) => id === winner)?.name,
+    });
   });
 
   it('마감 시각부터 제출을 거부하고 유효표가 없는 회차도 자동으로 마감한다', async () => {
@@ -697,10 +719,16 @@ describe.skipIf(!isLocalDb)('장소 후보 조회와 투표 시작 (e2e)', () =>
     const closed = await list(host.root, host.cookie).expect(200);
     expect(closed.body).toMatchObject({
       meetingStatus: 'VOTE_CLOSED',
+      confirmedCandidateId: null,
       result: {
         candidates: [{ candidateId, voteCount: 0 }],
         winningCandidateIds: [],
       },
     });
+    await request(app.getHttpServer())
+      .post(`${root}/confirm`)
+      .set('Cookie', host.cookie)
+      .send({ candidateId })
+      .expect(409);
   });
 });

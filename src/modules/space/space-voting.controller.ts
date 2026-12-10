@@ -42,6 +42,7 @@ import {
   SpaceCandidatesResponseDto,
   VotingBallotResponseDto,
   VotingCloseResponseDto,
+  VotingConfirmationResponseDto,
   SpaceVotingStartResponseDto,
 } from './dto/space-voting.response.dto.js';
 import { SpaceVotingService } from './space-voting.service.js';
@@ -51,6 +52,9 @@ const ballotSchema = z.strictObject({
     .array(z.uuid().transform((id) => id.toLowerCase()))
     .min(1)
     .max(3),
+});
+const confirmationSchema = z.strictObject({
+  candidateId: z.uuid().transform((id) => id.toLowerCase()),
 });
 const meetingIdSchema = z.uuid('올바른 모임 회차 ID(UUID)가 아닙니다.');
 
@@ -111,6 +115,7 @@ export class SpaceVotingController {
       votingStartedAt: result.votingStartedAt?.toISOString() ?? null,
       votingEndsAt: result.votingEndsAt?.toISOString() ?? null,
       votingEndedAt: result.votingEndedAt?.toISOString() ?? null,
+      confirmedCandidateId: result.confirmedCandidateId,
       myCandidateIds: result.myCandidateIds,
       submittedBallotCount: result.submittedBallotCount,
       allMembersVoted: result.allMembersVoted,
@@ -463,6 +468,132 @@ export class SpaceVotingController {
       meetingStatus,
       votingEndedAt: votingEndedAt.toISOString(),
       result,
+    };
+  }
+
+  @Post('meetings/:meetingId/voting/confirm')
+  @HttpCode(200)
+  @RateLimit({ keyPrefix: 'space-voting-confirm', limit: 30, windowMs: 60_000 })
+  @ApiOperation({
+    summary: '최신 모임 최종 장소 확정',
+    description:
+      '모임장만 마감된 투표의 1위 후보를 확정할 수 있습니다. 동률이면 공동 1위 중 하나를 선택합니다. 확정 후 재호출하면 첫 확정 결과를 반환합니다.',
+  })
+  @ApiParam({ name: 'meetingId', format: 'uuid' })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['candidateId'],
+      additionalProperties: false,
+      properties: {
+        candidateId: { type: 'string', format: 'uuid' },
+      },
+    },
+  })
+  @ApiOkResponse({
+    type: VotingConfirmationResponseDto,
+    headers: { ...SESSION_SET_COOKIE_HEADER, ...rateLimitSuccessHeaders(30) },
+  })
+  @ApiErrorResponse({
+    status: 400,
+    description: '요청 형식 오류 또는 1위가 아닌 후보 선택',
+    examples: {
+      validationError: {
+        summary: '요청 값 검증 실패',
+        value: {
+          code: 'VALIDATION_ERROR',
+          message: '입력값이 올바르지 않습니다.',
+          details: [
+            { field: 'candidateId', reason: '올바른 후보 ID가 필요합니다.' },
+          ],
+        },
+      },
+      malformedJson: {
+        summary: '잘못된 JSON 본문',
+        value: { code: 'BAD_REQUEST', message: '잘못된 JSON 본문입니다.' },
+      },
+      notWinner: {
+        summary: '1위가 아닌 후보 선택',
+        value: {
+          code: 'VOTING_CANDIDATE_NOT_WINNER',
+          message: '1위 후보만 확정할 수 있습니다.',
+        },
+      },
+    },
+  })
+  @ApiSessionUnauthorizedResponse()
+  @ApiErrorResponse({
+    status: 403,
+    description: '다른 모임 공간의 세션 또는 모임장이 아닌 모임원',
+    examples: {
+      spaceAccessDenied: {
+        summary: '다른 모임 공간의 세션',
+        value: {
+          code: 'SPACE_ACCESS_DENIED',
+          message: '해당 모임 공간에 속한 프로필이 아닙니다.',
+        },
+      },
+      hostOnly: {
+        summary: '모임장 권한 필요',
+        value: {
+          code: 'HOST_ONLY_ACTION',
+          message: '모임장만 수행할 수 있습니다.',
+        },
+      },
+    },
+  })
+  @ApiErrorResponse({
+    status: 404,
+    description: '현재 회차 없음',
+    example: {
+      code: 'MEETING_NOT_FOUND',
+      message: '현재 모임 회차를 찾을 수 없습니다.',
+    },
+  })
+  @ApiErrorResponse({
+    status: 409,
+    description: '투표 마감 전 또는 유효표 없음',
+    examples: {
+      votingNotClosed: {
+        summary: '투표가 아직 마감되지 않음',
+        value: {
+          code: 'VOTING_NOT_CLOSED',
+          message: '투표가 마감된 뒤 장소를 확정할 수 있습니다.',
+        },
+      },
+      noWinner: {
+        summary: '확정할 1위 후보 없음',
+        value: {
+          code: 'VOTING_NO_WINNER',
+          message: '유효한 투표가 없어 확정할 1위 후보가 없습니다.',
+        },
+      },
+    },
+  })
+  @ApiRateLimitErrorResponse({ limit: 30 })
+  @ApiInternalServerErrorDocResponse()
+  @ApiCookieConfigServiceUnavailableResponse()
+  async confirmPlace(
+    @Param('roomId', new ZodValidationPipe(roomIdParamSchema)) roomId: string,
+    @Param('meetingId', new ZodValidationPipe(meetingIdSchema))
+    meetingId: string,
+    @CurrentSession() session: AuthenticatedSession,
+    @Body(new ZodValidationPipe(confirmationSchema))
+    body: z.infer<typeof confirmationSchema>,
+  ): Promise<VotingConfirmationResponseDto> {
+    assertSpaceMembership(session, roomId);
+    const { meetingStatus, candidateId, confirmedAt } =
+      await this.votingService.confirmPlace(
+        roomId,
+        meetingId,
+        session.profile.id,
+        body.candidateId,
+      );
+    return {
+      meetingId,
+      meetingStatus,
+      candidateId,
+      confirmedAt: confirmedAt.toISOString(),
     };
   }
 }
