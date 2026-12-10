@@ -9,7 +9,6 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import { AppException } from '../../common/exceptions/app.exception.js';
-import type { PrismaService } from '../../db/prisma.service.js';
 import { databaseUrl } from '../../db/database-url.js';
 import { SpaceCollectingGateway } from './space-collecting.gateway.js';
 import { SpaceVotingRepository } from './space-voting.repository.js';
@@ -231,7 +230,7 @@ export class SpaceVotingService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  @Transactional<TransactionalAdapterPrisma<PrismaService>>({
+  @Transactional<TransactionalAdapterPrisma>({
     timeout: VOTING_START_TRANSACTION_TIMEOUT_MS,
   })
   async startInTransaction(
