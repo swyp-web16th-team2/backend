@@ -1,4 +1,4 @@
-FROM node:22-alpine AS build
+FROM node:22.24.0-alpine AS build
 # 이 이미지에는 pnpm이 없어서 corepack(Node에 들어 있음)으로 켠다. 버전은 package.json의 packageManager가 정한다.
 RUN corepack enable
 WORKDIR /app
@@ -10,7 +10,7 @@ COPY nest-cli.json tsconfig.json tsconfig.build.json ./
 COPY src ./src
 RUN pnpm run build
 
-FROM node:22-alpine
+FROM node:22.24.0-alpine
 ENV NODE_ENV=production
 RUN corepack enable
 WORKDIR /app
