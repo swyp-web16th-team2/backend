@@ -5,6 +5,8 @@ import { computeVotingAutoStartAt } from './space-share.entity.js';
 export interface VotingPlaceCandidate {
   id: string;
   sourceType: 'USER' | 'AI';
+  proposerNicknames: string[];
+  proposerCount: number;
   aiCategory: string | null;
   aiReason: string | null;
   aiBasis: string | null;

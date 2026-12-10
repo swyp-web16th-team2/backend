@@ -193,6 +193,46 @@ describe.skipIf(!isLocalDb)('장소 후보 조회와 투표 시작 (e2e)', () =>
     });
   }
 
+  it('같은 후보를 제안한 모임원만 집계하고, 변경 시 이전 제안자를 제외한다', async () => {
+    const host = await createSpace();
+    const member = await join(host.root);
+    await save(host.root, host.cookie, proposedPlace).expect(200);
+    await save(host.root, member.cookie, proposedPlace).expect(200);
+    expect(
+      (await list(host.root, member.cookie).expect(200)).body,
+    ).toMatchObject({
+      candidates: [
+        {
+          sourceType: 'USER',
+          proposerNicknames: ['모임장', '참가자'],
+          proposerCount: 2,
+        },
+      ],
+    });
+
+    await save(host.root, host.cookie).expect(200);
+    expect(
+      (await list(host.root, member.cookie).expect(200)).body,
+    ).toMatchObject({
+      candidates: [
+        { sourceType: 'USER', proposerNicknames: ['참가자'], proposerCount: 1 },
+      ],
+    });
+    await start(host.startPath, host.cookie).expect(200);
+    const late = await join(host.root, '늦은 참가자');
+    expect((await list(host.root, late.cookie).expect(200)).body).toMatchObject(
+      {
+        candidates: [
+          {
+            sourceType: 'USER',
+            proposerNicknames: ['참가자'],
+            proposerCount: 1,
+          },
+        ],
+      },
+    );
+  });
+
   it('후보 조회는 같은 공간의 세션만 허용하고 수동 시작은 최신 회차의 모임장만 허용한다', async () => {
     const host = await createSpace();
     const outsider = await createSpace();
@@ -427,6 +467,8 @@ describe.skipIf(!isLocalDb)('장소 후보 조회와 투표 시작 (e2e)', () =>
       candidates: expect.arrayContaining([
         expect.objectContaining({
           sourceType: 'AI',
+          proposerNicknames: [],
+          proposerCount: 0,
           aiCategory: 'MIDPOINT',
           aiBasis: 'DISTANCE',
         }),

@@ -212,7 +212,11 @@ describe('Swagger 설정 (e2e)', () => {
       expect(schemas.SpaceCandidatesResponseDto).toBeDefined();
       expect(schemas.SpaceVotingStartResponseDto).toBeDefined();
       expect(schemas.PlaceCandidateDto).toMatchObject({
-        properties: { sourceType: { enum: ['USER', 'AI'] } },
+        properties: {
+          sourceType: { enum: ['USER', 'AI'] },
+          proposerNicknames: { type: 'array', items: { type: 'string' } },
+          proposerCount: { type: 'integer', minimum: 0 },
+        },
       });
 
       const webhookResponseProps = (
