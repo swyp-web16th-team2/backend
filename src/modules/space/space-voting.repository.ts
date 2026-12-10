@@ -1,7 +1,9 @@
+import { randomUUID } from 'node:crypto';
 import { Transactional, TransactionHost } from '@nestjs-cls/transactional';
 import type { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-prisma';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { AppException } from '../../common/exceptions/app.exception.js';
+import type { Prisma } from '../../generated/prisma/client.js';
 import type { PrismaService } from '../../db/prisma.service.js';
 import {
   COMPLETED_INPUT_FILTER,
@@ -357,7 +359,9 @@ export class SpaceVotingRepository {
       orderBy: [...candidateOrder],
       select: candidateSelect,
     });
-    const newCandidates = [];
+    const newCandidates: (Prisma.PlaceCandidateCreateManyInput & {
+      id: string;
+    })[] = [];
     const usedCategories = new Set<string>();
     const limit = recommendationLimit(participants.length);
     for (const candidate of prepared?.candidates ?? []) {
@@ -375,28 +379,28 @@ export class SpaceVotingRepository {
         )
       )
         continue;
-      const created = await tx.placeCandidate.create({
-        data: {
-          meetingId,
-          sourceType: 'AI',
-          aiCategory: candidate.aiCategory,
-          aiReason: candidate.aiReason,
-          aiBasis: candidate.aiBasis,
-          externalPlaceId: candidate.id,
-          name: candidate.name,
-          address: candidate.address,
-          category: candidate.category,
-          subwayLine: candidate.subwayLine,
-          latitude: candidate.latitude,
-          longitude: candidate.longitude,
-        },
-        select: candidateSelect,
+      newCandidates.push({
+        id: randomUUID(),
+        meetingId,
+        sourceType: 'AI',
+        aiCategory: candidate.aiCategory,
+        aiReason: candidate.aiReason,
+        aiBasis: candidate.aiBasis,
+        externalPlaceId: candidate.id,
+        name: candidate.name,
+        address: candidate.address,
+        category: candidate.category,
+        subwayLine: candidate.subwayLine,
+        latitude: candidate.latitude,
+        longitude: candidate.longitude,
       });
-      newCandidates.push(created);
       usedCategories.add(candidate.aiCategory);
     }
-    candidates.push(...newCandidates);
-    if (candidates.length === 0) {
+    if (newCandidates.length) {
+      await tx.placeCandidate.createMany({ data: newCandidates });
+    }
+    const candidateIds = [...candidates, ...newCandidates].map(({ id }) => id);
+    if (candidateIds.length === 0) {
       if (!manual) return null;
       throw new AppException(
         HttpStatus.CONFLICT,
@@ -419,8 +423,8 @@ export class SpaceVotingRepository {
         votingParticipantProfileIds: participants.map(
           ({ profileId }) => profileId,
         ),
-        votingCandidateIds: candidates.map(({ id }) => id),
-        votingSelectionLimit: votingSelectionLimit(candidates.length),
+        votingCandidateIds: candidateIds,
+        votingSelectionLimit: votingSelectionLimit(candidateIds.length),
       },
     });
     return { votingStartedAt: now, votingEndsAt, started: true };

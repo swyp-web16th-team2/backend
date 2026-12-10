@@ -1,4 +1,5 @@
 import { Transactional } from '@nestjs-cls/transactional';
+import type { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-prisma';
 import {
   HttpStatus,
   Injectable,
@@ -8,6 +9,7 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import { AppException } from '../../common/exceptions/app.exception.js';
+import type { PrismaService } from '../../db/prisma.service.js';
 import { databaseUrl } from '../../db/database-url.js';
 import { SpaceCollectingGateway } from './space-collecting.gateway.js';
 import { SpaceVotingRepository } from './space-voting.repository.js';
@@ -19,6 +21,7 @@ import {
 } from './space-recommendation.entity.js';
 
 const VOTING_POLL_INTERVAL_MS = 30_000;
+const VOTING_START_TRANSACTION_TIMEOUT_MS = 15_000;
 
 @Injectable()
 export class SpaceVotingService implements OnModuleInit, OnModuleDestroy {
@@ -228,7 +231,9 @@ export class SpaceVotingService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  @Transactional()
+  @Transactional<TransactionalAdapterPrisma<PrismaService>>({
+    timeout: VOTING_START_TRANSACTION_TIMEOUT_MS,
+  })
   async startInTransaction(
     spaceId: string,
     meetingId: string,
