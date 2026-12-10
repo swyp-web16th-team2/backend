@@ -119,6 +119,22 @@ export class SpaceVotingStartResponseDto {
   votingEndsAt!: string | null;
 }
 
+export class VotingCandidateTotalDto {
+  @ApiProperty({ format: 'uuid' })
+  candidateId!: string;
+
+  @ApiProperty({ type: Number, minimum: 0 })
+  voteCount!: number;
+}
+
+export class VotingResultDto {
+  @ApiProperty({ type: [VotingCandidateTotalDto] })
+  candidates!: VotingCandidateTotalDto[];
+
+  @ApiProperty({ type: 'array', items: { type: 'string', format: 'uuid' } })
+  winningCandidateIds!: string[];
+}
+
 export class VotingBallotResponseDto {
   @ApiProperty({ format: 'uuid' })
   meetingId!: string;
@@ -128,6 +144,20 @@ export class VotingBallotResponseDto {
 
   @ApiProperty({ format: 'date-time' })
   submittedAt!: string;
+}
+
+export class VotingCloseResponseDto {
+  @ApiProperty({ format: 'uuid' })
+  meetingId!: string;
+
+  @ApiProperty({ enum: MEETING_STATUS_VALUES })
+  meetingStatus!: MeetingStatusValue;
+
+  @ApiProperty({ format: 'date-time' })
+  votingEndedAt!: string;
+
+  @ApiProperty({ type: VotingResultDto })
+  result!: VotingResultDto;
 }
 
 export class SpaceCandidatesResponseDto {
@@ -151,6 +181,9 @@ export class SpaceCandidatesResponseDto {
   })
   votingEndsAt!: string | null;
 
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  votingEndedAt!: string | null;
+
   @ApiProperty({
     type: 'array',
     items: { type: 'string', format: 'uuid' },
@@ -160,6 +193,25 @@ export class SpaceCandidatesResponseDto {
 
   @ApiProperty({ type: Number, description: '투표를 제출한 모임원 수' })
   submittedBallotCount!: number;
+
+  @ApiProperty({
+    type: Boolean,
+    description: '현재 공간 모임원 전원이 제출했는지 여부',
+  })
+  allMembersVoted!: boolean;
+
+  @ApiProperty({
+    type: Boolean,
+    description: '요청자가 모임장이며 현재 수동 마감할 수 있는지 여부',
+  })
+  canCloseVoting!: boolean;
+
+  @ApiProperty({
+    type: VotingResultDto,
+    nullable: true,
+    description: '마감 후 집계 결과',
+  })
+  result!: VotingResultDto | null;
 
   @ApiProperty({
     type: Number,

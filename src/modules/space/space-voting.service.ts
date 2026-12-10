@@ -18,7 +18,7 @@ import {
   type PreparedRecommendations,
 } from './space-recommendation.entity.js';
 
-const AUTO_START_POLL_INTERVAL_MS = 30_000;
+const VOTING_POLL_INTERVAL_MS = 30_000;
 
 @Injectable()
 export class SpaceVotingService implements OnModuleInit, OnModuleDestroy {
@@ -47,12 +47,12 @@ export class SpaceVotingService implements OnModuleInit, OnModuleDestroy {
     if (this.stopped) return;
     // 완료 후 다음 작업을 예약해 한 인스턴스 안에서 작업이 겹치지 않게 한다.
     this.timer = setTimeout(() => {
-      this.sweep = this.startEligibleMeetings()
+      this.sweep = this.sweepVoting()
         .catch((error: unknown) =>
-          this.logger.error('자동 투표 시작 작업 실패', error),
+          this.logger.error('자동 투표 상태 전환 작업 실패', error),
         )
         .finally(() => this.scheduleSweep());
-    }, AUTO_START_POLL_INTERVAL_MS);
+    }, VOTING_POLL_INTERVAL_MS);
     this.timer.unref();
   }
 
@@ -107,6 +107,43 @@ export class SpaceVotingService implements OnModuleInit, OnModuleDestroy {
     );
     await this.collectingGateway.publishUpdated(spaceId, 'ballot_updated');
     return ballot;
+  }
+
+  async closeManually(spaceId: string, meetingId: string, profileId: string) {
+    const result = await this.repository.closeVoting(
+      spaceId,
+      meetingId,
+      profileId,
+    );
+    if (result.changed)
+      await this.collectingGateway.publishUpdated(spaceId, 'voting_closed');
+    return result;
+  }
+
+  private async sweepVoting() {
+    const results = await Promise.allSettled([
+      this.startEligibleMeetings(),
+      this.closeExpiredMeetings(),
+    ]);
+    for (const result of results) {
+      if (result.status === 'rejected') {
+        this.logger.error('자동 투표 상태 전환 작업 실패', result.reason);
+      }
+    }
+  }
+
+  async closeExpiredMeetings(): Promise<void> {
+    const meetings = await this.repository.findAutoCloseMeetings(new Date());
+    for (const { spaceId, id } of meetings) {
+      if (this.stopped) return;
+      try {
+        const result = await this.repository.closeVoting(spaceId, id);
+        if (result?.changed)
+          await this.collectingGateway.publishUpdated(spaceId, 'voting_closed');
+      } catch (error) {
+        this.logger.error(`모임 ${id} 자동 투표 마감 실패`, error);
+      }
+    }
   }
 
   async startEligibleMeetings(): Promise<void> {

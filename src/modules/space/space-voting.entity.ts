@@ -28,8 +28,12 @@ export interface MeetingCandidates {
   votingSelectionLimit: number | null;
   recommendationStatus: string | null;
   candidates: VotingPlaceCandidate[];
+  votingEndedAt: Date | null;
   myCandidateIds: string[];
   submittedBallotCount: number;
+  allMembersVoted: boolean;
+  canCloseVoting: boolean;
+  result: ReturnType<typeof summarizeVoting> | null;
 }
 
 export interface VotingStartResult {
@@ -62,7 +66,30 @@ export function votingSelectionLimit(candidateCount: number): number {
 }
 
 const VOTING_DURATION_MS = 48 * 60 * 60 * 1000;
+export const MIN_BALLOTS_TO_CLOSE = 2;
 
 export function votingDeadline(startedAt: Date | null): Date | null {
   return startedAt && new Date(startedAt.getTime() + VOTING_DURATION_MS);
+}
+
+export function summarizeVoting(candidateIds: string[], totals: number[]) {
+  const highest = Math.max(0, ...totals);
+  return {
+    candidates: candidateIds.map((candidateId, index) => ({
+      candidateId,
+      voteCount: totals[index] ?? 0,
+    })),
+    winningCandidateIds:
+      highest === 0
+        ? []
+        : candidateIds.filter((_, index) => totals[index] === highest),
+  };
+}
+
+export interface VotingCloseResult {
+  changed: boolean;
+  meetingId: string;
+  meetingStatus: MeetingStatusValue;
+  votingEndedAt: Date;
+  result: ReturnType<typeof summarizeVoting>;
 }

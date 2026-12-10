@@ -41,6 +41,7 @@ import { roomIdParamSchema } from './dto/space-validation.js';
 import {
   SpaceCandidatesResponseDto,
   VotingBallotResponseDto,
+  VotingCloseResponseDto,
   SpaceVotingStartResponseDto,
 } from './dto/space-voting.response.dto.js';
 import { SpaceVotingService } from './space-voting.service.js';
@@ -109,8 +110,12 @@ export class SpaceVotingController {
       meetingStatus: result.meetingStatus,
       votingStartedAt: result.votingStartedAt?.toISOString() ?? null,
       votingEndsAt: result.votingEndsAt?.toISOString() ?? null,
+      votingEndedAt: result.votingEndedAt?.toISOString() ?? null,
       myCandidateIds: result.myCandidateIds,
       submittedBallotCount: result.submittedBallotCount,
+      allMembersVoted: result.allMembersVoted,
+      canCloseVoting: result.canCloseVoting,
+      result: result.result,
       votingSelectionLimit: result.votingSelectionLimit,
       recommendationStatus: result.recommendationStatus,
       candidates: result.candidates.map((candidate) => ({
@@ -368,5 +373,96 @@ export class SpaceVotingController {
       body.candidateIds,
     );
     return { ...ballot, submittedAt: ballot.submittedAt.toISOString() };
+  }
+
+  @Post('meetings/:meetingId/voting/close')
+  @HttpCode(200)
+  @RateLimit({ keyPrefix: 'space-voting-close', limit: 30, windowMs: 60_000 })
+  @ApiOperation({
+    summary: '최신 모임 투표 마감 및 집계',
+    description:
+      '모임장이 2명 이상의 모임원이 투표를 제출한 회차를 수동 마감합니다. 마감 시각이 경과한 경우 제출자 수와 관계없이 집계합니다. 재호출하면 기존 집계와 마감 시각을 반환합니다.',
+  })
+  @ApiParam({ name: 'meetingId', format: 'uuid' })
+  @ApiOkResponse({
+    type: VotingCloseResponseDto,
+    headers: { ...SESSION_SET_COOKIE_HEADER, ...rateLimitSuccessHeaders(30) },
+  })
+  @ApiValidationErrorResponse({
+    detailsExample: [
+      { field: '_root', reason: '요청 값이 올바르지 않습니다.' },
+    ],
+  })
+  @ApiSessionUnauthorizedResponse()
+  @ApiErrorResponse({
+    status: 403,
+    description: '다른 모임 공간의 세션 또는 모임장이 아닌 모임원',
+    examples: {
+      spaceAccessDenied: {
+        summary: '다른 모임 공간의 세션',
+        value: {
+          code: 'SPACE_ACCESS_DENIED',
+          message: '해당 모임 공간에 속한 프로필이 아닙니다.',
+        },
+      },
+      hostOnly: {
+        summary: '모임장 권한 필요',
+        value: {
+          code: 'HOST_ONLY_ACTION',
+          message: '모임장만 수행할 수 있습니다.',
+        },
+      },
+    },
+  })
+  @ApiErrorResponse({
+    status: 404,
+    description: '현재 회차 없음',
+    example: {
+      code: 'MEETING_NOT_FOUND',
+      message: '현재 모임 회차를 찾을 수 없습니다.',
+    },
+  })
+  @ApiErrorResponse({
+    status: 409,
+    description: '마감 불가',
+    examples: {
+      votingNotOpen: {
+        summary: '마감할 수 있는 투표 없음',
+        value: {
+          code: 'VOTING_NOT_OPEN',
+          message: '마감할 수 있는 투표가 없습니다.',
+        },
+      },
+      notEnoughBallots: {
+        summary: '투표 제출자 2명 미만',
+        value: {
+          code: 'VOTING_NOT_ENOUGH_BALLOTS',
+          message: '투표를 제출한 모임원이 2명 이상이어야 합니다.',
+        },
+      },
+    },
+  })
+  @ApiRateLimitErrorResponse({ limit: 30 })
+  @ApiInternalServerErrorDocResponse()
+  @ApiCookieConfigServiceUnavailableResponse()
+  async closeVoting(
+    @Param('roomId', new ZodValidationPipe(roomIdParamSchema)) roomId: string,
+    @Param('meetingId', new ZodValidationPipe(meetingIdSchema))
+    meetingId: string,
+    @CurrentSession() session: AuthenticatedSession,
+  ): Promise<VotingCloseResponseDto> {
+    assertSpaceMembership(session, roomId);
+    const { meetingStatus, votingEndedAt, result } =
+      await this.votingService.closeManually(
+        roomId,
+        meetingId,
+        session.profile.id,
+      );
+    return {
+      meetingId,
+      meetingStatus,
+      votingEndedAt: votingEndedAt.toISOString(),
+      result,
+    };
   }
 }
