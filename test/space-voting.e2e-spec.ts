@@ -500,6 +500,29 @@ describe.skipIf(!isLocalDb)('장소 후보 조회와 투표 시작 (e2e)', () =>
     );
   }, 15_000);
 
+  it('추천 준비가 5초를 넘어도 마지막 입력 요청에서 자동으로 투표를 시작한다', async () => {
+    enableRecommendations();
+    const host = await createSpace(2);
+    const member = await join(host.root);
+    await save(host.root, host.cookie).expect(200);
+
+    const prepare = recommendations.prepare.bind(recommendations);
+    const slowPreparation = vi
+      .spyOn(recommendations, 'prepare')
+      .mockImplementationOnce(async (...args) => {
+        await delay(5_200);
+        return prepare(...args);
+      });
+    try {
+      const saved = await save(host.root, member.cookie).expect(200);
+      expect(saved.body.meetingStatus).toBe('VOTING');
+      const result = await list(host.root, host.cookie).expect(200);
+      expect(result.body.candidates).toHaveLength(3);
+    } finally {
+      slowPreparation.mockRestore();
+    }
+  }, 15_000);
+
   it('48시간 자동 작업과 수동 시작이 겹쳐도 추천 후보를 한 번만 저장한다', async () => {
     enableRecommendations();
     const host = await createSpace();

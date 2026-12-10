@@ -14,10 +14,7 @@ import { SpaceCollectingGateway } from './space-collecting.gateway.js';
 import { SpaceVotingRepository } from './space-voting.repository.js';
 
 import { SpaceRecommendationService } from './space-recommendation.service.js';
-import {
-  recommendationInputVersion,
-  type PreparedRecommendations,
-} from './space-recommendation.entity.js';
+import type { PreparedRecommendations } from './space-recommendation.entity.js';
 
 const VOTING_POLL_INTERVAL_MS = 30_000;
 const VOTING_START_TRANSACTION_TIMEOUT_MS = 15_000;
@@ -206,28 +203,10 @@ export class SpaceVotingService implements OnModuleInit, OnModuleDestroy {
       return this.startInTransaction(spaceId, meetingId, hostProfileId);
     const preparation = service.prepare(meetingId, snapshot.inputs);
     if (!snapshot.eligible) return null;
-    const timeoutResult: PreparedRecommendations = {
-      inputVersion: recommendationInputVersion(snapshot.inputs),
-      candidates: [],
-      status: 'UNAVAILABLE',
-    };
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      const prepared = await Promise.race([
-        preparation,
-        new Promise<PreparedRecommendations>((resolve) => {
-          timer = setTimeout(resolve, 5_000, timeoutResult);
-        }),
-      ]);
-      return await this.startInTransaction(
-        spaceId,
-        meetingId,
-        hostProfileId,
-        prepared,
-      );
-    } finally {
-      clearTimeout(timer);
-    }
+    // 외부 API 제한은 추천 서비스에서 적용한다. 외부 호출이 끝날 때
+    // 준비 중인 카탈로그 후보를 빈 결과로 먼저 확정하지 않는다.
+    const prepared = await preparation;
+    return this.startInTransaction(spaceId, meetingId, hostProfileId, prepared);
   }
 
   @Transactional<TransactionalAdapterPrisma>({
