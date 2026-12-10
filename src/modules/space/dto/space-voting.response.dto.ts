@@ -160,6 +160,20 @@ export class VotingCloseResponseDto {
   result!: VotingResultDto;
 }
 
+export class VotingConfirmationResponseDto {
+  @ApiProperty({ format: 'uuid' })
+  meetingId!: string;
+
+  @ApiProperty({ enum: MEETING_STATUS_VALUES })
+  meetingStatus!: MeetingStatusValue;
+
+  @ApiProperty({ format: 'uuid' })
+  candidateId!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  confirmedAt!: string;
+}
+
 export class SpaceCandidatesResponseDto {
   @ApiProperty({ format: 'uuid' })
   spaceId!: string;
@@ -183,6 +197,9 @@ export class SpaceCandidatesResponseDto {
 
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   votingEndedAt!: string | null;
+
+  @ApiProperty({ type: String, format: 'uuid', nullable: true })
+  confirmedCandidateId!: string | null;
 
   @ApiProperty({
     type: 'array',

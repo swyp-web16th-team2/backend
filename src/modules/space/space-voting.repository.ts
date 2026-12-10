@@ -108,6 +108,7 @@ export class SpaceVotingRepository {
         votingStartedAt: true,
         votingEndsAt: true,
         votingEndedAt: true,
+        confirmedCandidateId: true,
         votingCandidateTotals: true,
         ballots: { select: { profileId: true, candidateIds: true } },
         space: {
@@ -160,6 +161,7 @@ export class SpaceVotingRepository {
       votingStartedAt: meeting.votingStartedAt,
       votingEndsAt,
       votingEndedAt: meeting.votingEndedAt,
+      confirmedCandidateId: meeting.confirmedCandidateId,
       myCandidateIds:
         meeting.ballots.find((ballot) => ballot.profileId === profileId)
           ?.candidateIds ?? [],
@@ -580,6 +582,79 @@ export class SpaceVotingRepository {
       meetingStatus: 'VOTE_CLOSED' as const,
       votingEndedAt: now,
       result: summarizeVoting(meeting.votingCandidateIds, totals),
+    };
+  }
+
+  @Transactional<TransactionalAdapterPrisma<PrismaService>>({
+    isolationLevel: 'ReadCommitted',
+  })
+  async confirmPlace(
+    spaceId: string,
+    meetingId: string,
+    hostProfileId: string,
+    candidateId: string,
+  ) {
+    const meeting = await this.lockMeeting(spaceId, meetingId);
+    assertVotingHost(meeting.space.ownerProfileId, hostProfileId);
+
+    if (meeting.confirmedAt && meeting.confirmedCandidateId) {
+      return {
+        changed: false,
+        meetingId,
+        meetingStatus: meeting.status,
+        candidateId: meeting.confirmedCandidateId,
+        confirmedAt: meeting.confirmedAt,
+      };
+    }
+    if (meeting.status !== 'VOTE_CLOSED') {
+      throw new AppException(
+        HttpStatus.CONFLICT,
+        'VOTING_NOT_CLOSED',
+        '투표가 마감된 뒤 장소를 확정할 수 있습니다.',
+      );
+    }
+    const { winningCandidateIds } = summarizeVoting(
+      meeting.votingCandidateIds,
+      meeting.votingCandidateTotals,
+    );
+    if (winningCandidateIds.length === 0) {
+      throw new AppException(
+        HttpStatus.CONFLICT,
+        'VOTING_NO_WINNER',
+        '유효한 투표가 없어 확정할 1위 후보가 없습니다.',
+      );
+    }
+    if (!winningCandidateIds.includes(candidateId)) {
+      throw new AppException(
+        HttpStatus.BAD_REQUEST,
+        'VOTING_CANDIDATE_NOT_WINNER',
+        '1위 후보만 확정할 수 있습니다.',
+      );
+    }
+    const tx = this.txHost.tx;
+    const candidate = await tx.placeCandidate.findUniqueOrThrow({
+      where: { id_meetingId: { id: candidateId, meetingId } },
+      select: { name: true, address: true, latitude: true, longitude: true },
+    });
+    const confirmedAt = new Date();
+    await tx.meeting.update({
+      where: { id: meetingId },
+      data: {
+        status: 'CONFIRMED',
+        confirmedAt,
+        confirmedCandidateId: candidateId,
+        confirmedPlaceName: candidate.name,
+        confirmedPlaceAddress: candidate.address,
+        confirmedPlaceLat: candidate.latitude,
+        confirmedPlaceLng: candidate.longitude,
+      },
+    });
+    return {
+      changed: true,
+      meetingId,
+      meetingStatus: 'CONFIRMED' as const,
+      candidateId,
+      confirmedAt,
     };
   }
 

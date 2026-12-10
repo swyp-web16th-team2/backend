@@ -169,7 +169,7 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
   | \`VOTE_CLOSED\` | \`true\` | 투표 결과 및 모임장 확정 대기 |
   | \`CONFIRMED\` · \`ENDED\` | \`true\` | 모임 홈 |
 
-  - 후보 조회(\`GET /api/spaces/:roomId/candidates\`)에서 내 최신 선택, 제출 인원, 수동 마감 가능 여부, 마감 후 집계를 제공합니다.
+  - 후보 조회(\`GET /api/spaces/:roomId/candidates\`)에서 내 최신 선택, 제출 인원, 수동 마감 가능 여부, 마감 후 집계 및 확정 후보 ID를 제공합니다.
   - \`votingStartedAt\` · \`votingEndsAt\` · \`votingEndedAt\` · \`confirmedAt\`은 UTC ISO 8601이며 해당 시점 전에는 \`null\`입니다.
 - **48시간 카운트다운 계산 규칙 (\`createdAt\` vs \`sharedAt\` vs \`votingAutoStartAt\`)**:
   - \`votingAutoStartAt\`은 모임장이 초대 링크를 처음 공유한 시각(\`sharedAt\`) + 48시간으로 서버가 계산해 내려주며, 공유 전에는 \`null\`입니다.
@@ -382,7 +382,7 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
   1. \`socket.on('meeting:collecting:updated', handler)\` 리스너 먼저 등록
   2. API 서버 루트(\`path: '/socket.io'\`)로 연결
   3. \`meeting:collecting:subscribe\`에 **문자열 \`roomId\`(UUID)** emit 후 ack 확인: \`{ subscribed: true, spaceId }\` (UUID 형식 오류이거나 존재하지 않는 공간이면 \`{ subscribed: false }\`. 세션·멤버십은 확인하지 않음)
-- **수신 이벤트 (\`meeting:collecting:updated\`)**: \`trigger\`는 \`input_updated\`(입력 완료·수정) 또는 \`voting_started\`(투표 시작), \`ballot_updated\`(투표 제출·변경), \`voting_closed\`(마감)입니다. 여러 요청이 겹치면 순서가 바뀌어 도착할 수 있으므로 이벤트는 **재조회 트리거로만 사용**하고 핸들러는 멱등하게 처리하세요.
+- **수신 이벤트 (\`meeting:collecting:updated\`)**: \`trigger\`는 \`input_updated\`(입력 완료·수정) 또는 \`voting_started\`(투표 시작), \`ballot_updated\`(투표 제출·변경), \`voting_closed\`(마감), \`place_confirmed\`(장소 확정)입니다. 여러 요청이 겹치면 순서가 바뀌어 도착할 수 있으므로 이벤트는 **재조회 트리거로만 사용**하고 핸들러는 멱등하게 처리하세요.
   \`\`\`json
   {
     "spaceId": "550e8400-e29b-41d4-a716-446655440000",
@@ -410,7 +410,7 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
     expectedMembers: number;
     currentMembers: number;
     completedMembers: number;
-    trigger: 'input_updated' | 'voting_started' | 'ballot_updated' | 'voting_closed';
+    trigger: 'input_updated' | 'voting_started' | 'ballot_updated' | 'voting_closed' | 'place_confirmed';
     updatedAt: string;
   }
 
