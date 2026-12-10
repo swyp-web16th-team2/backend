@@ -581,7 +581,7 @@ describe.skipIf(!isLocalDb)('장소 후보 조회와 투표 시작 (e2e)', () =>
     expect(prepare).toHaveBeenCalledTimes(2);
     await start(host.startPath, host.cookie).expect(200);
   });
-  it('늦은 합류자의 투표를 받아 모임원별 최신 선택을 조회한다', async () => {
+  it('늦은 합류자의 투표와 최신 선택을 집계한다', async () => {
     const host = await createSpace();
     const member = await join(host.root);
     const ineligible = await join(host.root, '입력 미완료');
@@ -613,6 +613,8 @@ describe.skipIf(!isLocalDb)('장소 후보 조회와 투표 시작 (e2e)', () =>
         .put(`${root}/ballot`)
         .set('Cookie', session)
         .send({ candidateIds });
+    const close = (session: string) =>
+      request(app.getHttpServer()).post(`${root}/close`).set('Cookie', session);
     const [first, second, third] = places.map(({ id }) => id) as [
       string,
       string,
@@ -631,18 +633,43 @@ describe.skipIf(!isLocalDb)('장소 후보 조회와 투표 시작 (e2e)', () =>
     await ballot(host.cookie, [first, second, third]).expect(400);
     await ballot(host.cookie, [foreign.id]).expect(400);
     await ballot(host.cookie, [first, third]).expect(200);
+    await close(host.cookie).expect(409);
     await ballot(host.cookie, [first, second]).expect(200);
     await ballot(late.cookie, [second, first]).expect(200);
+    await close(late.cookie).expect(403);
     expect((await list(host.root, host.cookie).expect(200)).body).toMatchObject(
       {
         meetingStatus: 'VOTING',
         myCandidateIds: [first, second],
         submittedBallotCount: 2,
+        canCloseVoting: true,
+        result: null,
       },
     );
+
+    const [closed, repeated, racingBallot] = await Promise.all([
+      close(host.cookie).expect(200),
+      close(host.cookie).expect(200),
+      ballot(member.cookie, [first, second]),
+    ]);
+    expect([200, 409]).toContain(racingBallot.status);
+    const winningVotes = racingBallot.status === 200 ? 3 : 2;
+    expect(closed.body).toEqual(repeated.body);
+    expect(closed.body.meetingStatus).toBe('VOTE_CLOSED');
+    expect(closed.body.result.winningCandidateIds).toEqual(
+      expect.arrayContaining([first, second]),
+    );
+    expect(closed.body.result.candidates).toEqual(
+      expect.arrayContaining([
+        { candidateId: first, voteCount: winningVotes },
+        { candidateId: second, voteCount: winningVotes },
+        { candidateId: third, voteCount: 0 },
+      ]),
+    );
+    await ballot(host.cookie, [third]).expect(409);
   });
 
-  it('마감 시각부터 투표 제출을 거부한다', async () => {
+  it('마감 시각부터 제출을 거부하고 유효표가 없는 회차도 자동으로 마감한다', async () => {
     const host = await createSpace();
     const member = await join(host.root);
     await save(host.root, host.cookie, proposedPlace).expect(200);
@@ -663,5 +690,17 @@ describe.skipIf(!isLocalDb)('장소 후보 조회와 투표 시작 (e2e)', () =>
       .set('Cookie', host.cookie)
       .send({ candidateIds: [candidateId] })
       .expect(409);
+    await Promise.all([
+      votingService.closeExpiredMeetings(),
+      votingService.closeExpiredMeetings(),
+    ]);
+    const closed = await list(host.root, host.cookie).expect(200);
+    expect(closed.body).toMatchObject({
+      meetingStatus: 'VOTE_CLOSED',
+      result: {
+        candidates: [{ candidateId, voteCount: 0 }],
+        winningCandidateIds: [],
+      },
+    });
   });
 });

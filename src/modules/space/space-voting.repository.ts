@@ -10,8 +10,11 @@ import {
 import { AUTO_VOTING_DELAY_MS } from './space-share.entity.js';
 import {
   canOpenVoting,
+  MIN_BALLOTS_TO_CLOSE,
+  summarizeVoting,
   votingDeadline,
   type MeetingCandidates,
+  type VotingCloseResult,
   type VotingStartResult,
   votingSelectionLimit,
 } from './space-voting.entity.js';
@@ -68,6 +71,16 @@ const candidateSelect = {
   externalPlaceId: true,
 } as const;
 
+function assertVotingHost(ownerProfileId: string | null, profileId: string) {
+  if (ownerProfileId !== profileId) {
+    throw new AppException(
+      HttpStatus.FORBIDDEN,
+      'HOST_ONLY_ACTION',
+      '모임장만 수행할 수 있습니다.',
+    );
+  }
+}
+
 const candidateOrder = [{ createdAt: 'asc' }, { id: 'asc' }] as const;
 
 @Injectable()
@@ -94,7 +107,15 @@ export class SpaceVotingRepository {
         status: true,
         votingStartedAt: true,
         votingEndsAt: true,
+        votingEndedAt: true,
+        votingCandidateTotals: true,
         ballots: { select: { profileId: true, candidateIds: true } },
+        space: {
+          select: {
+            ownerProfileId: true,
+            _count: { select: { profiles: true } },
+          },
+        },
         votingCandidateIds: true,
         votingSelectionLimit: true,
         recommendationStatus: true,
@@ -138,10 +159,25 @@ export class SpaceVotingRepository {
       meetingStatus: meeting.status,
       votingStartedAt: meeting.votingStartedAt,
       votingEndsAt,
+      votingEndedAt: meeting.votingEndedAt,
       myCandidateIds:
         meeting.ballots.find((ballot) => ballot.profileId === profileId)
           ?.candidateIds ?? [],
       submittedBallotCount,
+      allMembersVoted:
+        submittedBallotCount > 0 &&
+        submittedBallotCount === meeting.space._count.profiles,
+      canCloseVoting:
+        meeting.status === 'VOTING' &&
+        meeting.space.ownerProfileId === profileId &&
+        submittedBallotCount >= MIN_BALLOTS_TO_CLOSE &&
+        (votingEndsAt === null || new Date() < votingEndsAt),
+      result: meeting.votingEndedAt
+        ? summarizeVoting(
+            meeting.votingCandidateIds,
+            meeting.votingCandidateTotals,
+          )
+        : null,
       votingSelectionLimit: meeting.votingSelectionLimit,
       recommendationStatus: meeting.recommendationStatus,
       candidates: orderedCandidates.map(
@@ -387,6 +423,14 @@ export class SpaceVotingRepository {
     });
     return { votingStartedAt: now, votingEndsAt, started: true };
   }
+  async findAutoCloseMeetings(now: Date) {
+    return this.txHost.tx.$queryRaw<Array<{ id: string; spaceId: string }>>`
+      SELECT id, space_id AS "spaceId" FROM "meeting"
+      WHERE status = 'VOTING'
+        AND COALESCE(voting_ends_at, voting_started_at + INTERVAL '48 hours') <= ${now}
+    `;
+  }
+
   @Transactional<TransactionalAdapterPrisma<PrismaService>>({
     isolationLevel: 'ReadCommitted',
   })
@@ -454,6 +498,89 @@ export class SpaceVotingRepository {
       update: { candidateIds, submittedAt: now },
       select: { meetingId: true, candidateIds: true, submittedAt: true },
     });
+  }
+
+  closeVoting(
+    spaceId: string,
+    meetingId: string,
+  ): Promise<VotingCloseResult | null>;
+  closeVoting(
+    spaceId: string,
+    meetingId: string,
+    hostProfileId: string,
+  ): Promise<VotingCloseResult>;
+  @Transactional<TransactionalAdapterPrisma<PrismaService>>({
+    isolationLevel: 'ReadCommitted',
+  })
+  async closeVoting(
+    spaceId: string,
+    meetingId: string,
+    hostProfileId?: string,
+  ): Promise<VotingCloseResult | null> {
+    const meeting = await this.lockMeeting(spaceId, meetingId);
+    if (hostProfileId !== undefined)
+      assertVotingHost(meeting.space.ownerProfileId, hostProfileId);
+
+    if (meeting.status !== 'VOTING') {
+      if (hostProfileId === undefined) return null;
+      if (!meeting.votingEndedAt) {
+        throw new AppException(
+          HttpStatus.CONFLICT,
+          'VOTING_NOT_OPEN',
+          '마감할 수 있는 투표가 없습니다.',
+        );
+      }
+      return {
+        changed: false,
+        meetingId,
+        meetingStatus: meeting.status,
+        votingEndedAt: meeting.votingEndedAt,
+        result: summarizeVoting(
+          meeting.votingCandidateIds,
+          meeting.votingCandidateTotals,
+        ),
+      };
+    }
+
+    const now = new Date();
+    const deadline =
+      meeting.votingEndsAt ?? votingDeadline(meeting.votingStartedAt);
+    const expired = deadline !== null && now >= deadline;
+    if (hostProfileId === undefined && !expired) return null;
+
+    const tx = this.txHost.tx;
+    const ballots = await tx.meetingBallot.findMany({
+      where: { meetingId },
+      select: { candidateIds: true },
+    });
+    if (!expired && ballots.length < MIN_BALLOTS_TO_CLOSE) {
+      throw new AppException(
+        HttpStatus.CONFLICT,
+        'VOTING_NOT_ENOUGH_BALLOTS',
+        '투표를 제출한 모임원이 2명 이상이어야 합니다.',
+      );
+    }
+    const counts = new Map<string, number>();
+    for (const { candidateIds } of ballots) {
+      for (const id of candidateIds) counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+    const totals = meeting.votingCandidateIds.map((id) => counts.get(id) ?? 0);
+    await tx.meeting.update({
+      where: { id: meetingId },
+      data: {
+        status: 'VOTE_CLOSED',
+        votingEndsAt: deadline,
+        votingEndedAt: now,
+        votingCandidateTotals: totals,
+      },
+    });
+    return {
+      changed: true,
+      meetingId,
+      meetingStatus: 'VOTE_CLOSED' as const,
+      votingEndedAt: now,
+      result: summarizeVoting(meeting.votingCandidateIds, totals),
+    };
   }
 
   // 시작·입력 저장과 같은 회차 잠금을 사용한다. 상태와 표는 잠금 획득 후 읽는다.

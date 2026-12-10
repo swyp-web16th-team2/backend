@@ -122,6 +122,8 @@ model Meeting {
   recommendationStatus       String?  @map("recommendation_status")
   votingSelectionLimit        Int?     @map("voting_selection_limit")
   votingEndsAt          DateTime?     @map("voting_ends_at") @db.Timestamptz(3)
+  /// 마감 시 후보 스냅샷 순서대로 기록한 득표 수.
+  votingCandidateTotals Int[] @default([]) @map("voting_candidate_totals")
   votingEndedAt         DateTime?     @map("voting_ended_at") @db.Timestamptz(3)
   confirmedAt           DateTime?     @map("confirmed_at") @db.Timestamptz(3)
   endedAt               DateTime?     @map("ended_at") @db.Timestamptz(3)
