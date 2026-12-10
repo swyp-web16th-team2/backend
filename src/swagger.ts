@@ -374,14 +374,14 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
 
 ### 5-2. 취향 수집 대기 화면 실시간 갱신 (\`meeting:collecting:*\`)
 
-취향 수집 대기 화면에서 모임원이 투표 시작 전(\`COLLECTING\` 상태)에 출발지·취향·장소 제안 입력을 완료·수정(\`PUT /api/spaces/:roomId/my-input\`)하거나 투표가 시작(\`POST /api/spaces/:roomId/meetings/:meetingId/voting/start\` 또는 48시간 경과 자동 시작)되면 구독 중인 클라이언트에 경량 갱신 신호가 전달됩니다. 신규 참가(\`POST /api/spaces/:roomId/profiles\`)·설정 수정(\`PATCH /api/spaces/:roomId\`)·새 모임 추가(\`POST /api/spaces/:roomId/meetings\`) 시에는 발행되지 않으며, DB 커밋이 끝난 뒤에만 발행되므로 실패·롤백된 요청은 푸시되지 않습니다.
+취향 수집 대기 화면에서 모임원이 투표 시작 전(\`COLLECTING\` 상태)에 출발지·취향·장소 제안 입력을 완료·수정(\`PUT /api/spaces/:roomId/my-input\`)하거나 투표가 시작되면 구독 중인 클라이언트에 경량 갱신 신호가 전달됩니다. 신규 참가(\`POST /api/spaces/:roomId/profiles\`)·설정 수정(\`PATCH /api/spaces/:roomId\`)·새 모임 추가(\`POST /api/spaces/:roomId/meetings\`) 시에는 발행되지 않으며, DB 커밋이 끝난 뒤에만 발행되므로 실패·롤백된 요청은 푸시되지 않습니다.
 
 - **중요 — 상세 데이터는 재조회**: \`swyp_session\` 쿠키는 \`Path=/api\` 전용이라 \`/socket.io\` 핸드셰이크에 전달되지 않습니다. 그래서 출발지명·\`isMe\` 같은 개인화·상세 정보는 소켓 payload에 싣지 않고 집계 수치만 보냅니다. **이벤트를 받으면 \`GET /api/spaces/:roomId/inputs\`를 다시 호출해 화면을 갱신하세요.**
 - **연결 & 권장 순서**:
   1. \`socket.on('meeting:collecting:updated', handler)\` 리스너 먼저 등록
   2. API 서버 루트(\`path: '/socket.io'\`)로 연결
   3. \`meeting:collecting:subscribe\`에 **문자열 \`roomId\`(UUID)** emit 후 ack 확인: \`{ subscribed: true, spaceId }\` (UUID 형식 오류이거나 존재하지 않는 공간이면 \`{ subscribed: false }\`. 세션·멤버십은 확인하지 않음)
-- **수신 이벤트 (\`meeting:collecting:updated\`)**: \`trigger\`는 \`input_updated\`(입력 완료·수정) | \`voting_started\`(수동 또는 기한 경과로 투표 시작)입니다. 여러 요청이 겹치면 순서가 바뀌어 도착할 수 있으므로 수치를 그대로 믿기보다 **재조회 트리거로만 사용**하고 핸들러는 멱등하게 처리하세요.
+- **수신 이벤트 (\`meeting:collecting:updated\`)**: \`trigger\`는 \`input_updated\`(입력 완료·수정) 또는 \`voting_started\`(투표 시작)입니다. 여러 요청이 겹치면 순서가 바뀌어 도착할 수 있으므로 이벤트는 **재조회 트리거로만 사용**하고 핸들러는 멱등하게 처리하세요.
   \`\`\`json
   {
     "spaceId": "550e8400-e29b-41d4-a716-446655440000",
@@ -393,6 +393,11 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
     "updatedAt": "2026-12-07T06:00:00.000Z"
   }
   \`\`\`
+- **투표 시작 조건**: 입력 완료자가 2명 이상이고 후보가 있을 때, 다음 중 하나를 충족하면 \`VOTING\`으로 전환되고 \`voting_started\` 이벤트가 발행됩니다.
+  - 설정 인원 전원이 입력을 완료하면(\`completedMembers >= expectedMembers\`) 버튼 클릭 없이 자동으로 시작됩니다.
+  - 모임장이 \`POST /api/spaces/:roomId/meetings/:meetingId/voting/start\`를 호출하면 수동으로 시작됩니다.
+  - 최초 공유(\`sharedAt\`) 후 48시간이 지나면 자동으로 시작됩니다.
+- **투표 화면 이동**: \`PUT /api/spaces/:roomId/my-input\` 처리 중 해당 회차의 투표가 자동 시작되면 응답에 \`meetingStatus: 'VOTING'\`이 반환됩니다. 입력 제출자는 이 응답을 받으면 소켓 이벤트를 기다리지 않고 투표 화면으로 이동할 수 있습니다. 대기 화면에서는 이벤트 수신 후 \`GET /api/spaces/:roomId/inputs\`를 재조회하고 \`meetingStatus === 'VOTING'\`이면 투표 화면으로 이동하세요.
 - **재연결**: \`socket.recovered === false\`이면 \`meeting:collecting:subscribe\`를 다시 emit 하고 \`GET /api/spaces/:roomId/inputs\`로 누락분을 복구하세요.
 - **프론트엔드 TypeScript 연동 예시 (그대로 복사 사용)**:
   \`\`\`ts
