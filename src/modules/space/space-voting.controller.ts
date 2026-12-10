@@ -265,14 +265,62 @@ export class SpaceVotingController {
       },
     },
   })
-  @ApiOkResponse({ type: VotingBallotResponseDto })
-  @ApiValidationErrorResponse({
-    detailsExample: [
-      { field: '_root', reason: '요청 값이 올바르지 않습니다.' },
-    ],
+  @ApiOkResponse({
+    type: VotingBallotResponseDto,
+    headers: { ...SESSION_SET_COOKIE_HEADER, ...rateLimitSuccessHeaders(30) },
+  })
+  @ApiErrorResponse({
+    status: 400,
+    description: '요청 형식 또는 후보 선택 검증 실패',
+    examples: {
+      validationError: {
+        summary: '요청 값 검증 실패',
+        value: {
+          code: 'VALIDATION_ERROR',
+          message: '입력값이 올바르지 않습니다.',
+          details: [
+            {
+              field: 'candidateIds',
+              reason: '올바른 후보 ID 목록이 필요합니다.',
+            },
+          ],
+        },
+      },
+      malformedJson: {
+        summary: '잘못된 JSON 본문',
+        value: { code: 'BAD_REQUEST', message: '잘못된 JSON 본문입니다.' },
+      },
+      invalidSelection: {
+        summary: '허용 범위를 벗어난 후보 선택',
+        value: {
+          code: 'INVALID_VOTING_SELECTION',
+          message:
+            '현재 회차의 후보를 선택 한도 내에서 중복 없이 선택해 주세요.',
+        },
+      },
+    },
   })
   @ApiSessionUnauthorizedResponse()
-  @ApiSpaceForbiddenResponse()
+  @ApiErrorResponse({
+    status: 403,
+    description: '다른 모임 공간의 세션 또는 투표 대상이 아닌 모임원',
+    examples: {
+      spaceAccessDenied: {
+        summary: '다른 모임 공간의 세션',
+        value: {
+          code: 'SPACE_ACCESS_DENIED',
+          message: '해당 모임 공간에 속한 프로필이 아닙니다.',
+        },
+      },
+      ineligibleMember: {
+        summary: '투표 대상이 아닌 모임원',
+        value: {
+          code: 'VOTING_INELIGIBLE_MEMBER',
+          message: '이 회차의 투표 대상이 아닙니다.',
+        },
+      },
+    },
+  })
   @ApiErrorResponse({
     status: 404,
     description: '현재 회차 없음',
@@ -283,13 +331,27 @@ export class SpaceVotingController {
   })
   @ApiErrorResponse({
     status: 409,
-    description: '투표 제출 불가',
-    example: {
-      code: 'VOTING_NOT_OPEN',
-      message: '투표를 제출할 수 있는 상태가 아닙니다.',
+    description: '현재 회차에 투표할 수 없음',
+    examples: {
+      votingNotOpen: {
+        summary: '투표 진행 상태가 아니거나 기한 경과',
+        value: {
+          code: 'VOTING_NOT_OPEN',
+          message: '투표를 제출할 수 있는 상태가 아닙니다.',
+        },
+      },
+      noCandidates: {
+        summary: '투표할 후보 없음',
+        value: {
+          code: 'VOTING_NO_CANDIDATES',
+          message: '투표할 후보가 없습니다.',
+        },
+      },
     },
   })
   @ApiRateLimitErrorResponse({ limit: 30 })
+  @ApiInternalServerErrorDocResponse()
+  @ApiCookieConfigServiceUnavailableResponse()
   async submitBallot(
     @Param('roomId', new ZodValidationPipe(roomIdParamSchema)) roomId: string,
     @Param('meetingId', new ZodValidationPipe(meetingIdSchema))

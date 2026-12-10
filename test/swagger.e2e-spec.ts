@@ -119,7 +119,7 @@ describe('Swagger 설정 (e2e)', () => {
       });
     });
 
-    it('모든 엔드포인트의 에러 스키마·통신 실패 가이드·DTO/요청 메타데이터 및 26개 operation 계약이 일관되게 생성된다', async () => {
+    it('모든 엔드포인트의 에러 스키마·통신 실패 가이드·DTO/요청 메타데이터 및 operation 계약이 일관되게 생성된다', async () => {
       const res = await request(app.getHttpServer())
         .get('/api/docs-json')
         .expect(200);
@@ -610,6 +610,37 @@ describe('Swagger 설정 (e2e)', () => {
             'INTERNAL_SERVER_ERROR',
           ],
           rateLimit: 60,
+          setsCookieOnSuccess: true,
+          authProtected: true,
+        },
+        {
+          path: '/api/spaces/{roomId}/meetings/{meetingId}/voting/ballot',
+          method: 'put',
+          expectedStatuses: [
+            '200',
+            '400',
+            '401',
+            '403',
+            '404',
+            '409',
+            '429',
+            '500',
+            '503',
+          ],
+          expectedErrorCodes: [
+            'VALIDATION_ERROR',
+            'BAD_REQUEST',
+            'INVALID_VOTING_SELECTION',
+            'UNAUTHENTICATED',
+            'SPACE_ACCESS_DENIED',
+            'VOTING_INELIGIBLE_MEMBER',
+            'MEETING_NOT_FOUND',
+            'VOTING_NOT_OPEN',
+            'VOTING_NO_CANDIDATES',
+            'TOO_MANY_REQUESTS',
+            'INTERNAL_SERVER_ERROR',
+          ],
+          rateLimit: 30,
           setsCookieOnSuccess: true,
           authProtected: true,
         },
