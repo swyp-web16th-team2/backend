@@ -6,6 +6,7 @@ import {
 } from './space-recommendation.catalog.js';
 import {
   type CatalogPlace,
+  type Coordinates,
   type PreparedRecommendations,
   type RecommendationCandidate,
   type RecommendationInput,
@@ -15,6 +16,15 @@ import {
   recommendationLimit,
   scoreMidpoints,
 } from './space-recommendation.entity.js';
+
+const transitResponseSchema = z.object({
+  status: z.literal('OK'),
+  routes: z.array(
+    z.object({
+      properties: z.object({ totalTime: z.number().int().nonnegative() }),
+    }),
+  ),
+});
 
 const choicesSchema = z
   .array(
@@ -176,46 +186,15 @@ export class SpaceRecommendationService {
       place: places[0],
       basis: 'DISTANCE' as const,
     };
-    const key = process.env.TMAP_TRANSIT_APP_KEY?.trim();
+    const key = process.env.KAKAO_REST_API_KEY?.trim();
     if (!key || !fallback) return fallback;
     const transitSignal = AbortSignal.any([signal, AbortSignal.timeout(2_000)]);
     const scores = await Promise.all(
       places.map(async (place) => {
         const times = await Promise.all(
-          inputs.map(async (input) => {
-            try {
-              const response = await fetch(
-                'https://apis.openapi.sk.com/transit/routes/sub',
-                {
-                  method: 'POST',
-                  signal: transitSignal,
-                  headers: { appKey: key, 'Content-Type': 'application/json' },
-                  body: JSON.stringify({
-                    startX: String(input.longitude),
-                    startY: String(input.latitude),
-                    endX: String(place.longitude),
-                    endY: String(place.latitude),
-                    count: 1,
-                    format: 'json',
-                  }),
-                },
-              );
-              if (!response.ok) return null;
-              const payload = (await response.json()) as {
-                metaData?: {
-                  plan?: { itineraries?: { totalTime?: unknown }[] };
-                };
-              };
-              const time = payload.metaData?.plan?.itineraries?.[0]?.totalTime;
-              return typeof time === 'number' &&
-                Number.isFinite(time) &&
-                time >= 0
-                ? time
-                : null;
-            } catch {
-              return null;
-            }
-          }),
+          inputs.map((input) =>
+            this.getTransitTime(input, place, key, transitSignal),
+          ),
         );
         if (times.some((time) => time === null)) return null;
         const valid = times.filter((time) => time !== null);
@@ -232,6 +211,41 @@ export class SpaceRecommendationService {
     return best
       ? { place: best.place, basis: 'TRANSIT_TIME' as const }
       : fallback;
+  }
+
+  private async getTransitTime(
+    origin: Coordinates,
+    destination: Coordinates,
+    key: string,
+    signal: AbortSignal,
+  ): Promise<number | null> {
+    if (
+      origin.latitude === destination.latitude &&
+      origin.longitude === destination.longitude
+    ) {
+      return 0;
+    }
+    const url = new URL('https://dapi.kakao.com/v2/routing/publictraffic');
+    url.search = new URLSearchParams({
+      start_x: String(origin.longitude),
+      start_y: String(origin.latitude),
+      end_x: String(destination.longitude),
+      end_y: String(destination.latitude),
+    }).toString();
+    try {
+      const response = await fetch(url, {
+        signal,
+        headers: { Authorization: `KakaoAK ${key}` },
+      });
+      if (!response.ok) return null;
+      const data = transitResponseSchema.safeParse(await response.json());
+      if (!data.success || !data.data.routes.length) return null;
+      return Math.min(
+        ...data.data.routes.map(({ properties }) => properties.totalTime),
+      );
+    } catch {
+      return null;
+    }
   }
 
   private async choosePlaces(
