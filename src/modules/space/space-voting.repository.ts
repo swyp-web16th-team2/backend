@@ -107,7 +107,13 @@ export class SpaceVotingRepository {
           : { id: { in: meeting.votingCandidateIds } }),
       },
       orderBy: [...candidateOrder],
-      select: candidateSelect,
+      select: {
+        ...candidateSelect,
+        proposedByInputs: {
+          orderBy: [{ profile: { joinedAt: 'asc' } }, { profileId: 'asc' }],
+          select: { profile: { select: { nickname: true } } },
+        },
+      },
     });
     return {
       spaceId,
@@ -116,7 +122,17 @@ export class SpaceVotingRepository {
       votingStartedAt: meeting.votingStartedAt,
       votingSelectionLimit: meeting.votingSelectionLimit,
       recommendationStatus: meeting.recommendationStatus,
-      candidates,
+      candidates: candidates.map(({ proposedByInputs, ...candidate }) => {
+        const proposerNicknames =
+          candidate.sourceType === 'USER'
+            ? proposedByInputs.map(({ profile }) => profile.nickname)
+            : [];
+        return {
+          ...candidate,
+          proposerNicknames,
+          proposerCount: proposerNicknames.length,
+        };
+      }),
     };
   }
 

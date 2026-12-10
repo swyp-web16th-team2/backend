@@ -5,7 +5,7 @@ import {
 } from '../../auth/auth.entity.js';
 
 class PlaceCandidateDto {
-  @ApiProperty({ format: 'uuid' })
+  @ApiProperty({ format: 'uuid', description: '회차 내 장소 후보 ID' })
   id!: string;
 
   @ApiProperty({
@@ -14,29 +14,67 @@ class PlaceCandidateDto {
   })
   sourceType!: 'USER' | 'AI';
 
-  @ApiProperty({ type: String, nullable: true, description: 'AI 추천 유형' })
+  @ApiProperty({
+    type: [String],
+    description:
+      '해당 장소를 직접 제안한 모임원의 현재 닉네임 목록. 입장 순서로 정렬하며 AI 후보에는 빈 배열을 반환합니다.',
+    example: ['모임장', '참가자'],
+  })
+  proposerNicknames!: string[];
+
+  @ApiProperty({
+    type: 'integer',
+    minimum: 0,
+    description:
+      '해당 장소를 직접 제안한 모임원 수. proposerNicknames의 길이와 같으며 AI 후보는 0입니다.',
+    example: 2,
+  })
+  proposerCount!: number;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'AI 추천 유형. 중간 지점(MIDPOINT), 공통 취향(COMMON_TASTE), 주변 장소(NEARBY). 직접 제안 또는 추천 유형 정보가 없으면 null입니다.',
+    example: 'MIDPOINT',
+  })
   aiCategory!: string | null;
 
-  @ApiProperty({ type: String, nullable: true })
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'AI 추천 카드에 표시할 이유. 직접 제안 또는 이유 정보가 없으면 null입니다.',
+  })
   aiReason!: string | null;
 
   @ApiProperty({
     type: String,
     nullable: true,
     enum: ['DISTANCE', 'TRANSIT_TIME'],
+    description:
+      'AI 중간 지점 계산 기준. 직선거리(DISTANCE) 또는 대중교통 시간(TRANSIT_TIME)이며, 직접 제안 또는 기준 정보가 없으면 null입니다.',
   })
   aiBasis!: string | null;
 
   @ApiProperty()
   name!: string;
 
-  @ApiProperty({ type: String, nullable: true })
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: '장소 업종 또는 분류. 정보가 없으면 null입니다.',
+  })
   category!: string | null;
 
-  @ApiProperty()
+  @ApiProperty({ description: '후보 장소의 전체 주소' })
   address!: string;
 
-  @ApiProperty({ type: String, nullable: true })
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: '지하철 노선 표시 문자열. 정보가 없으면 null입니다.',
+  })
   subwayLine!: string | null;
 
   @ApiProperty()
@@ -45,7 +83,12 @@ class PlaceCandidateDto {
   @ApiProperty()
   longitude!: number;
 
-  @ApiProperty({ type: String, nullable: true })
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      '외부 장소 데이터 식별자. 정보가 없으면 null입니다. 후보 식별에는 id를 사용합니다.',
+  })
   externalPlaceId!: string | null;
 }
 
