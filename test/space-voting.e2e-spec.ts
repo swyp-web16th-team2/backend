@@ -581,4 +581,87 @@ describe.skipIf(!isLocalDb)('장소 후보 조회와 투표 시작 (e2e)', () =>
     expect(prepare).toHaveBeenCalledTimes(2);
     await start(host.startPath, host.cookie).expect(200);
   });
+  it('늦은 합류자의 투표를 받아 모임원별 최신 선택을 조회한다', async () => {
+    const host = await createSpace();
+    const member = await join(host.root);
+    const ineligible = await join(host.root, '입력 미완료');
+    const otherSpace = await createSpace();
+    const places = await Promise.all(
+      Array.from({ length: 5 }, (_, index) =>
+        prisma.placeCandidate.create({
+          data: {
+            ...location,
+            address: `테스트 주소 ${index}`,
+            name: `후보 ${index}`,
+            sourceType: 'USER',
+            meetingId: host.meetingId,
+          },
+        }),
+      ),
+    );
+    await save(host.root, host.cookie).expect(200);
+    await save(host.root, member.cookie).expect(200);
+    const started = await start(host.startPath, host.cookie).expect(200);
+    expect(
+      Date.parse(started.body.votingEndsAt) -
+        Date.parse(started.body.votingStartedAt),
+    ).toBe(48 * 60 * 60 * 1000);
+    const late = await join(host.root, '늦은 합류');
+    const root = host.startPath.replace(/\/start$/, '');
+    const ballot = (session: string, candidateIds: string[]) =>
+      request(app.getHttpServer())
+        .put(`${root}/ballot`)
+        .set('Cookie', session)
+        .send({ candidateIds });
+    const [first, second, third] = places.map(({ id }) => id) as [
+      string,
+      string,
+      string,
+    ];
+    const foreign = await prisma.placeCandidate.create({
+      data: {
+        ...location,
+        sourceType: 'USER',
+        meetingId: otherSpace.meetingId,
+      },
+    });
+    await ballot(otherSpace.cookie, [first]).expect(403);
+    await ballot(ineligible.cookie, [first]).expect(403);
+    await ballot(host.cookie, [first, first]).expect(400);
+    await ballot(host.cookie, [first, second, third]).expect(400);
+    await ballot(host.cookie, [foreign.id]).expect(400);
+    await ballot(host.cookie, [first, third]).expect(200);
+    await ballot(host.cookie, [first, second]).expect(200);
+    await ballot(late.cookie, [second, first]).expect(200);
+    expect((await list(host.root, host.cookie).expect(200)).body).toMatchObject(
+      {
+        meetingStatus: 'VOTING',
+        myCandidateIds: [first, second],
+        submittedBallotCount: 2,
+      },
+    );
+  });
+
+  it('마감 시각부터 투표 제출을 거부한다', async () => {
+    const host = await createSpace();
+    const member = await join(host.root);
+    await save(host.root, host.cookie, proposedPlace).expect(200);
+    await save(host.root, member.cookie).expect(200);
+    await start(host.startPath, host.cookie).expect(200);
+    const before = await list(host.root, host.cookie).expect(200);
+    const candidateId = before.body.candidates[0].id;
+    await prisma.meeting.update({
+      where: { id: host.meetingId },
+      data: {
+        votingStartedAt: new Date(Date.now() - 49 * 60 * 60 * 1000),
+        votingEndsAt: null,
+      },
+    });
+    const root = host.startPath.replace(/\/start$/, '');
+    await request(app.getHttpServer())
+      .put(`${root}/ballot`)
+      .set('Cookie', host.cookie)
+      .send({ candidateIds: [candidateId] })
+      .expect(409);
+  });
 });

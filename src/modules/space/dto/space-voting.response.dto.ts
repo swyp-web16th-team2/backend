@@ -109,6 +109,25 @@ export class SpaceVotingStartResponseDto {
     description: '최초 투표 시작 시각. 시각 기록이 없는 기존 회차는 null',
   })
   votingStartedAt!: string | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: '투표 시작 시각 + 48시간',
+  })
+  votingEndsAt!: string | null;
+}
+
+export class VotingBallotResponseDto {
+  @ApiProperty({ format: 'uuid' })
+  meetingId!: string;
+
+  @ApiProperty({ type: 'array', items: { type: 'string', format: 'uuid' } })
+  candidateIds!: string[];
+
+  @ApiProperty({ format: 'date-time' })
+  submittedAt!: string;
 }
 
 export class SpaceCandidatesResponseDto {
@@ -123,6 +142,24 @@ export class SpaceCandidatesResponseDto {
 
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   votingStartedAt!: string | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: '투표 시작 시각 + 48시간',
+  })
+  votingEndsAt!: string | null;
+
+  @ApiProperty({
+    type: 'array',
+    items: { type: 'string', format: 'uuid' },
+    description: '요청자가 마지막으로 선택한 후보 ID',
+  })
+  myCandidateIds!: string[];
+
+  @ApiProperty({ type: Number, description: '투표를 제출한 모임원 수' })
+  submittedBallotCount!: number;
 
   @ApiProperty({
     type: Number,

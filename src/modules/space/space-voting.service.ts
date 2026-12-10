@@ -56,8 +56,11 @@ export class SpaceVotingService implements OnModuleInit, OnModuleDestroy {
     this.timer.unref();
   }
 
-  async getCandidates(spaceId: string) {
-    const result = await this.repository.findLatestCandidates(spaceId);
+  async getCandidates(spaceId: string, profileId: string) {
+    const result = await this.repository.findLatestCandidates(
+      spaceId,
+      profileId,
+    );
     if (!result) {
       throw new AppException(
         HttpStatus.NOT_FOUND,
@@ -86,7 +89,24 @@ export class SpaceVotingService implements OnModuleInit, OnModuleDestroy {
       meetingId,
       meetingStatus: 'VOTING' as const,
       votingStartedAt: result?.votingStartedAt ?? null,
+      votingEndsAt: result?.votingEndsAt ?? null,
     };
+  }
+
+  async submitBallot(
+    spaceId: string,
+    meetingId: string,
+    profileId: string,
+    candidateIds: string[],
+  ) {
+    const ballot = await this.repository.submitBallot(
+      spaceId,
+      meetingId,
+      profileId,
+      candidateIds,
+    );
+    await this.collectingGateway.publishUpdated(spaceId, 'ballot_updated');
+    return ballot;
   }
 
   async startEligibleMeetings(): Promise<void> {

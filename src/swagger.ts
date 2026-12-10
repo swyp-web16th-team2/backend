@@ -165,17 +165,18 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
   | \`status\` | \`isVotingCompleted\` | 이동 화면 |
   | --- | --- | --- |
   | \`COLLECTING\` | \`false\` | 초대장 / 입력 단계 |
-  | \`VOTING\` | \`false\` | 투표 페이지 (추후 \`myVoteCompleted=false\`일 때만, 이미 투표했다면 모임 홈) |
-  | \`VOTE_CLOSED\` · \`CONFIRMED\` · \`ENDED\` | \`true\` | 모임 홈 |
+  | \`VOTING\` | \`false\` | 투표 페이지 |
+  | \`VOTE_CLOSED\` | \`true\` | 투표 결과 및 모임장 확정 대기 |
+  | \`CONFIRMED\` · \`ENDED\` | \`true\` | 모임 홈 |
 
-  - 개인 투표 여부(\`myVoteCompleted\`)는 FEAT-008 Vote 모델 구현 후 \`GET /api/me\`의 \`meeting\`에 추가될 예정이며, 현재는 \`isVotingCompleted\`(모임 전체 기준)만 제공됩니다.
+  - 후보 조회(\`GET /api/spaces/:roomId/candidates\`)에서 내 최신 선택, 제출 인원를 제공합니다.
   - \`votingStartedAt\` · \`votingEndsAt\` · \`votingEndedAt\` · \`confirmedAt\`은 UTC ISO 8601이며 해당 시점 전에는 \`null\`입니다.
 - **48시간 카운트다운 계산 규칙 (\`createdAt\` vs \`sharedAt\` vs \`votingAutoStartAt\`)**:
   - \`votingAutoStartAt\`은 모임장이 초대 링크를 처음 공유한 시각(\`sharedAt\`) + 48시간으로 서버가 계산해 내려주며, 공유 전에는 \`null\`입니다.
   - 따라서 화면 남은 시간 표시는 **\`votingAutoStartAt ?? addHours(createdAt, 48)\`** 규칙을 권장합니다(공유 완료 후에는 \`votingAutoStartAt\` 우선 사용, 공유 전 대기 화면에서는 \`createdAt + 48시간\`으로 fallback 계산).
 - **현재 문서에 없는 후속 API 범위**:
   - 현재 Swagger에는 **모임 개설 · 초대 · 참가 · PIN 로그인 · 출발지/취향/장소 제안 · 수집 대기 현황(\`/inputs\`) · 공유 · 히스토리 · 프로필 · 업로드 · 장소 검색**이 제공됩니다.
-  - **후보 장소 투표 · 1위 확정(\`FEAT-008\`) · 주변 추천(\`FEAT-004\`) · 혼잡도(\`REQ-005\`)** API는 타 담당자 구현 후 순차 추가될 예정입니다.
+  - 투표 마감 시각 \`votingEndsAt\`은 자동·수동 시작 시각에 48시간을 더한 값입니다.
 - **Swagger UI Try-it-out 쿠키 인증 순서**:
   - 브라우저 보안 정책상 우측 상단 Authorize 입력으로 \`HttpOnly\` 쿠키(\`swyp_session\`)를 직접 주입할 수 없습니다.
   - 같은 API 출처의 Swagger UI에서 ① \`POST /api/spaces\` · \`POST /api/spaces/:roomId/profiles\` · \`POST /api/spaces/:roomId/session\` 중 하나를 실행해 쿠키를 발급받은 뒤 → ② \`GET /api/me\` → ③ 보호된 Space API → ④ \`DELETE /api/session\` 순서로 바로 테스트하세요.
@@ -381,7 +382,7 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
   1. \`socket.on('meeting:collecting:updated', handler)\` 리스너 먼저 등록
   2. API 서버 루트(\`path: '/socket.io'\`)로 연결
   3. \`meeting:collecting:subscribe\`에 **문자열 \`roomId\`(UUID)** emit 후 ack 확인: \`{ subscribed: true, spaceId }\` (UUID 형식 오류이거나 존재하지 않는 공간이면 \`{ subscribed: false }\`. 세션·멤버십은 확인하지 않음)
-- **수신 이벤트 (\`meeting:collecting:updated\`)**: \`trigger\`는 \`input_updated\`(입력 완료·수정) 또는 \`voting_started\`(투표 시작)입니다. 여러 요청이 겹치면 순서가 바뀌어 도착할 수 있으므로 이벤트는 **재조회 트리거로만 사용**하고 핸들러는 멱등하게 처리하세요.
+- **수신 이벤트 (\`meeting:collecting:updated\`)**: \`trigger\`는 \`input_updated\`(입력 완료·수정) 또는 \`voting_started\`(투표 시작), \`ballot_updated\`(투표 제출·변경)입니다. 여러 요청이 겹치면 순서가 바뀌어 도착할 수 있으므로 이벤트는 **재조회 트리거로만 사용**하고 핸들러는 멱등하게 처리하세요.
   \`\`\`json
   {
     "spaceId": "550e8400-e29b-41d4-a716-446655440000",
@@ -409,7 +410,7 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
     expectedMembers: number;
     currentMembers: number;
     completedMembers: number;
-    trigger: 'input_updated' | 'voting_started';
+    trigger: 'input_updated' | 'voting_started' | 'ballot_updated';
     updatedAt: string;
   }
 

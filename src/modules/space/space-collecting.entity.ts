@@ -10,7 +10,8 @@ export function collectingRoomName(spaceId: string): string {
   return `collecting:${spaceId}`;
 }
 
-export type CollectingTrigger = 'input_updated' | 'voting_started';
+export type CollectingTrigger =
+  'input_updated' | 'voting_started' | 'ballot_updated';
 
 /** 개인정보 없는 경량 집계 신호. 상세 목록은 수신 후 GET /inputs로 재조회한다. */
 export interface CollectingUpdatedPayload {

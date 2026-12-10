@@ -24,14 +24,18 @@ export interface MeetingCandidates {
   meetingId: string;
   meetingStatus: MeetingStatusValue;
   votingStartedAt: Date | null;
+  votingEndsAt: Date | null;
   votingSelectionLimit: number | null;
   recommendationStatus: string | null;
   candidates: VotingPlaceCandidate[];
+  myCandidateIds: string[];
+  submittedBallotCount: number;
 }
 
 export interface VotingStartResult {
   started: boolean;
   votingStartedAt: Date | null;
+  votingEndsAt: Date | null;
 }
 
 export function canOpenVoting(
@@ -55,4 +59,10 @@ export function votingSelectionLimit(candidateCount: number): number {
   if (candidateCount <= 4) return 1;
   if (candidateCount <= 8) return 2;
   return 3;
+}
+
+const VOTING_DURATION_MS = 48 * 60 * 60 * 1000;
+
+export function votingDeadline(startedAt: Date | null): Date | null {
+  return startedAt && new Date(startedAt.getTime() + VOTING_DURATION_MS);
 }

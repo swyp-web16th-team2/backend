@@ -1,5 +1,7 @@
 import {
+  Body,
   Controller,
+  Put,
   Get,
   HttpCode,
   Param,
@@ -7,6 +9,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
+  ApiBody,
   ApiCookieAuth,
   ApiOkResponse,
   ApiOperation,
@@ -37,10 +40,17 @@ import { assertSpaceMembership } from './assert-space-membership.js';
 import { roomIdParamSchema } from './dto/space-validation.js';
 import {
   SpaceCandidatesResponseDto,
+  VotingBallotResponseDto,
   SpaceVotingStartResponseDto,
 } from './dto/space-voting.response.dto.js';
 import { SpaceVotingService } from './space-voting.service.js';
 
+const ballotSchema = z.strictObject({
+  candidateIds: z
+    .array(z.uuid().transform((id) => id.toLowerCase()))
+    .min(1)
+    .max(3),
+});
 const meetingIdSchema = z.uuid('올바른 모임 회차 ID(UUID)가 아닙니다.');
 
 @ApiTags('Space')
@@ -89,12 +99,18 @@ export class SpaceVotingController {
     @CurrentSession() session: AuthenticatedSession,
   ): Promise<SpaceCandidatesResponseDto> {
     assertSpaceMembership(session, roomId);
-    const result = await this.votingService.getCandidates(roomId);
+    const result = await this.votingService.getCandidates(
+      roomId,
+      session.profile.id,
+    );
     return {
       spaceId: result.spaceId,
       meetingId: result.meetingId,
       meetingStatus: result.meetingStatus,
       votingStartedAt: result.votingStartedAt?.toISOString() ?? null,
+      votingEndsAt: result.votingEndsAt?.toISOString() ?? null,
+      myCandidateIds: result.myCandidateIds,
+      submittedBallotCount: result.submittedBallotCount,
       votingSelectionLimit: result.votingSelectionLimit,
       recommendationStatus: result.recommendationStatus,
       candidates: result.candidates.map((candidate) => ({
@@ -222,6 +238,73 @@ export class SpaceVotingController {
       meetingId: result.meetingId,
       meetingStatus: result.meetingStatus,
       votingStartedAt: result.votingStartedAt?.toISOString() ?? null,
+      votingEndsAt: result.votingEndsAt?.toISOString() ?? null,
     };
+  }
+  @Put('meetings/:meetingId/voting/ballot')
+  @RateLimit({ keyPrefix: 'space-voting-ballot', limit: 30, windowMs: 60_000 })
+  @ApiOperation({
+    summary: '최신 모임 후보 투표 제출·변경',
+    description:
+      '처음 제출하거나 기존 선택 전체를 교체합니다. 시작 시 고정된 투표 대상과 시작 후 가입한 모임원이 마감 시각 전까지 시작 시 고정된 후보 및 선택 한도 내에서 제출할 수 있습니다. 중복·다른 회차 후보·한도 초과는 400, 투표 대상이 아니면 403, 마감 후 또는 후보가 없으면 409입니다.',
+  })
+  @ApiParam({ name: 'meetingId', format: 'uuid' })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['candidateIds'],
+      additionalProperties: false,
+      properties: {
+        candidateIds: {
+          type: 'array',
+          items: { type: 'string', format: 'uuid' },
+          minItems: 1,
+          maxItems: 3,
+          uniqueItems: true,
+        },
+      },
+    },
+  })
+  @ApiOkResponse({ type: VotingBallotResponseDto })
+  @ApiValidationErrorResponse({
+    detailsExample: [
+      { field: '_root', reason: '요청 값이 올바르지 않습니다.' },
+    ],
+  })
+  @ApiSessionUnauthorizedResponse()
+  @ApiSpaceForbiddenResponse()
+  @ApiErrorResponse({
+    status: 404,
+    description: '현재 회차 없음',
+    example: {
+      code: 'MEETING_NOT_FOUND',
+      message: '현재 모임 회차를 찾을 수 없습니다.',
+    },
+  })
+  @ApiErrorResponse({
+    status: 409,
+    description: '투표 제출 불가',
+    example: {
+      code: 'VOTING_NOT_OPEN',
+      message: '투표를 제출할 수 있는 상태가 아닙니다.',
+    },
+  })
+  @ApiRateLimitErrorResponse({ limit: 30 })
+  async submitBallot(
+    @Param('roomId', new ZodValidationPipe(roomIdParamSchema)) roomId: string,
+    @Param('meetingId', new ZodValidationPipe(meetingIdSchema))
+    meetingId: string,
+    @CurrentSession() session: AuthenticatedSession,
+    @Body(new ZodValidationPipe(ballotSchema))
+    body: z.infer<typeof ballotSchema>,
+  ): Promise<VotingBallotResponseDto> {
+    assertSpaceMembership(session, roomId);
+    const ballot = await this.votingService.submitBallot(
+      roomId,
+      meetingId,
+      session.profile.id,
+      body.candidateIds,
+    );
+    return { ...ballot, submittedAt: ballot.submittedAt.toISOString() };
   }
 }

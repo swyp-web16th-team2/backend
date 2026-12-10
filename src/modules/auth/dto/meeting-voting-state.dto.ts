@@ -11,13 +11,13 @@ const nullableDateTime = (example: string, description: string) =>
 
 /**
  * 모임 전체 투표 진행·완료 판별 필드 (공유 URL 진입 라우팅용).
- * 로그인 사용자 개인의 투표 여부(`myVoteCompleted`)는 FEAT-008 Vote 모델 구현 시 `GET /api/me`의 `meeting`에 추가될 예정입니다.
+ * 요청자의 투표 선택은 후보 조회의 `myCandidateIds`에서 제공합니다.
  */
 export class MeetingVotingStateDto {
   @ApiProperty({
     example: false,
     description:
-      '모임 전체 투표 완료 여부 (`status`가 `VOTE_CLOSED` · `CONFIRMED` · `ENDED`이면 `true`). `true`이면 프론트는 모임 홈으로 이동합니다.',
+      '모임 전체 투표 완료 여부 (`status`가 `VOTE_CLOSED` · `CONFIRMED` · `ENDED`이면 `true`).',
   })
   isVotingCompleted!: boolean;
 
