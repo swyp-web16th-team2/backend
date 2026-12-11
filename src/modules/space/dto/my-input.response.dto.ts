@@ -157,7 +157,7 @@ export class MyInputResponseDto {
     enum: [...FIXED_TASTES],
     example: ['맛집', '카페', '야경'],
     description:
-      '선택한 오늘의 취향 3개 목록 (최초 미입력 시 빈 배열 `[]` 반환, 저장 시 전달한 순서를 그대로 유지해 반환)',
+      '선택한 오늘의 취향 목록 (선택 시 1~3개, 최초 미입력 시 빈 배열 `[]` 반환, 저장 시 전달한 순서를 그대로 유지해 반환)',
   })
   tastes!: string[];
 

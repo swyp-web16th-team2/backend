@@ -59,11 +59,21 @@ describe('upsertMyInputRequestSchema', () => {
     expect(omitted.proposedPlace).toBeUndefined();
   });
 
-  it('tastes 개수가 3개가 아니거나 중복 또는 미정의 취향이면 실패한다', () => {
+  it.each([1, 2])('중복 없는 취향 %i개를 요청 순서대로 허용한다', (count) => {
+    const tastes = ['야경', '맛집'].slice(0, count);
+    const parsed = upsertMyInputRequestSchema.parse({
+      startingPoint: validStartingPoint,
+      tastes,
+    });
+
+    expect(parsed.tastes).toEqual(tastes);
+  });
+
+  it('tastes가 0개 또는 4개 이상이거나 중복 또는 미정의 취향이면 실패한다', () => {
     expect(() =>
       upsertMyInputRequestSchema.parse({
         startingPoint: validStartingPoint,
-        tastes: ['맛집', '카페'],
+        tastes: [],
       }),
     ).toThrow();
 
@@ -77,7 +87,7 @@ describe('upsertMyInputRequestSchema', () => {
     expect(() =>
       upsertMyInputRequestSchema.parse({
         startingPoint: validStartingPoint,
-        tastes: ['맛집', '맛집', '카페'],
+        tastes: ['맛집', '맛집'],
       }),
     ).toThrow();
 

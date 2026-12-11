@@ -283,7 +283,7 @@ describe.skipIf(!isLocalDb)('Collecting Socket.IO (e2e)', () => {
           latitude: 37.4979,
           longitude: 127.0276,
         },
-        tastes: ['맛집', '카페'],
+        tastes: [],
       })
       .expect(400);
 

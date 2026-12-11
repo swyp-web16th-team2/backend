@@ -61,13 +61,14 @@ export const tastesInputSchema = z
     }),
     { error: '오늘의 취향 목록을 입력해 주세요.' },
   )
-  .length(3, '오늘의 취향은 정확히 3개를 선택해 주세요.')
-  .refine((tastes) => new Set(tastes).size === 3, {
-    message: '중복되지 않은 취향 3개를 선택해 주세요.',
+  .min(1, '오늘의 취향은 최소 1개를 선택해 주세요.')
+  .max(3, '오늘의 취향은 최대 3개를 선택해 주세요.')
+  .refine((tastes) => new Set(tastes).size === tastes.length, {
+    message: '같은 취향을 중복해서 선택할 수 없습니다.',
   })
   .meta({
     description:
-      '오늘의 취향 목록 (고정 30종 중 중복 없이 정확히 3개 선택 필수. 서버가 배열 순서를 정렬하지 않고 요청 순서 그대로 저장·반환합니다)',
+      '오늘의 취향 목록 (고정 30종 중 중복 없이 1~3개 선택 필수. 서버가 배열 순서를 정렬하지 않고 요청 순서 그대로 저장·반환합니다)',
     uniqueItems: true,
     examples: [['맛집', '카페', '야경']],
   });

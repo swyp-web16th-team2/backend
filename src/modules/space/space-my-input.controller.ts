@@ -47,7 +47,7 @@ export class SpaceMyInputController {
   @ApiOperation({
     summary: '내 출발 위치·오늘의 취향·희망 장소 제안 조회',
     description:
-      '현재 로그인된 프로필의 최신 모임 입력 상태(출발 위치, 취향 3개, 희망 장소 제안)와 모임 전체 완료 인원 수(`progress`)를 조회합니다. 해당 모임 공간에 속한 유효한 `swyp_session` 쿠키(`credentials: "include"`)가 필요합니다.',
+      '현재 로그인된 프로필의 최신 모임 입력 상태(출발 위치, 취향 1~3개, 희망 장소 제안)와 모임 전체 완료 인원 수(`progress`)를 조회합니다. 해당 모임 공간에 속한 유효한 `swyp_session` 쿠키(`credentials: "include"`)가 필요합니다.',
   })
   @ApiParam({
     name: 'roomId',
@@ -182,7 +182,7 @@ export class SpaceMyInputController {
   @ApiOperation({
     summary: '내 출발 위치·오늘의 취향·희망 장소 제안 저장/수정',
     description:
-      '출발 위치, 오늘의 취향 3개(`FIXED_TASTES` 30종 중 중복 없는 3개, 서버가 배열 순서를 정렬하지 않고 그대로 저장·반환), 선택적 희망 장소(0~1개)를 단일 트랜잭션으로 저장하거나 덮어씁니다. 최신 모임이 `COLLECTING` 상태일 때만 수정할 수 있습니다.\n\n' +
+      '출발 위치, 오늘의 취향 1~3개(`FIXED_TASTES` 30종 중 중복 없이 선택, 서버가 배열 순서를 정렬하지 않고 그대로 저장·반환), 선택적 희망 장소(0~1개)를 단일 트랜잭션으로 저장하거나 덮어씁니다. 최신 모임이 `COLLECTING` 상태일 때만 수정할 수 있습니다.\n\n' +
       '- **장소 제안 포함 요청**: `proposedPlace` 객체를 전달하면 `placeProposalSkipped: false`로 저장됩니다. `externalPlaceId`가 있으면 동일 ID 후보를 우선 재사용하고, 없으면 이름·주소(공백 제거·소문자·NFKC 정규화)가 같은 기존 무ID(`externalPlaceId: null`) `USER` 후보를 재사용합니다(이 경우 기존 후보의 `externalPlaceId`는 `null`로 유지됩니다). `externalPlaceId`가 `null`/생략인 경우에도 정규화된 이름·주소가 같은 기존 `USER` 후보(무ID 우선)를 재사용합니다. 서로 다른 `externalPlaceId` 간에는 일괄 병합하지 않습니다.\n' +
       '- **자동 투표 시작**: 입력 커밋 후 완료자가 2명 이상이고 설정 인원 전원이 완료했거나 최초 공유 후 48시간이 지났으면 후보를 확인합니다. 후보가 있으면 버튼 클릭 없이 투표가 시작됩니다. 저장 응답의 `meetingStatus`가 `VOTING`이면 소켓 이벤트를 기다리지 않고 투표 화면으로 이동하세요. 후보가 없어 `COLLECTING` 상태가 유지되면 입력을 계속 수정할 수 있습니다.\n\n' +
       '- **장소 제안 건너뛰기 요청**: `proposedPlace`를 `null`로 보내거나 생략하면 `proposedPlace: null, placeProposalSkipped: true`로 저장되며, 기존에 제안했던 후보가 변경/제거되고 `USER` 소스이며 다른 참여자의 참조가 없으면 자동 삭제됩니다.\n\n' +
@@ -274,7 +274,7 @@ export class SpaceMyInputController {
     detailsExample: [
       {
         field: 'tastes',
-        reason: '오늘의 취향은 정확히 3개를 선택해 주세요.',
+        reason: '오늘의 취향은 최소 1개를 선택해 주세요.',
       },
       {
         field: 'startingPoint.latitude',
