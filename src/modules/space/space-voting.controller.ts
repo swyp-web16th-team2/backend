@@ -135,6 +135,7 @@ export class SpaceVotingController {
         category: candidate.category,
         address: candidate.address,
         subwayLine: candidate.subwayLine,
+        subwayLines: candidate.subwayLines,
         latitude: candidate.latitude,
         longitude: candidate.longitude,
         externalPlaceId: candidate.externalPlaceId,

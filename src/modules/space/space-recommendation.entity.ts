@@ -46,6 +46,38 @@ export function distanceKm(a: Coordinates, b: Coordinates): number {
   return 6371 * 2 * Math.asin(Math.sqrt(Math.min(1, haversine)));
 }
 
+type CandidateWithSubwayLine = Coordinates & { subwayLine: string | null };
+
+const NEARBY_STATION_RADIUS_KM = 0.8;
+const MAX_SUBWAY_LINES = 4;
+
+export function candidateSubwayLines(
+  candidate: CandidateWithSubwayLine,
+  stations: CandidateWithSubwayLine[] = [],
+): string[] {
+  const nearby = stations
+    .map((station) => ({ station, distance: distanceKm(candidate, station) }))
+    .filter(({ distance }) => distance <= NEARBY_STATION_RADIUS_KM)
+    .sort((a, b) => a.distance - b.distance);
+  const lines = [candidate, ...nearby.map(({ station }) => station)].flatMap(
+    ({ subwayLine }) =>
+      (subwayLine ?? '')
+        .split(/[,/·|]/)
+        .map((value) => {
+          const line = value.trim().replace(/\s+/g, ' ');
+          const numbered = line.match(
+            /^(?:(?:서울|수도권)\s*도시철도\s*)?([1-9])\s*호선$/,
+          );
+          if (numbered) return numbered[1] + '호선';
+          if (line === '수도권 경량도시철도 신림선') return '신림선';
+          if (line === '인천국제공항선') return '공항철도';
+          return line.endsWith('역') ? '' : line;
+        })
+        .filter(Boolean),
+  );
+  return [...new Set(lines)].slice(0, MAX_SUBWAY_LINES);
+}
+
 export function recommendationCenter(
   inputs: RecommendationInput[],
 ): Coordinates {

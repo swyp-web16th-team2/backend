@@ -14,7 +14,10 @@ import { SpaceCollectingGateway } from './space-collecting.gateway.js';
 import { SpaceVotingRepository } from './space-voting.repository.js';
 
 import { SpaceRecommendationService } from './space-recommendation.service.js';
-import type { PreparedRecommendations } from './space-recommendation.entity.js';
+import {
+  candidateSubwayLines,
+  type PreparedRecommendations,
+} from './space-recommendation.entity.js';
 
 const VOTING_POLL_INTERVAL_MS = 30_000;
 const VOTING_START_TRANSACTION_TIMEOUT_MS = 15_000;
@@ -67,7 +70,16 @@ export class SpaceVotingService implements OnModuleInit, OnModuleDestroy {
         '모임 정보를 찾을 수 없습니다.',
       );
     }
-    return result;
+    const stations = result.candidates.length
+      ? await this.recommendations?.loadSubwayStations()
+      : undefined;
+    return {
+      ...result,
+      candidates: result.candidates.map((candidate) => ({
+        ...candidate,
+        subwayLines: candidateSubwayLines(candidate, stations),
+      })),
+    };
   }
 
   async startManually(
