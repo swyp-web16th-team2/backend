@@ -1,6 +1,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Logger } from '@nestjs/common';
 import { SpaceRecommendationService } from './space-recommendation.service.js';
 
 const station = {
@@ -64,6 +65,7 @@ describe('장소 추천 공급자 연동', () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
     await rm(directory, { recursive: true });
@@ -106,6 +108,115 @@ describe('장소 추천 공급자 연동', () => {
     expect(result?.candidates.map(({ id }) => id)).not.toContain(
       'public-business:distant',
     );
+  });
+
+  describe('Gemini 결과 로그', () => {
+    const run = () =>
+      new SpaceRecommendationService().prepare('meeting', inputs);
+    const geminiLogs = (spy: { mock: { calls: unknown[][] } }) =>
+      spy.mock.calls.map(([message]) => String(message));
+
+    it('HTTP 오류는 상태 코드와 걸린 시간만 남긴다', async () => {
+      const warn = vi
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => undefined);
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => new Response('secret-body', { status: 429 })),
+      );
+      await run();
+      const logs = geminiLogs(warn).filter((m) => m.startsWith('Gemini'));
+      expect(logs).toHaveLength(1);
+      expect(logs[0]).toMatch(/^Gemini 추천 순서 실패: HTTP 429 \(\d+ms\)$/);
+      expect(logs[0]).not.toContain('secret-body');
+    });
+
+    it('네트워크 예외는 오류 이름을, 후보 ID 불일치는 그 이유를 남긴다', async () => {
+      const warn = vi
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => undefined);
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => {
+          throw new TypeError('fetch failed');
+        }),
+      );
+      await run();
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () =>
+          Response.json({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    { text: JSON.stringify([{ id: '999', reason: 'x' }]) },
+                  ],
+                },
+              },
+            ],
+          }),
+        ),
+      );
+      await new SpaceRecommendationService().prepare('meeting-2', inputs);
+      const logs = geminiLogs(warn).filter((m) => m.startsWith('Gemini'));
+      expect(logs[0]).toContain('TypeError');
+      expect(logs[1]).toContain('후보 ID가 맞지 않음');
+    });
+
+    it('HTTP 200이어도 추천이 비어 있으면 성공이 아니라 실패로 남긴다', async () => {
+      const warn = vi
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => undefined);
+      const log = vi
+        .spyOn(Logger.prototype, 'log')
+        .mockImplementation(() => undefined);
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () =>
+          Response.json({ promptFeedback: { blockReason: 'SAFETY' } }),
+        ),
+      );
+      await run();
+      expect(geminiLogs(warn).filter((m) => m.startsWith('Gemini'))[0]).toMatch(
+        /^Gemini 추천 순서 실패: 빈 추천 응답 \(\d+ms\)$/,
+      );
+      expect(geminiLogs(log).some((m) => m.includes('성공'))).toBe(false);
+    });
+
+    it('성공하면 경고 없이 성공 로그만 남긴다', async () => {
+      const warn = vi
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => undefined);
+      const log = vi
+        .spyOn(Logger.prototype, 'log')
+        .mockImplementation(() => undefined);
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () =>
+          Response.json({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    { text: JSON.stringify([{ id: '1', reason: '좋음' }]) },
+                  ],
+                },
+              },
+            ],
+          }),
+        ),
+      );
+      await run();
+      expect(geminiLogs(warn).filter((m) => m.startsWith('Gemini'))).toEqual(
+        [],
+      );
+      expect(
+        geminiLogs(log).some((m) =>
+          /^Gemini 추천 순서 성공 \(\d+ms\)$/.test(m),
+        ),
+      ).toBe(true);
+    });
   });
 
   it('잘못된 Gemini ID는 버리고 공급자 실패 시에도 거리 기준 후보를 유지한다', async () => {
