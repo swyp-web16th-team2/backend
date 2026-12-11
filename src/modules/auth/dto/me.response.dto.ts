@@ -75,7 +75,7 @@ export class MeMeetingInputStatusDto {
 
   @ApiProperty({
     example: false,
-    description: '오늘의 취향 3개 선택 완료 여부',
+    description: '오늘의 취향 1~3개 선택 완료 여부',
   })
   tasteCompleted!: boolean;
 

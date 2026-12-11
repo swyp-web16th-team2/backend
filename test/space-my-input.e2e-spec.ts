@@ -215,7 +215,7 @@ describe.skipIf(!isLocalDb)('Space MyInput API (e2e)', () => {
           latitude: 37.4979,
           longitude: 127.0276,
         },
-        tastes: ['맛집', '카페', '야경'],
+        tastes: ['맛집'],
         proposedPlace: {
           name: ' 서울숲공원 ',
           address: ' 서울 성동구 뚝섬로 273 ',
@@ -240,7 +240,7 @@ describe.skipIf(!isLocalDb)('Space MyInput API (e2e)', () => {
         longitude: 127.0276,
         completedAt: expect.any(String),
       },
-      tastes: ['맛집', '카페', '야경'],
+      tastes: ['맛집'],
       tasteCompletedAt: expect.any(String),
       proposedPlace: {
         candidateId: expect.any(String),
