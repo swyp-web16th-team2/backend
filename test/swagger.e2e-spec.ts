@@ -220,6 +220,7 @@ describe('Swagger 설정 (e2e)', () => {
           subwayLines: {
             type: 'array',
             maxItems: 4,
+            description: expect.stringContaining('1.5km'),
             uniqueItems: true,
             items: { type: 'string' },
           },
