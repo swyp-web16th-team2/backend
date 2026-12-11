@@ -35,7 +35,7 @@ class PlaceCandidateDto {
     type: String,
     nullable: true,
     description:
-      'AI 추천 유형. 중간 지점(MIDPOINT), 공통 취향(COMMON_TASTE), 주변 장소(NEARBY). 직접 제안 또는 추천 유형 정보가 없으면 null입니다.',
+      'AI 추천 유형. 중간 지점(MIDPOINT), 공통 취향(COMMON_TASTE), 주변 인기 장소(NEARBY, 지금 제일 HOT한). NEARBY 후보가 여러 개일 수 있습니다. 직접 제안은 sourceType이 USER이며 aiCategory는 null입니다.',
     example: 'MIDPOINT',
   })
   aiCategory!: string | null;
@@ -76,6 +76,16 @@ class PlaceCandidateDto {
     description: '지하철 노선 표시 문자열. 정보가 없으면 null입니다.',
   })
   subwayLine!: string | null;
+
+  @ApiProperty({
+    type: [String],
+    maxItems: 4,
+    uniqueItems: true,
+    description:
+      '후보의 기존 노선을 우선하고 직선거리 800m 이내 역의 노선을 가까운 순으로 추가합니다. 중복 없이 최대 4개를 반환하며 노선 정보가 없으면 빈 배열입니다.',
+    example: ['2호선', '경의중앙선'],
+  })
+  subwayLines!: string[];
 
   @ApiProperty()
   latitude!: number;

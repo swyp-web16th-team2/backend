@@ -216,6 +216,12 @@ describe('Swagger 설정 (e2e)', () => {
           sourceType: { enum: ['USER', 'AI'] },
           proposerNicknames: { type: 'array', items: { type: 'string' } },
           proposerCount: { type: 'integer', minimum: 0 },
+          subwayLines: {
+            type: 'array',
+            maxItems: 4,
+            uniqueItems: true,
+            items: { type: 'string' },
+          },
         },
       });
 

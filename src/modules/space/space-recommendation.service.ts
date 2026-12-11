@@ -82,6 +82,15 @@ export class SpaceRecommendationService {
     return result;
   }
 
+  async loadSubwayStations(): Promise<CatalogPlace[]> {
+    if (!this.configured) return [];
+    try {
+      return (await this.loadCatalog()).stations;
+    } catch {
+      return [];
+    }
+  }
+
   private loadCatalog() {
     const path = process.env.SPACE_RECOMMENDATION_CATALOG_PATH?.trim();
     if (!path) throw new Error('Recommendation catalog is not configured');

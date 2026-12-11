@@ -284,6 +284,25 @@ describe.skipIf(!isLocalDb)('장소 후보 조회와 투표 시작 (e2e)', () =>
     });
   });
 
+  it('기존 지하철 값을 유지하고 카탈로그에서 인근 노선을 보완한다', async () => {
+    const host = await createSpace();
+    const proposal = { ...proposedPlace, subwayLine: '강남역' };
+    await save(host.root, host.cookie, proposal).expect(200);
+
+    const before = await list(host.root, host.cookie).expect(200);
+    expect(before.body.candidates[0]).toMatchObject({
+      subwayLine: '강남역',
+      subwayLines: [],
+    });
+
+    enableRecommendations();
+    const after = await list(host.root, host.cookie).expect(200);
+    expect(after.body.candidates[0]).toMatchObject({
+      subwayLine: '강남역',
+      subwayLines: ['2호선'],
+    });
+  });
+
   it('공유 전에도 설정 인원 전원이 완료하면 입력 저장과 동시에 시작한다', async () => {
     const host = await createSpace(2);
     const member = await join(host.root);

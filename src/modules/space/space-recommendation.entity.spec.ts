@@ -1,4 +1,5 @@
 import {
+  candidateSubwayLines,
   distanceKm,
   rankNearby,
   recommendationLimit,
@@ -91,5 +92,39 @@ describe('주변 장소 밀집도', () => {
         densityScore,
       })),
     ).toEqual(expected);
+  });
+});
+
+describe('후보 장소 지하철 노선', () => {
+  const station = (latitude: number, subwayLine: string) => ({
+    latitude,
+    longitude: 127,
+    subwayLine,
+  });
+
+  it('기존 노선 이후 가까운 역 순서로 중복 없이 최대 네 개를 제공한다', () => {
+    expect(
+      candidateSubwayLines(station(37.5, '2호선, 서울 도시철도 9호선'), [
+        station(37.51, '5호선'),
+        station(37.506, '4호선, 6호선'),
+        station(37.501, '2호선, 수도권 도시철도 9호선, 경의중앙선'),
+      ]),
+    ).toEqual(['2호선', '9호선', '경의중앙선', '4호선']);
+  });
+
+  it('기존 값이 역 이름이어도 인근 역의 노선을 사용한다', () => {
+    expect(
+      candidateSubwayLines(station(37.5, '서울역'), [
+        station(37.501, '인천국제공항선, 4호선'),
+      ]),
+    ).toEqual(['공항철도', '4호선']);
+  });
+
+  it('반경 밖의 역이나 노선 정보가 없으면 빈 배열을 제공한다', () => {
+    expect(
+      candidateSubwayLines({ ...station(37.5, ''), subwayLine: null }, [
+        station(37.508, '8호선'),
+      ]),
+    ).toEqual([]);
   });
 });
