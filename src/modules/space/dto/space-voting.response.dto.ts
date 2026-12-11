@@ -72,11 +72,12 @@ class PlaceCandidateDto {
 
   @ApiProperty({
     type: String,
+    nullable: true,
     description:
-      '역 후보는 전체 주소를 반환합니다. 그 외 후보는 시·군·구와 법정 읍·면·동을 확인할 수 있으면 짧게 표시하고, 동 정보가 없으면 전체 주소를 반환합니다.',
+      '역을 포함한 모든 후보의 구 이름과 법정동 이름입니다. 원본 주소에서 확인할 수 없으면 후보 좌표로 조회하며, 확인하지 못하면 null을 반환합니다.',
     example: '서초구 잠원동',
   })
-  displayAddress!: string;
+  displayAddress!: string | null;
 
   @ApiProperty({
     type: String,

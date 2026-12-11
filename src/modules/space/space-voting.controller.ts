@@ -37,7 +37,6 @@ import type { AuthenticatedSession } from '../auth/auth.entity.js';
 import { CurrentSession } from '../auth/current-session.decorator.js';
 import { SessionAuthGuard } from '../auth/session-auth.guard.js';
 import { assertSpaceMembership } from './assert-space-membership.js';
-import { candidateDisplayAddress } from './space-place-normalize.js';
 import { roomIdParamSchema } from './dto/space-validation.js';
 import {
   SpaceCandidatesResponseDto,
@@ -135,7 +134,7 @@ export class SpaceVotingController {
         name: candidate.name,
         category: candidate.category,
         address: candidate.address,
-        displayAddress: candidateDisplayAddress(candidate),
+        displayAddress: candidate.displayAddress,
         subwayLine: candidate.subwayLine,
         subwayLines: candidate.subwayLines,
         latitude: candidate.latitude,
