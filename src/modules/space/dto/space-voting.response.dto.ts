@@ -72,6 +72,14 @@ class PlaceCandidateDto {
 
   @ApiProperty({
     type: String,
+    description:
+      '역 후보는 전체 주소를 반환합니다. 그 외 후보는 시·군·구와 법정 읍·면·동을 확인할 수 있으면 짧게 표시하고, 동 정보가 없으면 전체 주소를 반환합니다.',
+    example: '서초구 잠원동',
+  })
+  displayAddress!: string;
+
+  @ApiProperty({
+    type: String,
     nullable: true,
     description: '지하철 노선 표시 문자열. 정보가 없으면 null입니다.',
   })

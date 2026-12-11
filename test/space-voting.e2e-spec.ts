@@ -284,6 +284,40 @@ describe.skipIf(!isLocalDb)('장소 후보 조회와 투표 시작 (e2e)', () =>
     });
   });
 
+  it('역과 동 정보가 없는 후보는 전체 주소를 반환하고 그 외 후보는 짧은 주소를 반환한다', async () => {
+    const host = await createSpace(4);
+    const member = await join(host.root);
+    const another = await join(host.root, '추가 참가자');
+    const station = {
+      ...proposedPlace,
+      name: '망원역 6호선',
+      address: '서울 마포구 망원동 123',
+      category: '지하철역',
+    };
+    const withLocality = { ...proposedPlace, address: '서울 서초구 잠원동 65' };
+    await save(host.root, host.cookie, withLocality).expect(200);
+    await save(host.root, member.cookie, proposedPlace).expect(200);
+    await save(host.root, another.cookie, station).expect(200);
+    const response = await list(host.root, host.cookie).expect(200);
+    expect(response.body.candidates).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          address: withLocality.address,
+          displayAddress: '서초구 잠원동',
+        }),
+        expect.objectContaining({
+          address: proposedPlace.address,
+          displayAddress: proposedPlace.address,
+        }),
+        expect.objectContaining({
+          name: station.name,
+          address: station.address,
+          displayAddress: station.address,
+        }),
+      ]),
+    );
+  });
+
   it('기존 지하철 값을 유지하고 카탈로그에서 인근 노선을 보완한다', async () => {
     const host = await createSpace();
     const proposal = { ...proposedPlace, subwayLine: '강남역' };
