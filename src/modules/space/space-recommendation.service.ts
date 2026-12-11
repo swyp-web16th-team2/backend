@@ -15,6 +15,7 @@ import {
   recommendationInputVersion,
   recommendationLimit,
   scoreMidpoints,
+  withGtxASubwayLine,
 } from './space-recommendation.entity.js';
 
 const transitResponseSchema = z.object({
@@ -85,7 +86,7 @@ export class SpaceRecommendationService {
   async loadSubwayStations(): Promise<CatalogPlace[]> {
     if (!this.configured) return [];
     try {
-      return (await this.loadCatalog()).stations;
+      return (await this.loadCatalog()).stations.map(withGtxASubwayLine);
     } catch {
       return [];
     }

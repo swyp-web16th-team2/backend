@@ -337,6 +337,20 @@ describe.skipIf(!isLocalDb)('장소 후보 조회와 투표 시작 (e2e)', () =>
     });
   });
 
+  it('후보 좌표 1.5km 안에 노선이 없으면 최인접 역의 노선 하나를 반환한다', async () => {
+    enableRecommendations();
+    const host = await createSpace();
+    await save(host.root, host.cookie, {
+      ...proposedPlace,
+      latitude: 37.53,
+    }).expect(200);
+    const response = await list(host.root, host.cookie).expect(200);
+    expect(response.body.candidates[0]).toMatchObject({
+      subwayLine: null,
+      subwayLines: ['2호선'],
+    });
+  });
+
   it('공유 전에도 설정 인원 전원이 완료하면 입력 저장과 동시에 시작한다', async () => {
     const host = await createSpace(2);
     const member = await join(host.root);

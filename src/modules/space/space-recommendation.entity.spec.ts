@@ -1,5 +1,6 @@
 import {
   candidateSubwayLines,
+  withGtxASubwayLine,
   distanceKm,
   rankNearby,
   recommendationLimit,
@@ -120,11 +121,45 @@ describe('후보 장소 지하철 노선', () => {
     ).toEqual(['공항철도', '4호선']);
   });
 
-  it('반경 밖의 역이나 노선 정보가 없으면 빈 배열을 제공한다', () => {
+  it('1.5km 이내 노선까지 포함하고 그 바깥 노선은 제외한다', () => {
     expect(
-      candidateSubwayLines({ ...station(37.5, ''), subwayLine: null }, [
-        station(37.508, '8호선'),
+      candidateSubwayLines(station(37.5, ''), [
+        station(37.512, '8호선'),
+        station(37.514, '7호선'),
       ]),
-    ).toEqual([]);
+    ).toEqual(['8호선']);
+  });
+
+  it('반경 내 노선이 없으면 노선이 있는 가장 가까운 역에서 하나만 반환한다', () => {
+    expect(
+      candidateSubwayLines(station(37.5, ''), [
+        station(37.501, '역이름역'),
+        station(37.53, '5호선'),
+        station(37.52, '분당선, 3호선'),
+      ]),
+    ).toEqual(['수인분당선']);
+    expect(candidateSubwayLines(station(37.5, ''))).toEqual([]);
+    expect(
+      candidateSubwayLines(station(37.5, '9호선'), [station(37.52, '5호선')]),
+    ).toEqual(['9호선']);
+  });
+
+  it('수인분당선 표기를 통일하고 서울 GTX-A 영업역의 노선을 표시한다', () => {
+    expect(
+      candidateSubwayLines(station(37.5, '분당선, 수인·분당선, 수인분당선')),
+    ).toEqual(['수인분당선']);
+
+    const interchange = {
+      ...place('public-station:suseo', 37.5),
+      name: '수서',
+      subwayLine: '3호선, 분당선',
+    };
+    expect(
+      candidateSubwayLines(station(37.5, ''), [
+        withGtxASubwayLine(interchange),
+      ]),
+    ).toEqual(['3호선', '수인분당선', 'GTX-A']);
+    const samsung = { ...interchange, name: '삼성' };
+    expect(withGtxASubwayLine(samsung)).toEqual(samsung);
   });
 });

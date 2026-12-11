@@ -48,33 +48,70 @@ export function distanceKm(a: Coordinates, b: Coordinates): number {
 
 type CandidateWithSubwayLine = Coordinates & { subwayLine: string | null };
 
-const NEARBY_STATION_RADIUS_KM = 0.8;
+const NEARBY_STATION_RADIUS_KM = 1.5;
 const MAX_SUBWAY_LINES = 4;
+const GTX_A_SEOUL_STATION_NAMES = new Set([
+  '서울',
+  '서울역',
+  '연신내',
+  '연신내역',
+  '수서',
+  '수서역',
+]);
+
+export function withGtxASubwayLine(station: CatalogPlace): CatalogPlace {
+  // 서울의 GTX-A 영업역은 기존 역사 카탈로그의 환승역 좌표로 표시한다.
+  // https://dev2.letskorail.com/images/subway_map.pdf
+  if (
+    !station.id.startsWith('public-station:') ||
+    !GTX_A_SEOUL_STATION_NAMES.has(station.name.trim())
+  ) {
+    return station;
+  }
+  return {
+    ...station,
+    subwayLine: station.subwayLine ? `${station.subwayLine}, GTX-A` : 'GTX-A',
+  };
+}
+
+function normalizeSubwayLines(value: string | null): string[] {
+  return (value ?? '')
+    .replace(/수인\s*·\s*분당선/g, '수인분당선')
+    .split(/[,/·|]/)
+    .map((value) => {
+      const line = value.trim().replace(/\s+/g, ' ');
+      const numbered = line.match(
+        /^(?:(?:서울|수도권)\s*도시철도\s*)?([1-9])\s*호선$/,
+      );
+      if (numbered) return numbered[1] + '호선';
+      if (line === '수도권 경량도시철도 신림선') return '신림선';
+      if (line === '인천국제공항선') return '공항철도';
+      if (/^(?:수도권\s*)?(?:수인\s*)?분당선$|^수인선$/.test(line))
+        return '수인분당선';
+      if (/^GTX[ -]?A$/i.test(line)) return 'GTX-A';
+      return line.endsWith('역') ? '' : line;
+    })
+    .filter(Boolean);
+}
 
 export function candidateSubwayLines(
   candidate: CandidateWithSubwayLine,
   stations: CandidateWithSubwayLine[] = [],
 ): string[] {
-  const nearby = stations
-    .map((station) => ({ station, distance: distanceKm(candidate, station) }))
-    .filter(({ distance }) => distance <= NEARBY_STATION_RADIUS_KM)
+  const ranked = stations
+    .map((station) => ({
+      lines: normalizeSubwayLines(station.subwayLine),
+      distance: distanceKm(candidate, station),
+    }))
+    .filter(({ lines }) => lines.length > 0)
     .sort((a, b) => a.distance - b.distance);
-  const lines = [candidate, ...nearby.map(({ station }) => station)].flatMap(
-    ({ subwayLine }) =>
-      (subwayLine ?? '')
-        .split(/[,/·|]/)
-        .map((value) => {
-          const line = value.trim().replace(/\s+/g, ' ');
-          const numbered = line.match(
-            /^(?:(?:서울|수도권)\s*도시철도\s*)?([1-9])\s*호선$/,
-          );
-          if (numbered) return numbered[1] + '호선';
-          if (line === '수도권 경량도시철도 신림선') return '신림선';
-          if (line === '인천국제공항선') return '공항철도';
-          return line.endsWith('역') ? '' : line;
-        })
-        .filter(Boolean),
-  );
+  const lines = [
+    ...normalizeSubwayLines(candidate.subwayLine),
+    ...ranked
+      .filter(({ distance }) => distance <= NEARBY_STATION_RADIUS_KM)
+      .flatMap(({ lines }) => lines),
+  ];
+  if (lines.length === 0) return ranked[0]?.lines.slice(0, 1) ?? [];
   return [...new Set(lines)].slice(0, MAX_SUBWAY_LINES);
 }
 
