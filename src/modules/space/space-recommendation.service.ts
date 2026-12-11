@@ -263,6 +263,14 @@ export class SpaceRecommendationService {
     const model =
       process.env.SPACE_RECOMMENDATION_GEMINI_MODEL?.trim() ||
       'gemini-3.5-flash-lite';
+    const started = performance.now();
+    // 실패 원인별 비율을 운영 로그로 보려고 이유와 걸린 시간만 남긴다(응답 본문·키·좌표는 남기지 않는다).
+    const failed = (reason: string) => {
+      this.logger.warn(
+        `Gemini 추천 순서 실패: ${reason} (${Math.round(performance.now() - started)}ms)`,
+      );
+      return [];
+    };
     try {
       const response = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
@@ -292,7 +300,7 @@ export class SpaceRecommendationService {
           }),
         },
       );
-      if (!response.ok) return [];
+      if (!response.ok) return failed(`HTTP ${response.status}`);
       const payload = (await response.json()) as {
         candidates?: { content?: { parts?: { text?: string }[] } }[];
       };
@@ -304,10 +312,20 @@ export class SpaceRecommendationService {
         new Set(choices.map(({ id }) => id)).size !== choices.length ||
         choices.some(({ id }) => !ids.has(id))
       )
-        return [];
+        return failed('후보 ID가 맞지 않음');
+      this.logger.log(
+        `Gemini 추천 순서 성공 (${Math.round(performance.now() - started)}ms)`,
+      );
       return choices;
-    } catch {
-      return [];
+    } catch (error) {
+      // 추천 작업 전체 제한(5초)과 Gemini 자체 제한(2초)은 둘 다 TimeoutError라 signal로 구분한다.
+      return failed(
+        signal.aborted
+          ? '추천 작업 5초 제한'
+          : error instanceof Error
+            ? error.name
+            : '알 수 없는 오류',
+      );
     }
   }
 }
