@@ -313,6 +313,8 @@ export class SpaceRecommendationService {
         choices.some(({ id }) => !ids.has(id))
       )
         return failed('후보 ID가 맞지 않음');
+      // 안전 차단(promptFeedback)이나 빈 배열 응답은 HTTP 200이어도 추천 순서를 못 받은 것이다.
+      if (!choices.length) return failed('빈 추천 응답');
       this.logger.log(
         `Gemini 추천 순서 성공 (${Math.round(performance.now() - started)}ms)`,
       );

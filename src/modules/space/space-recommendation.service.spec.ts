@@ -164,6 +164,26 @@ describe('장소 추천 공급자 연동', () => {
       expect(logs[1]).toContain('후보 ID가 맞지 않음');
     });
 
+    it('HTTP 200이어도 추천이 비어 있으면 성공이 아니라 실패로 남긴다', async () => {
+      const warn = vi
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => undefined);
+      const log = vi
+        .spyOn(Logger.prototype, 'log')
+        .mockImplementation(() => undefined);
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () =>
+          Response.json({ promptFeedback: { blockReason: 'SAFETY' } }),
+        ),
+      );
+      await run();
+      expect(geminiLogs(warn).filter((m) => m.startsWith('Gemini'))[0]).toMatch(
+        /^Gemini 추천 순서 실패: 빈 추천 응답 \(\d+ms\)$/,
+      );
+      expect(geminiLogs(log).some((m) => m.includes('성공'))).toBe(false);
+    });
+
     it('성공하면 경고 없이 성공 로그만 남긴다', async () => {
       const warn = vi
         .spyOn(Logger.prototype, 'warn')
