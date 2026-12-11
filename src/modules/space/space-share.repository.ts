@@ -5,7 +5,6 @@ import { AppException } from '../../common/exceptions/app.exception.js';
 import type { PrismaService } from '../../db/prisma.service.js';
 import type { MeetingStatusValue } from '../auth/auth.entity.js';
 import type { CollectingSnapshot } from './space-collecting.entity.js';
-import { COMPLETED_INPUT_FILTER } from './space-inputs.entity.js';
 import {
   computeVotingAutoStartAt,
   type RecordSpaceShareCommand,
@@ -37,32 +36,23 @@ export class SpaceShareRepository {
   async findCollectingSnapshot(
     spaceId: string,
   ): Promise<CollectingSnapshot | null> {
-    const meeting = await this.txHost.tx.meeting.findFirst({
-      where: { spaceId },
-      orderBy: { createdAt: 'desc' },
-      select: { id: true, expectedMembers: true },
-    });
-    if (!meeting) {
-      return null;
-    }
-
-    const [currentMembers, completedMembers] = await Promise.all([
-      this.txHost.tx.profile.count({ where: { spaceId } }),
-      this.txHost.tx.meetingParticipantInput.count({
-        where: {
-          meetingId: meeting.id,
-          ...COMPLETED_INPUT_FILTER,
-        },
-      }),
-    ]);
-
-    return {
-      spaceId,
-      meetingId: meeting.id,
-      expectedMembers: meeting.expectedMembers,
-      currentMembers,
-      completedMembers,
-    };
+    // 입력 저장과 투표 시작 뒤 각각 발행하는 집계를 한 DB 요청으로 가져온다.
+    const [snapshot] = await this.txHost.tx.$queryRaw<CollectingSnapshot[]>`
+      SELECT m.space_id AS "spaceId", m.id AS "meetingId",
+        m.expected_members AS "expectedMembers",
+        (SELECT count(*)::int FROM "profile" p WHERE p.space_id = m.space_id)
+          AS "currentMembers",
+        (SELECT count(*)::int FROM "meeting_participant_input" i
+         WHERE i.meeting_id = m.id AND i.space_id = m.space_id
+           AND i.starting_point_completed_at IS NOT NULL
+           AND i.taste_completed_at IS NOT NULL
+           AND i.place_proposal_completed_at IS NOT NULL) AS "completedMembers"
+      FROM "meeting" m
+      WHERE m.space_id = ${spaceId}::uuid
+      ORDER BY m.created_at DESC
+      LIMIT 1
+    `;
+    return snapshot ?? null;
   }
 
   async findMeetingShare(spaceId: string): Promise<SpaceShareResult | null> {

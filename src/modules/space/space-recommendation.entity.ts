@@ -114,6 +114,54 @@ const tasteCategories: Record<string, RegExp> = {
   팝업: /팝업/,
 };
 
+const DENSITY_RADIUS_KM = 0.5;
+const DENSITY_LATITUDE_BUCKETS_PER_DEGREE = 200;
+const DENSITY_LATITUDE_BUCKET_WIDTH = 1 / DENSITY_LATITUDE_BUCKETS_PER_DEGREE;
+
+function densityLongitudeLimit(latitude: number): number {
+  const maxLatitude = Math.min(
+    90,
+    Math.abs(latitude) + DENSITY_LATITUDE_BUCKET_WIDTH,
+  );
+  // Haversine 경도 항만으로도 반경을 넘기는 점은 제외할 수 있다.
+  return (
+    (360 / Math.PI) *
+    Math.asin(
+      Math.min(
+        1,
+        Math.sin(DENSITY_RADIUS_KM / (2 * 6371)) /
+          Math.cos((maxLatitude * Math.PI) / 180),
+      ),
+    )
+  );
+}
+
+interface NearbyScore {
+  place: CatalogPlace;
+  matchedTastes: string[];
+  tasteScore: number;
+  distance: number;
+}
+
+function keepNearest(items: NearbyScore[], item: NearbyScore, limit: number) {
+  const last = items.at(-1);
+  if (items.length === limit && last && item.distance > last.distance) return;
+  let low = 0;
+  let high = items.length;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    const other = items[middle]!;
+    const order =
+      item.distance - other.distance ||
+      item.place.id.localeCompare(other.place.id);
+    if (order < 0) high = middle;
+    else low = middle + 1;
+  }
+  if (low === limit) return;
+  items.splice(low, 0, item);
+  if (items.length > limit) items.pop();
+}
+
 export function rankNearby(
   midpoint: CatalogPlace,
   businesses: CatalogPlace[],
@@ -125,38 +173,64 @@ export function rankNearby(
       counts.set(taste, (counts.get(taste) ?? 0) + 1);
   }
   const commonTastes = [...counts].filter(([, count]) => count >= 2);
-  const nearby = businesses.filter((place) => distanceKm(midpoint, place) <= 5);
-  const scoredTastes = nearby
-    .filter((place) => place.id !== midpoint.id)
-    .map((place) => {
-      const matchedTastes = commonTastes.filter(([taste]) =>
+  // 0.005도 위도 구간은 500m보다 넓으므로 현재 구간과 양옆만 검사하면 된다.
+  const latitudeBuckets = new Map<number, CatalogPlace[]>();
+  const nearest: NearbyScore[] = [];
+  const nearestWithTaste: NearbyScore[] = [];
+  const scoresByCategory = new Map<
+    string,
+    Pick<NearbyScore, 'matchedTastes' | 'tasteScore'>
+  >();
+  for (const place of businesses) {
+    const distance = distanceKm(midpoint, place);
+    if (distance > 5) continue;
+    const bucket = Math.floor(
+      place.latitude * DENSITY_LATITUDE_BUCKETS_PER_DEGREE,
+    );
+    const places = latitudeBuckets.get(bucket);
+    if (places) places.push(place);
+    else latitudeBuckets.set(bucket, [place]);
+    if (place.id === midpoint.id) continue;
+    let score = scoresByCategory.get(place.category);
+    if (!score) {
+      const matches = commonTastes.filter(([taste]) =>
         tasteCategories[taste]?.test(place.category),
       );
-      return {
-        place,
-        matchedTastes: matchedTastes.map(([taste]) => taste),
-        tasteScore: matchedTastes.reduce((sum, [, count]) => sum + count, 0),
-        distance: distanceKm(midpoint, place),
+      score = {
+        matchedTastes: matches.map(([taste]) => taste),
+        tasteScore: matches.reduce((sum, [, count]) => sum + count, 0),
       };
-    })
-    .sort(
-      (a, b) => a.distance - b.distance || a.place.id.localeCompare(b.place.id),
-    );
+      scoresByCategory.set(place.category, score);
+    }
+    const item: NearbyScore = { place, ...score, distance };
+    keepNearest(nearest, item, 100);
+    if (item.tasteScore > 0) keepNearest(nearestWithTaste, item, 50);
+  }
   // 밀집도는 주변 전체를 세되, 점수를 계산할 대상은 가까운 후보와 취향 후보로 제한한다.
-  const shortlist = new Set([
-    ...scoredTastes.slice(0, 100),
-    ...scoredTastes.filter((item) => item.tasteScore > 0).slice(0, 50),
-  ]);
+  const shortlist = new Set([...nearest, ...nearestWithTaste]);
   const ranked = [...shortlist]
-    .map((item) => ({
-      ...item,
-      densityScore: Math.log1p(
-        nearby.filter(
-          (other) =>
-            other.id !== item.place.id && distanceKm(item.place, other) <= 0.5,
-        ).length,
-      ),
-    }))
+    .map((item) => {
+      const bucket = Math.floor(
+        item.place.latitude * DENSITY_LATITUDE_BUCKETS_PER_DEGREE,
+      );
+      const longitudeLimit = densityLongitudeLimit(item.place.latitude);
+      let neighbors = 0;
+      for (const index of [bucket - 1, bucket, bucket + 1]) {
+        for (const other of latitudeBuckets.get(index) ?? []) {
+          const longitudeDelta = Math.abs(
+            item.place.longitude - other.longitude,
+          );
+          if (
+            other.id !== item.place.id &&
+            Math.min(longitudeDelta, 360 - longitudeDelta) <= longitudeLimit &&
+            distanceKm(item.place, other) <= DENSITY_RADIUS_KM
+          ) {
+            neighbors++;
+          }
+        }
+      }
+      return { ...item, densityScore: Math.log1p(neighbors) };
+    })
     .sort(
       (a, b) =>
         b.densityScore - a.densityScore ||
