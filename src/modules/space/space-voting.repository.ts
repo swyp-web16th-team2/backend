@@ -205,6 +205,7 @@ export class SpaceVotingRepository {
     meetingId: string,
     hostProfileId?: string,
   ) {
+    const manual = hostProfileId !== undefined;
     const meeting = await this.txHost.tx.meeting.findFirst({
       where: { spaceId },
       orderBy: { createdAt: 'desc' },
@@ -213,7 +214,7 @@ export class SpaceVotingRepository {
         status: true,
         expectedMembers: true,
         sharedAt: true,
-        space: { select: { ownerProfileId: true } },
+        space: manual ? { select: { ownerProfileId: true } } : false,
         participantInputs: {
           where: COMPLETED_INPUT_FILTER,
           orderBy: { profileId: 'asc' },
@@ -225,8 +226,7 @@ export class SpaceVotingRepository {
       !meeting ||
       meeting.id !== meetingId ||
       meeting.status !== 'COLLECTING' ||
-      (hostProfileId !== undefined &&
-        meeting.space.ownerProfileId !== hostProfileId)
+      (manual && meeting.space?.ownerProfileId !== hostProfileId)
     )
       return null;
     return {
@@ -235,7 +235,7 @@ export class SpaceVotingRepository {
         meeting,
         meeting.participantInputs.length,
         new Date(),
-        hostProfileId !== undefined,
+        manual,
       ),
     };
   }
@@ -291,7 +291,7 @@ export class SpaceVotingRepository {
           sharedAt: true,
           votingStartedAt: true,
           votingEndsAt: true,
-          space: { select: { ownerProfileId: true } },
+          space: manual ? { select: { ownerProfileId: true } } : false,
         },
       }));
     if (!meeting || meeting.id !== meetingId) {
@@ -302,7 +302,7 @@ export class SpaceVotingRepository {
         '현재 모임 회차를 찾을 수 없습니다.',
       );
     }
-    if (manual && meeting.space.ownerProfileId !== hostProfileId) {
+    if (manual && meeting.space?.ownerProfileId !== hostProfileId) {
       throw new AppException(
         HttpStatus.FORBIDDEN,
         'HOST_ONLY_ACTION',
