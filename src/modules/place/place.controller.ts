@@ -47,7 +47,7 @@ export class PlaceController {
   @ApiOperation({
     summary: '장소·역·지역 키워드 검색 (출발 위치 및 희망 장소 제안용)',
     description:
-      '카카오 로컬 키워드 검색 API를 프록시해 출발 위치(`FEAT-014`)와 가고 싶은 특정 장소 제안(`FEAT-007`/`SPEC-008`)에서 바로 선택할 수 있는 표준 장소 목록을 반환합니다. 반환된 항목의 필드는 `PUT /api/spaces/:roomId/my-input` 요청 스펙과 호환됩니다.',
+      '카카오 로컬 키워드 검색 API를 프록시해 출발 위치(`FEAT-014`)와 가고 싶은 특정 장소 제안(`FEAT-007`/`SPEC-008`)에서 바로 선택할 수 있는 표준 장소 목록을 반환합니다. 각 페이지에서 장소 이름에 검색어가 포함된 결과를 먼저 반환합니다. 이름이 일치하는 결과끼리와 그 외 결과끼리는 카카오 검색 순서를 유지합니다. 반환된 항목의 필드는 `PUT /api/spaces/:roomId/my-input` 요청 스펙과 호환됩니다.',
   })
   @ApiQuery({
     name: 'q',

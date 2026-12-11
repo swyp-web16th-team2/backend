@@ -17,7 +17,17 @@ export class PlaceService {
   constructor(private readonly kakaoLocalClient: KakaoLocalClient) {}
 
   async searchPlaces(command: PlaceSearchCommand): Promise<PlaceSearchResult> {
-    return this.kakaoLocalClient.searchByKeyword(command);
+    const result = await this.kakaoLocalClient.searchByKeyword(command);
+    const keyword = command.q.normalize().toLowerCase();
+    const matchesName = (name: string) =>
+      name.normalize().toLowerCase().includes(keyword);
+
+    return {
+      ...result,
+      items: result.items.toSorted(
+        (a, b) => Number(matchesName(b.name)) - Number(matchesName(a.name)),
+      ),
+    };
   }
 
   /**

@@ -164,7 +164,7 @@ describe.skipIf(!isLocalDb)('Place Search API (e2e)', () => {
     });
   });
 
-  it('검색 결과를 표준 포맷으로 반환하고 반환 항목을 PUT /my-input에 그대로 저장할 수 있다', async () => {
+  it('검색어가 들어간 장소 이름을 먼저 반환하고 반환 항목을 PUT /my-input에 저장할 수 있다', async () => {
     const { spaceId, cookie } = await createAuthenticatedSpace();
     process.env.KAKAO_REST_API_KEY = 'dummy-kakao-rest-key';
 
@@ -176,6 +176,14 @@ describe.skipIf(!isLocalDb)('Place Search API (e2e)', () => {
             is_end: false,
           },
           documents: [
+            {
+              id: '100',
+              place_name: '성수카페',
+              address_name: '서울 성동구 성수동1가',
+              road_address_name: '서울 성동구 서울숲길 10',
+              x: '127.041',
+              y: '37.546',
+            },
             {
               id: '26808998',
               place_name: '서울숲',
@@ -232,6 +240,16 @@ describe.skipIf(!isLocalDb)('Place Search API (e2e)', () => {
           subwayLine: '서울숲역',
           latitude: 37.5436,
           longitude: 127.0448,
+        },
+        {
+          externalPlaceId: '100',
+          name: '성수카페',
+          address: '서울 성동구 서울숲길 10',
+          district: '성동구',
+          category: null,
+          subwayLine: null,
+          latitude: 37.546,
+          longitude: 127.041,
         },
       ],
       meta: {
