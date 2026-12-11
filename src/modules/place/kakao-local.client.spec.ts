@@ -179,3 +179,64 @@ describe('KakaoLocalClient', () => {
     });
   });
 });
+
+describe('좌표 기반 법정동 조회', () => {
+  const client = new KakaoLocalClient();
+
+  it('경도와 위도를 전송하고 행정동 다음에 있는 법정동을 사용한다', async () => {
+    const fetchFn = vi.fn<typeof fetch>().mockResolvedValue(
+      Response.json({
+        documents: [
+          {
+            region_type: 'H',
+            region_2depth_name: '마포구',
+            region_3depth_name: '서강동',
+          },
+          {
+            region_type: 'B',
+            region_2depth_name: '마포구',
+            region_3depth_name: '상수동',
+          },
+        ],
+      }),
+    );
+    await expect(
+      client.findLegalDong(37.5477, 126.9228, { apiKey: 'test', fetchFn }),
+    ).resolves.toBe('마포구 상수동');
+    expect(fetchFn).toHaveBeenCalledWith(
+      'https://dapi.kakao.com/v2/local/geo/coord2regioncode.json?x=126.9228&y=37.5477',
+      expect.objectContaining({
+        headers: { Authorization: 'KakaoAK test' },
+        signal: expect.any(AbortSignal),
+      }),
+    );
+  });
+
+  it.each([
+    Response.json({
+      documents: [
+        {
+          region_type: 'H',
+          region_2depth_name: '마포구',
+          region_3depth_name: '서강동',
+        },
+      ],
+    }),
+    Response.json({ documents: [] }),
+    new Response(null, { status: 429 }),
+  ])('법정동이 없거나 조회가 거부되면 null을 반환한다', async (response) => {
+    const fetchFn = vi.fn<typeof fetch>().mockResolvedValue(response);
+    await expect(
+      client.findLegalDong(37.54, 126.92, { apiKey: 'test', fetchFn }),
+    ).resolves.toBeNull();
+  });
+
+  it('네트워크 오류 시 null을 반환한다', async () => {
+    const fetchFn = vi
+      .fn<typeof fetch>()
+      .mockRejectedValue(new Error('network'));
+    await expect(
+      client.findLegalDong(37.54, 126.92, { apiKey: 'test', fetchFn }),
+    ).resolves.toBeNull();
+  });
+});

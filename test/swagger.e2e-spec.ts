@@ -216,7 +216,11 @@ describe('Swagger 설정 (e2e)', () => {
           sourceType: { enum: ['USER', 'AI'] },
           proposerNicknames: { type: 'array', items: { type: 'string' } },
           proposerCount: { type: 'integer', minimum: 0 },
-          displayAddress: { type: 'string' },
+          displayAddress: {
+            type: 'string',
+            nullable: true,
+            description: expect.stringContaining('법정동'),
+          },
           subwayLines: {
             type: 'array',
             maxItems: 4,

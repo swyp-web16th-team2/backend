@@ -45,46 +45,15 @@ describe('후보 표시용 주소', () => {
       '서울특별시 용산구 한강대로62길 18 (한강로1가, 건물명)',
       '용산구 한강로1가',
     ],
-    ['경기 성남시 분당구 판교동 123', '성남시 분당구 판교동'],
+    ['경기 성남시 분당구 판교동 123', '분당구 판교동'],
     ['서초구 잠원동 65', '서초구 잠원동'],
-    ['서울 강남구 강남대로 396', '서울 강남구 강남대로 396'],
-    [
-      '서울 강남구 강남대로 396 (테스트빌딩)',
-      '서울 강남구 강남대로 396 (테스트빌딩)',
-    ],
-    ['', ''],
-  ])('%s에서 표시용 주소를 추출한다', (address, expected) => {
-    expect(
-      candidateDisplayAddress({
-        address,
-        name: '카페',
-        category: '카페',
-        externalPlaceId: null,
-      }),
-    ).toBe(expected);
-  });
-  it.each([
-    ['망원역 6호선', '지하철역', null],
-    ['망원역 6호선', null, null],
-    ['망원', null, 'public-station:test'],
-  ])(
-    '역 후보 %s는 동 정보가 있어도 전체 주소를 유지한다',
-    (name, category, externalPlaceId) => {
-      const address = '서울 마포구 망원동 123';
-      expect(
-        candidateDisplayAddress({ address, name, category, externalPlaceId }),
-      ).toBe(address);
-    },
-  );
-
-  it('역이 아닌 카테고리가 있으면 이름만으로 역으로 분류하지 않는다', () => {
-    expect(
-      candidateDisplayAddress({
-        name: '카페 망원역',
-        category: '카페',
-        externalPlaceId: null,
-        address: '서울 마포구 망원동 123',
-      }),
-    ).toBe('마포구 망원동');
+    ['서울 마포구 독막로 지하85(상수동)', '마포구 상수동'],
+    ['서울 강남구 강남대로 396', null],
+    ['서울 강남구 강남대로 396 (테스트빌딩)', null],
+    ['서울 노원구 상계1동', null],
+    ['경기 광주시 태전동 1', null],
+    ['', null],
+  ])('%s에서 구·법정동을 추출한다', (address, expected) => {
+    expect(candidateDisplayAddress(address)).toBe(expected);
   });
 });

@@ -9,6 +9,7 @@ import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { RateLimitGuard } from '../src/common/guards/rate-limit.guard.js';
 import { PrismaService } from '../src/db/prisma.service.js';
+import { KakaoLocalClient } from '../src/modules/place/kakao-local.client.js';
 import { SpaceCollectingGateway } from '../src/modules/space/space-collecting.gateway.js';
 import { SpaceRecommendationService } from '../src/modules/space/space-recommendation.service.js';
 import {
@@ -39,6 +40,7 @@ describe.skipIf(!isLocalDb)('장소 후보 조회와 투표 시작 (e2e)', () =>
   let votingRepository: SpaceVotingRepository;
   let gateway: SpaceCollectingGateway;
   let recommendations: SpaceRecommendationService;
+  let kakaoLocal: KakaoLocalClient;
   let catalogPath: string;
   let catalogDirectory: string;
   const spaceIds: string[] = [];
@@ -56,6 +58,7 @@ describe.skipIf(!isLocalDb)('장소 후보 조회와 투표 시작 (e2e)', () =>
     votingRepository = module.get(SpaceVotingRepository);
     gateway = module.get(SpaceCollectingGateway);
     recommendations = module.get(SpaceRecommendationService);
+    kakaoLocal = module.get(KakaoLocalClient);
     catalogDirectory = await mkdtemp(joinPath(tmpdir(), 'spec-004-'));
     catalogPath = joinPath(catalogDirectory, 'catalog.json');
     await writeFile(
@@ -93,6 +96,10 @@ describe.skipIf(!isLocalDb)('장소 후보 조회와 투표 시작 (e2e)', () =>
         ],
       }),
     );
+  });
+
+  beforeEach(() => {
+    vi.stubEnv('KAKAO_REST_API_KEY', '');
   });
 
   afterEach(async () => {
@@ -284,14 +291,21 @@ describe.skipIf(!isLocalDb)('장소 후보 조회와 투표 시작 (e2e)', () =>
     });
   });
 
-  it('역과 동 정보가 없는 후보는 전체 주소를 반환하고 그 외 후보는 짧은 주소를 반환한다', async () => {
+  it('역을 포함해 구·법정동을 반환하고 미확인 후보는 null을 반환한다', async () => {
+    const lookup = vi
+      .spyOn(kakaoLocal, 'findLegalDong')
+      .mockImplementation(async (latitude) =>
+        latitude === 37.5477 ? '마포구 상수동' : null,
+      );
     const host = await createSpace(4);
     const member = await join(host.root);
     const another = await join(host.root, '추가 참가자');
     const station = {
       ...proposedPlace,
-      name: '망원역 6호선',
-      address: '서울 마포구 망원동 123',
+      name: '상수역 6호선',
+      address: '서울 마포구 독막로 지하85',
+      latitude: 37.5477,
+      longitude: 126.9228,
       category: '지하철역',
     };
     const withLocality = { ...proposedPlace, address: '서울 서초구 잠원동 65' };
@@ -307,14 +321,20 @@ describe.skipIf(!isLocalDb)('장소 후보 조회와 투표 시작 (e2e)', () =>
         }),
         expect.objectContaining({
           address: proposedPlace.address,
-          displayAddress: proposedPlace.address,
+          displayAddress: null,
         }),
         expect.objectContaining({
           name: station.name,
           address: station.address,
-          displayAddress: station.address,
+          displayAddress: '마포구 상수동',
         }),
       ]),
+    );
+    expect(lookup).toHaveBeenCalledTimes(2);
+    expect(lookup).toHaveBeenCalledWith(station.latitude, station.longitude);
+    expect(lookup).toHaveBeenCalledWith(
+      proposedPlace.latitude,
+      proposedPlace.longitude,
     );
   });
 

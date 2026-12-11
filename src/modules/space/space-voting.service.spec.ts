@@ -1,3 +1,4 @@
+import { KakaoLocalClient } from '../place/kakao-local.client.js';
 import type { SpaceCollectingGateway } from './space-collecting.gateway.js';
 import type { SpaceVotingRepository } from './space-voting.repository.js';
 import { SpaceVotingService } from './space-voting.service.js';
@@ -19,6 +20,7 @@ describe('자동 투표 시작·마감 주기', () => {
         findAutoCloseMeetings,
       } as unknown as SpaceVotingRepository,
       {} as SpaceCollectingGateway,
+      new KakaoLocalClient(),
     );
 
     service.onModuleInit();

@@ -14,6 +14,9 @@ const KAKAO_KEYWORD_SEARCH_URL =
   'https://dapi.kakao.com/v2/local/search/keyword.json';
 const KAKAO_CATEGORY_SEARCH_URL =
   'https://dapi.kakao.com/v2/local/search/category.json';
+const KAKAO_REGION_CODE_URL =
+  'https://dapi.kakao.com/v2/local/geo/coord2regioncode.json';
+const REGION_LOOKUP_TIMEOUT_MS = 1_000;
 const SEARCH_TIMEOUT_MS = 5_000;
 // 카카오 카테고리 검색은 한 페이지 최대 15건이다. 주변 추천은 카테고리별 가까운 15곳만 쓴다.
 const CATEGORY_PAGE_SIZE = 15;
@@ -235,6 +238,46 @@ function mapCategoryDocument(
 @Injectable()
 export class KakaoLocalClient {
   private readonly logger = new Logger(KakaoLocalClient.name);
+
+  async findLegalDong(
+    latitude: number,
+    longitude: number,
+    options?: KakaoLocalClientOptions,
+  ): Promise<string | null> {
+    try {
+      const apiKey = resolveKakaoRestApiKey(options);
+      const url = new URL(KAKAO_REGION_CODE_URL);
+      url.searchParams.set('x', String(longitude));
+      url.searchParams.set('y', String(latitude));
+      const fetchFn = options?.fetchFn ?? globalThis.fetch;
+      const response = await fetchFn(url.toString(), {
+        headers: { Authorization: `KakaoAK ${apiKey}` },
+        signal: AbortSignal.timeout(REGION_LOOKUP_TIMEOUT_MS),
+      });
+      if (!response.ok) return null;
+
+      const payload = (await response.json()) as {
+        documents?: {
+          region_type?: string;
+          region_2depth_name?: string;
+          region_3depth_name?: string;
+        }[];
+      };
+      const legalRegion = payload.documents?.find(
+        (doc) => doc.region_type === 'B',
+      );
+      const district = legalRegion?.region_2depth_name
+        ?.trim()
+        .split(/\s+/)
+        .at(-1);
+      const dong = legalRegion?.region_3depth_name?.trim();
+      return district?.endsWith('구') && dong && /(?:동|[0-9]+가)$/.test(dong)
+        ? `${district} ${dong}`
+        : null;
+    } catch {
+      return null;
+    }
+  }
 
   async searchByKeyword(
     command: PlaceSearchCommand,

@@ -1,3 +1,4 @@
+import { PlaceModule } from '../place/place.module.js';
 import { Module } from '@nestjs/common';
 import { RateLimitGuard } from '../../common/guards/rate-limit.guard.js';
 import { AuthModule } from '../auth/auth.module.js';
@@ -35,7 +36,7 @@ import { SpaceVotingService } from './space-voting.service.js';
 import { SpaceRecommendationService } from './space-recommendation.service.js';
 
 @Module({
-  imports: [AuthModule],
+  imports: [AuthModule, PlaceModule],
   controllers: [
     SpaceController,
     SpaceNicknameController,

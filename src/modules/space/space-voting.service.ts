@@ -1,3 +1,5 @@
+import { KakaoLocalClient } from '../place/kakao-local.client.js';
+import { candidateDisplayAddress } from './space-place-normalize.js';
 import { Transactional } from '@nestjs-cls/transactional';
 import type { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-prisma';
 import {
@@ -32,6 +34,7 @@ export class SpaceVotingService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly repository: SpaceVotingRepository,
     private readonly collectingGateway: SpaceCollectingGateway,
+    private readonly kakaoLocal: KakaoLocalClient,
     @Optional() private readonly recommendations?: SpaceRecommendationService,
   ) {}
 
@@ -73,13 +76,28 @@ export class SpaceVotingService implements OnModuleInit, OnModuleDestroy {
     const stations = result.candidates.length
       ? await this.recommendations?.loadSubwayStations()
       : undefined;
-    return {
-      ...result,
-      candidates: result.candidates.map((candidate) => ({
-        ...candidate,
-        subwayLines: candidateSubwayLines(candidate, stations),
-      })),
-    };
+    const addressLookups = new Map<string, Promise<string | null>>();
+    const candidates = await Promise.all(
+      result.candidates.map(async (candidate) => {
+        const { address, latitude, longitude } = candidate;
+        let displayAddress = candidateDisplayAddress(address);
+        if (displayAddress === null) {
+          const key = `${latitude},${longitude}`;
+          let lookup = addressLookups.get(key);
+          if (!lookup) {
+            lookup = this.kakaoLocal.findLegalDong(latitude, longitude);
+            addressLookups.set(key, lookup);
+          }
+          displayAddress = await lookup;
+        }
+        return {
+          ...candidate,
+          displayAddress,
+          subwayLines: candidateSubwayLines(candidate, stations),
+        };
+      }),
+    );
+    return { ...result, candidates };
   }
 
   async startManually(
