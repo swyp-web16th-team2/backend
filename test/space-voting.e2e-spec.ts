@@ -494,7 +494,9 @@ describe.skipIf(!isLocalDb)('장소 후보 조회와 투표 시작 (e2e)', () =>
     expect(lateList.body).toMatchObject({
       meetingStatus: 'VOTING',
       votingSelectionLimit: 1,
-      candidates: (before.body as { candidates: unknown }).candidates,
+      candidates: (before.body as { candidates: object[] }).candidates.map(
+        (candidate) => ({ ...candidate, voteCount: 0 }),
+      ),
     });
     await save(host.root, late.cookie, proposedPlace).expect(409);
     const repeat = await start(host.startPath, host.cookie).expect(200);
@@ -757,15 +759,55 @@ describe.skipIf(!isLocalDb)('장소 후보 조회와 투표 시작 (e2e)', () =>
         meetingId: otherSpace.meetingId,
       },
     });
+    const liveCandidates = async (cookie: string) =>
+      (await list(host.root, cookie).expect(200)).body.candidates;
+    await list(host.root, otherSpace.cookie).expect(403);
+    expect(await liveCandidates(host.cookie)).toEqual(
+      places.map(() =>
+        expect.objectContaining({ voteCount: 0, isLeading: false }),
+      ),
+    );
+    const publish = vi.spyOn(gateway, 'publishUpdated');
     await ballot(otherSpace.cookie, [first]).expect(403);
     await ballot(ineligible.cookie, [first]).expect(403);
     await ballot(host.cookie, [first, first]).expect(400);
     await ballot(host.cookie, [first, second, third]).expect(400);
     await ballot(host.cookie, [foreign.id]).expect(400);
+    await ballot(host.cookie, [first]).expect(200);
+    expect(await liveCandidates(member.cookie)).toEqual(
+      expect.arrayContaining(
+        places.map(({ id }) =>
+          expect.objectContaining({
+            id,
+            voteCount: id === first ? 1 : 0,
+            isLeading: id === first,
+          }),
+        ),
+      ),
+    );
     await ballot(host.cookie, [first, third]).expect(200);
+    expect(publish).toHaveBeenCalledWith(host.spaceId, 'ballot_updated');
+    expect(await liveCandidates(member.cookie)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: first, voteCount: 1, isLeading: true }),
+        expect.objectContaining({ id: third, voteCount: 1, isLeading: true }),
+        expect.objectContaining({ id: second, voteCount: 0, isLeading: false }),
+      ]),
+    );
+
     await close(host.cookie).expect(409);
     await ballot(host.cookie, [first, second]).expect(200);
     await ballot(late.cookie, [second, first]).expect(200);
+    const live = await liveCandidates(host.cookie);
+    expect(live).toEqual(await liveCandidates(late.cookie));
+    expect(live).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: first, voteCount: 2, isLeading: true }),
+        expect.objectContaining({ id: second, voteCount: 2, isLeading: true }),
+        expect.objectContaining({ id: third, voteCount: 0, isLeading: false }),
+      ]),
+    );
+
     await close(late.cookie).expect(403);
     expect((await list(host.root, host.cookie).expect(200)).body).toMatchObject(
       {
@@ -786,6 +828,13 @@ describe.skipIf(!isLocalDb)('장소 후보 조회와 투표 시작 (e2e)', () =>
     const winningVotes = racingBallot.status === 200 ? 3 : 2;
     expect(closed.body).toEqual(repeated.body);
     expect(closed.body.meetingStatus).toBe('VOTE_CLOSED');
+    expect(publish).toHaveBeenCalledWith(host.spaceId, 'voting_closed');
+    expect(await liveCandidates(late.cookie)).toEqual(
+      places.map(() =>
+        expect.objectContaining({ voteCount: null, isLeading: false }),
+      ),
+    );
+
     expect(closed.body.result.winningCandidateIds).toEqual(
       expect.arrayContaining([first, second]),
     );

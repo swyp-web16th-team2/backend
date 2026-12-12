@@ -214,6 +214,8 @@ describe('Swagger 설정 (e2e)', () => {
       expect(schemas.PlaceCandidateDto).toMatchObject({
         properties: {
           sourceType: { enum: ['USER', 'AI'] },
+          voteCount: { type: 'integer', minimum: 0, nullable: true },
+          isLeading: { type: 'boolean' },
           proposerNicknames: { type: 'array', items: { type: 'string' } },
           proposerCount: { type: 'integer', minimum: 0 },
           displayAddress: {

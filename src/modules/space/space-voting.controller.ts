@@ -75,7 +75,7 @@ export class SpaceVotingController {
   @ApiOperation({
     summary: '최신 모임 장소 후보 조회',
     description:
-      '같은 공간의 모임원이 최신 회차의 직접 제안(USER)과 저장된 AI 추천(AI) 후보를 조회합니다. 입력 수집 중에는 현재 후보, 투표 시작 후에는 시작 시 고정한 후보를 반환합니다. 직접 제안 후보에는 현재 해당 후보를 제안한 모임원의 닉네임 목록과 인원수가 포함됩니다. 시작 후 입장한 모임원도 조회할 수 있습니다. 빈 목록이면 투표할 후보가 없어 직접 제안이 필요합니다.',
+      '같은 공간의 모임원이 최신 회차의 직접 제안(USER)과 저장된 AI 추천(AI) 후보를 조회합니다. 입력 수집 중에는 현재 후보, 투표 시작 후에는 시작 시 고정한 후보를 반환합니다. 직접 제안 후보에는 현재 해당 후보를 제안한 모임원의 닉네임 목록과 인원수가 포함됩니다. 시작 후 입장한 모임원도 조회할 수 있습니다. 투표 중에는 후보별 투표 인원과 유력후보 여부를 제공하며, 소켓 meeting:collecting:updated의 ballot_updated 또는 voting_closed 수신 시 이 API를 재조회합니다. 빈 목록이면 투표할 후보가 없어 직접 제안이 필요합니다.',
   })
   @ApiOkResponse({
     type: SpaceCandidatesResponseDto,
@@ -128,6 +128,8 @@ export class SpaceVotingController {
         sourceType: candidate.sourceType,
         proposerNicknames: candidate.proposerNicknames,
         proposerCount: candidate.proposerCount,
+        voteCount: candidate.voteCount,
+        isLeading: candidate.isLeading,
         aiCategory: candidate.aiCategory,
         aiReason: candidate.aiReason,
         aiBasis: candidate.aiBasis,

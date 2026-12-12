@@ -32,6 +32,23 @@ class PlaceCandidateDto {
   proposerCount!: number;
 
   @ApiProperty({
+    type: 'integer',
+    minimum: 0,
+    nullable: true,
+    description:
+      '투표 진행 중 이 후보를 선택한 모임원 수. 투표 진행 상태가 아니면 null이며, 마감 집계는 result에서 확인합니다.',
+    example: 2,
+  })
+  voteCount!: number | null;
+
+  @ApiProperty({
+    type: Boolean,
+    description:
+      '투표 진행 중 1표 이상을 받은 현재 최다 득표 후보이면 true. 공동 선두는 모두 true이며 득표가 없거나 투표 진행 상태가 아니면 false입니다.',
+  })
+  isLeading!: boolean;
+
+  @ApiProperty({
     type: String,
     nullable: true,
     description:

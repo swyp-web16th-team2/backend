@@ -7,6 +7,8 @@ export interface VotingPlaceCandidate {
   sourceType: 'USER' | 'AI';
   proposerNicknames: string[];
   proposerCount: number;
+  voteCount: number | null;
+  isLeading: boolean;
   aiCategory: string | null;
   aiReason: string | null;
   aiBasis: string | null;
@@ -71,6 +73,19 @@ export const MIN_BALLOTS_TO_CLOSE = 2;
 
 export function votingDeadline(startedAt: Date | null): Date | null {
   return startedAt && new Date(startedAt.getTime() + VOTING_DURATION_MS);
+}
+
+export function countCandidateVotes(
+  candidateIds: string[],
+  ballots: { candidateIds: string[] }[],
+): number[] {
+  const counts = new Map<string, number>();
+  for (const ballot of ballots) {
+    for (const id of new Set(ballot.candidateIds)) {
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+  }
+  return candidateIds.map((id) => counts.get(id) ?? 0);
 }
 
 export function summarizeVoting(candidateIds: string[], totals: number[]) {
