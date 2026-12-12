@@ -13,6 +13,7 @@ import { AUTO_VOTING_DELAY_MS } from './space-share.entity.js';
 import {
   canOpenVoting,
   MIN_BALLOTS_TO_CLOSE,
+  countCandidateVotes,
   summarizeVoting,
   votingDeadline,
   type MeetingCandidates,
@@ -156,6 +157,16 @@ export class SpaceVotingRepository {
     const votingEndsAt =
       meeting.votingEndsAt ?? votingDeadline(meeting.votingStartedAt);
     const submittedBallotCount = meeting.ballots.length;
+    const candidateIds = orderedCandidates.map(({ id }) => id);
+    const liveTotals =
+      meeting.status === 'VOTING' && !meeting.votingEndedAt
+        ? countCandidateVotes(candidateIds, meeting.ballots)
+        : null;
+    const leadingIds = new Set(
+      liveTotals
+        ? summarizeVoting(candidateIds, liveTotals).winningCandidateIds
+        : [],
+    );
     return {
       spaceId,
       meetingId: meeting.id,
@@ -185,13 +196,15 @@ export class SpaceVotingRepository {
       votingSelectionLimit: meeting.votingSelectionLimit,
       recommendationStatus: meeting.recommendationStatus,
       candidates: orderedCandidates.map(
-        ({ proposedByInputs, ...candidate }) => {
+        ({ proposedByInputs, ...candidate }, index) => {
           const proposerNicknames =
             candidate.sourceType === 'USER'
               ? proposedByInputs.map(({ profile }) => profile.nickname)
               : [];
           return {
             ...candidate,
+            voteCount: liveTotals?.[index] ?? null,
+            isLeading: leadingIds.has(candidate.id),
             proposerNicknames,
             proposerCount: proposerNicknames.length,
           };
@@ -566,11 +579,7 @@ export class SpaceVotingRepository {
         '투표를 제출한 모임원이 2명 이상이어야 합니다.',
       );
     }
-    const counts = new Map<string, number>();
-    for (const { candidateIds } of ballots) {
-      for (const id of candidateIds) counts.set(id, (counts.get(id) ?? 0) + 1);
-    }
-    const totals = meeting.votingCandidateIds.map((id) => counts.get(id) ?? 0);
+    const totals = countCandidateVotes(meeting.votingCandidateIds, ballots);
     await tx.meeting.update({
       where: { id: meetingId },
       data: {

@@ -299,6 +299,7 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
 취향 수집 대기 화면에서 모임원이 투표 시작 전(\`COLLECTING\` 상태)에 출발지·취향·장소 제안 입력을 완료·수정(\`PUT /api/spaces/:roomId/my-input\`)하거나 투표가 시작되면 구독 중인 클라이언트에 경량 갱신 신호가 전달됩니다. 신규 참가(\`POST /api/spaces/:roomId/profiles\`)·설정 수정(\`PATCH /api/spaces/:roomId\`)·새 모임 추가(\`POST /api/spaces/:roomId/meetings\`) 시에는 발행되지 않으며, DB 커밋이 끝난 뒤에만 발행되므로 실패·롤백된 요청은 푸시되지 않습니다.
 
 - **중요 — 상세 데이터는 재조회**: \`swyp_session\` 쿠키는 \`Path=/api\` 전용이라 \`/socket.io\` 핸드셰이크에 전달되지 않습니다. 그래서 출발지명·\`isMe\` 같은 개인화·상세 정보는 소켓 payload에 싣지 않고 집계 수치만 보냅니다. **이벤트를 받으면 \`GET /api/spaces/:roomId/inputs\`를 다시 호출해 화면을 갱신하세요.**
+- **투표 완료 대기 화면**: \`ballot_updated\`(투표 제출·변경)나 \`voting_closed\`(수동·자동 마감)를 받으면 같은 회차의 \`GET /api/spaces/:roomId/candidates\`를 재조회하세요. 투표 중에는 후보별 \`voteCount\`와 \`isLeading\`을, 마감 후에는 \`result\`를 사용합니다.
 - **수신 이벤트 (\`meeting:collecting:updated\`)**: \`trigger\`는 \`input_updated\`(입력 완료·수정) 또는 \`voting_started\`(투표 시작), \`ballot_updated\`(투표 제출·변경), \`voting_closed\`(마감), \`place_confirmed\`(장소 확정)입니다. 여러 요청이 겹치면 순서가 바뀌어 도착할 수 있으므로 이벤트는 **재조회 트리거로만 사용**하고 핸들러는 멱등하게 처리하세요.
   \`\`\`json
   {
