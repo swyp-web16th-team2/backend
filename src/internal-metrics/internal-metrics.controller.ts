@@ -7,7 +7,7 @@ import { renderDashboard } from './internal-metrics.view.js';
 
 const DAY_MS = 86_400_000;
 const MAX_DAYS = 31;
-const MIN_PASSWORD_LENGTH = 16;
+const MIN_PASSWORD_LENGTH = 12;
 const KST = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Seoul',
   dateStyle: 'short',

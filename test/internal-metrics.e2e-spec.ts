@@ -12,7 +12,7 @@ import { setupApp } from '../src/setup-app.js';
 
 const route = '/api/internal/test-metrics';
 const user = 'tester';
-const password = 'test-password-16';
+const password = 'dashboard-12';
 
 describe('실사용 지표 대시보드 (e2e)', () => {
   let app: INestApplication<App>;
@@ -51,8 +51,8 @@ describe('실사용 지표 대시보드 (e2e)', () => {
   afterEach(() => vi.unstubAllEnvs());
   afterAll(async () => app.close());
 
-  it.each([undefined, '123456789012345'])(
-    '자격 증명이 없거나 16자 미만이면 경로를 닫는다 (%s)',
+  it.each([undefined, '12345678901'])(
+    '자격 증명이 없거나 12자 미만이면 경로를 닫는다 (%s)',
     async (configuredPassword) => {
       vi.stubEnv('METRICS_DASHBOARD_PASSWORD', configuredPassword);
       await request(app.getHttpServer())
