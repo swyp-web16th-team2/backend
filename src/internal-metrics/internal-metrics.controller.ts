@@ -7,6 +7,7 @@ import { renderDashboard } from './internal-metrics.view.js';
 
 const DAY_MS = 86_400_000;
 const MAX_DAYS = 31;
+const MIN_PASSWORD_LENGTH = 12;
 const KST = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Seoul',
   dateStyle: 'short',
@@ -43,7 +44,12 @@ export class InternalMetricsController {
     const user = process.env.METRICS_DASHBOARD_USER;
     const password = process.env.METRICS_DASHBOARD_PASSWORD;
 
-    if (!user || user.includes(':') || !password || password.length < 32) {
+    if (
+      !user ||
+      user.includes(':') ||
+      !password ||
+      password.length < MIN_PASSWORD_LENGTH
+    ) {
       res.sendStatus(404);
       return;
     }

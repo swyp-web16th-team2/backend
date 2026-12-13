@@ -12,7 +12,7 @@ import { setupApp } from '../src/setup-app.js';
 
 const route = '/api/internal/test-metrics';
 const user = 'tester';
-const password = 'test-credential-12345678901234567890';
+const password = 'dashboard-12';
 
 describe('실사용 지표 대시보드 (e2e)', () => {
   let app: INestApplication<App>;
@@ -51,15 +51,18 @@ describe('실사용 지표 대시보드 (e2e)', () => {
   afterEach(() => vi.unstubAllEnvs());
   afterAll(async () => app.close());
 
-  it('자격 증명이 미설정이면 집계하지 않고 경로를 닫는다', async () => {
-    vi.stubEnv('METRICS_DASHBOARD_PASSWORD', undefined);
-    await request(app.getHttpServer())
-      .get(route)
-      .auth(user, password)
-      .expect('Cache-Control', 'private, no-store')
-      .expect(404);
-    expect(read).not.toHaveBeenCalled();
-  });
+  it.each([undefined, '12345678901'])(
+    '자격 증명이 없거나 12자 미만이면 경로를 닫는다 (%s)',
+    async (configuredPassword) => {
+      vi.stubEnv('METRICS_DASHBOARD_PASSWORD', configuredPassword);
+      await request(app.getHttpServer())
+        .get(route)
+        .auth(user, password)
+        .expect('Cache-Control', 'private, no-store')
+        .expect(404);
+      expect(read).not.toHaveBeenCalled();
+    },
+  );
 
   it.each([undefined, 'invalid'])(
     '유효한 자격 증명을 요구한다 (%s)',
