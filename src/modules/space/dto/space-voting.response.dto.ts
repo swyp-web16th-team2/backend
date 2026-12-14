@@ -36,7 +36,7 @@ class PlaceCandidateDto {
     minimum: 0,
     nullable: true,
     description:
-      '투표 진행 중 이 후보를 선택한 모임원 수. 투표 진행 상태가 아니면 null이며, 마감 집계는 result에서 확인합니다.',
+      '투표 진행 중이거나 마감 후 이 후보를 선택한 모임원 수. 투표 시작 전(COLLECTING)에는 null이며, 마감 후에는 result.candidates와 같은 최종 득표 수를 반환합니다.',
     example: 2,
   })
   voteCount!: number | null;

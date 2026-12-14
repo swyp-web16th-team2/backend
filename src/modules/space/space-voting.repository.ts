@@ -162,6 +162,18 @@ export class SpaceVotingRepository {
       meeting.status === 'VOTING' && !meeting.votingEndedAt
         ? countCandidateVotes(candidateIds, meeting.ballots)
         : null;
+    const result = meeting.votingEndedAt
+      ? summarizeVoting(
+          meeting.votingCandidateIds,
+          meeting.votingCandidateTotals,
+        )
+      : null;
+    const closedVoteCounts = new Map(
+      result?.candidates.map(({ candidateId, voteCount }) => [
+        candidateId,
+        voteCount,
+      ]) ?? [],
+    );
     const leadingIds = new Set(
       liveTotals
         ? summarizeVoting(candidateIds, liveTotals).winningCandidateIds
@@ -187,12 +199,7 @@ export class SpaceVotingRepository {
         meeting.space.ownerProfileId === profileId &&
         submittedBallotCount >= MIN_BALLOTS_TO_CLOSE &&
         (votingEndsAt === null || new Date() < votingEndsAt),
-      result: meeting.votingEndedAt
-        ? summarizeVoting(
-            meeting.votingCandidateIds,
-            meeting.votingCandidateTotals,
-          )
-        : null,
+      result,
       votingSelectionLimit: meeting.votingSelectionLimit,
       recommendationStatus: meeting.recommendationStatus,
       candidates: orderedCandidates.map(
@@ -203,7 +210,9 @@ export class SpaceVotingRepository {
               : [];
           return {
             ...candidate,
-            voteCount: liveTotals?.[index] ?? null,
+            voteCount:
+              liveTotals?.[index] ??
+              (result ? (closedVoteCounts.get(candidate.id) ?? 0) : null),
             isLeading: leadingIds.has(candidate.id),
             proposerNicknames,
             proposerCount: proposerNicknames.length,
