@@ -830,8 +830,14 @@ describe.skipIf(!isLocalDb)('장소 후보 조회와 투표 시작 (e2e)', () =>
     expect(closed.body.meetingStatus).toBe('VOTE_CLOSED');
     expect(publish).toHaveBeenCalledWith(host.spaceId, 'voting_closed');
     expect(await liveCandidates(late.cookie)).toEqual(
-      places.map(() =>
-        expect.objectContaining({ voteCount: null, isLeading: false }),
+      expect.arrayContaining(
+        places.map(({ id }) =>
+          expect.objectContaining({
+            id,
+            voteCount: id === first || id === second ? winningVotes : 0,
+            isLeading: false,
+          }),
+        ),
       ),
     );
 
