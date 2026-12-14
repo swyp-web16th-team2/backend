@@ -67,7 +67,7 @@ describe('SpaceController', () => {
     );
 
     expect(cookieMock).toHaveBeenCalledWith(
-      'swyp_session',
+      'moit_session',
       'raw-token',
       expect.objectContaining({
         httpOnly: true,
@@ -232,7 +232,7 @@ describe('SpaceController', () => {
       loginToSpace,
     } as unknown as SpaceService);
     const req = {
-      cookies: { swyp_session: 'old-cookie' },
+      cookies: { moit_session: 'old-cookie' },
     } as unknown as Request;
     const res = { cookie: cookieMock } as unknown as Response;
 

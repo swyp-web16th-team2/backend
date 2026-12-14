@@ -30,10 +30,10 @@ export class SessionController {
   @ApiOperation({
     summary: '로그아웃 (세션 종료)',
     description:
-      '현재 `swyp_session` 쿠키의 세션을 서버에서 폐기하고 쿠키를 삭제합니다. 브라우저 쿠키 삭제가 반영되도록 `credentials: "include"` / `withCredentials: true`로 호출하세요. 쿠키가 없거나 이미 만료·폐기된 상태여도 정상 쿠키 설정에서는 401 없이 204 No Content로 멱등하게 응답합니다.',
+      '현재 `moit_session` 쿠키의 세션을 서버에서 폐기하고 쿠키를 삭제합니다. 브라우저 쿠키 삭제가 반영되도록 `credentials: "include"` / `withCredentials: true`로 호출하세요. 쿠키가 없거나 이미 만료·폐기된 상태여도 정상 쿠키 설정에서는 401 없이 204 No Content로 멱등하게 응답합니다.',
   })
   @ApiNoContentResponse({
-    description: '세션 폐기 및 `swyp_session` 쿠키 삭제 완료 (응답 본문 없음)',
+    description: '세션 폐기 및 `moit_session` 쿠키 삭제 완료 (응답 본문 없음)',
     headers: SESSION_CLEAR_COOKIE_HEADER,
   })
   @ApiInternalServerErrorDocResponse()

@@ -76,7 +76,7 @@ export class SpaceController {
   @ApiOperation({
     summary: '모임 공간 및 초기 모임 생성',
     description:
-      '모임장 프로필(닉네임·사진·4자리 PIN)과 모임 정보로 모임 공간과 첫 모임을 생성하고 `swyp_session` HttpOnly 쿠키를 발급합니다. 요청 `scheduledAt`은 타임존 오프셋 포함 ISO 8601(`2026-12-20T18:00:00+09:00`) 필수이며 응답은 UTC(`2026-12-20T09:00:00.000Z`)로 반환됩니다. 브라우저 쿠키 저장·전송에는 `credentials: "include"` / `withCredentials: true`가 필요하며, 기존 쿠키가 있더라도 서버의 이전 세션 토큰을 별도로 폐기하지 않고 새 쿠키로 덮어씁니다.',
+      '모임장 프로필(닉네임·사진·4자리 PIN)과 모임 정보로 모임 공간과 첫 모임을 생성하고 `moit_session` HttpOnly 쿠키를 발급합니다. 요청 `scheduledAt`은 타임존 오프셋 포함 ISO 8601(`2026-12-20T18:00:00+09:00`) 필수이며 응답은 UTC(`2026-12-20T09:00:00.000Z`)로 반환됩니다. 브라우저 쿠키 저장·전송에는 `credentials: "include"` / `withCredentials: true`가 필요하며, 기존 쿠키가 있더라도 서버의 이전 세션 토큰을 별도로 폐기하지 않고 새 쿠키로 덮어씁니다.',
   })
   @ApiCreatedResponse({
     description: '모임 공간 생성 및 모임장 세션 쿠키 발급 완료',
@@ -266,7 +266,7 @@ export class SpaceController {
   @ApiOperation({
     summary: '초대 링크 신규 모임원 참가',
     description:
-      '초대 링크로 들어온 신규 모임원의 닉네임·사진·4자리 PIN을 등록하고 새 `swyp_session` 쿠키를 발급합니다(요청에 기존 쿠키가 있으면 이전 세션을 자동 폐기 후 교체). 서버는 `공간·최신 모임 존재 → COLLECTING/VOTING 상태 → 정원 8명 미만 → 닉네임 중복` 순서로 검사하며, 마감과 만석이 겹치면 `MEETING_JOIN_CLOSED`를 먼저 반환합니다. 브라우저 요청 시 `credentials: "include"`가 필요합니다.',
+      '초대 링크로 들어온 신규 모임원의 닉네임·사진·4자리 PIN을 등록하고 새 `moit_session` 쿠키를 발급합니다(요청에 기존 쿠키가 있으면 이전 세션을 자동 폐기 후 교체). 서버는 `공간·최신 모임 존재 → COLLECTING/VOTING 상태 → 정원 8명 미만 → 닉네임 중복` 순서로 검사하며, 마감과 만석이 겹치면 `MEETING_JOIN_CLOSED`를 먼저 반환합니다. 브라우저 요청 시 `credentials: "include"`가 필요합니다.',
   })
   @ApiParam({
     name: 'roomId',
@@ -355,7 +355,7 @@ export class SpaceController {
   @ApiOperation({
     summary: '기존 모임원 PIN 재입장 (로그인)',
     description:
-      '기존 모임원 프로필(`profileId`)과 4자리 PIN을 검증해 새 `swyp_session` 쿠키를 발급합니다(기존 쿠키가 있으면 이전 세션을 자동 폐기 후 교체). 정원 8명 도달 여부나 모임 진행 상태(`VOTE_CLOSED`·`CONFIRMED`·`ENDED` 포함)와 무관하게 허용됩니다.\n\n' +
+      '기존 모임원 프로필(`profileId`)과 4자리 PIN을 검증해 새 `moit_session` 쿠키를 발급합니다(기존 쿠키가 있으면 이전 세션을 자동 폐기 후 교체). 정원 8명 도달 여부나 모임 진행 상태(`VOTE_CLOSED`·`CONFIRMED`·`ENDED` 포함)와 무관하게 허용됩니다.\n\n' +
       '- **로그인 직후 화면 분기**: 응답 `meeting.myInput`(`startingPointCompleted`, `tasteCompleted`, `placeProposalCompleted`)이 모두 `true`이면 최신 회차의 취향 수집 입력을 마친 상태이므로 추가 조회 없이 곧바로 대기방/투표/모임 홈으로 이동할 수 있습니다(`COLLECTING`+미완료 → 입력 화면, `COLLECTING`+완료 → 대기방, `VOTING` → 투표 화면, `isVotingCompleted=true` → 모임 홈).\n' +
       '- **PIN 시도 제한 동작**: IP 가드(분당 20회)와 Zod 검증을 통과한 뒤, 공간·프로필 조회 및 PIN 비교 **전에** `roomId + profileId` 기준 카운터를 먼저 차감합니다. 첫 시도에 60초 창이 열리고 1~5회 실패는 `401 INVALID_PIN`을 반환하며, 창 내 5회차 시도가 들어오면 그 시각부터 60초 잠금이 재고정되어 **6회차 시도부터는 올바른 PIN을 입력해도 `429 PIN_ATTEMPTS_EXCEEDED`** 를 반환합니다. 잠금 중 추가 시도는 만료를 연장하지 않고, 만료 후 다음 요청부터 새 카운터를 시작하며, 올바른 PIN으로 로그인에 성공하면 카운터가 초기화됩니다. 존재하지 않는 공간·프로필 요청도 먼저 횟수를 소비한 뒤 `404`/`401`이 반환될 수 있습니다.',
   })

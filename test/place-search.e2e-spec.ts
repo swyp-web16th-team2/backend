@@ -19,7 +19,7 @@ function extractSessionHeader(setCookieHeader: unknown): string {
     : typeof setCookieHeader === 'string'
       ? [setCookieHeader]
       : [];
-  const sessionHeader = headers.find((h) => h.startsWith('swyp_session='));
+  const sessionHeader = headers.find((h) => h.startsWith('moit_session='));
   expect(sessionHeader).toBeDefined();
   return sessionHeader ?? '';
 }

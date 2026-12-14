@@ -38,11 +38,11 @@ export class SpaceHistoryController {
   @Get()
   @UseGuards(SessionAuthGuard, RateLimitGuard)
   @RateLimit({ keyPrefix: 'space-history-get', limit: 60, windowMs: 60_000 })
-  @ApiCookieAuth('swyp_session')
+  @ApiCookieAuth('moit_session')
   @ApiOperation({
     summary: '모임 공간 지난 모임 히스토리 조회',
     description:
-      '같은 모임 공간의 UTC 기준 최근 1년(`endedAt`이 있으면 `endedAt`, `null`이면 `scheduledAt` 기준) 이내 종료(`ENDED`)되고 확정 장소 정보가 있는 모임 이력을 `scheduledAt` 내림차순(동률 시 `createdAt` 내림차순)으로 조회합니다. `participantCount`는 입력 레코드를 제출한 인원 수입니다. 해당 모임 공간 멤버의 `swyp_session` 쿠키(`credentials: "include"`)가 필요합니다.',
+      '같은 모임 공간의 UTC 기준 최근 1년(`endedAt`이 있으면 `endedAt`, `null`이면 `scheduledAt` 기준) 이내 종료(`ENDED`)되고 확정 장소 정보가 있는 모임 이력을 `scheduledAt` 내림차순(동률 시 `createdAt` 내림차순)으로 조회합니다. `participantCount`는 입력 레코드를 제출한 인원 수입니다. 해당 모임 공간 멤버의 `moit_session` 쿠키(`credentials: "include"`)가 필요합니다.',
   })
   @ApiParam({
     name: 'roomId',

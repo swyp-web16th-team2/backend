@@ -17,7 +17,7 @@ function sessionCookie(setCookieHeader: unknown): string {
   const headers = Array.isArray(setCookieHeader)
     ? (setCookieHeader as string[])
     : [String(setCookieHeader)];
-  const header = headers.find((h) => h.startsWith('swyp_session='));
+  const header = headers.find((h) => h.startsWith('moit_session='));
   expect(header).toBeDefined();
   return header ?? '';
 }

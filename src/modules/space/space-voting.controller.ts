@@ -59,7 +59,7 @@ const confirmationSchema = z.strictObject({
 const meetingIdSchema = z.uuid('올바른 모임 회차 ID(UUID)가 아닙니다.');
 
 @ApiTags('Space')
-@ApiCookieAuth('swyp_session')
+@ApiCookieAuth('moit_session')
 @ApiParam({ name: 'roomId', format: 'uuid', description: '모임 공간 ID' })
 @Controller('spaces/:roomId')
 @UseGuards(SessionAuthGuard, RateLimitGuard)

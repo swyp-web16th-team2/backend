@@ -54,11 +54,11 @@ export class SpaceHomeController {
   @Get('home')
   @UseGuards(SessionAuthGuard, RateLimitGuard)
   @RateLimit({ keyPrefix: 'space-home-get', limit: 60, windowMs: 60_000 })
-  @ApiCookieAuth('swyp_session')
+  @ApiCookieAuth('moit_session')
   @ApiOperation({
     summary: '모임 공간 홈 상태 조회',
     description:
-      '현재 모임(가장 최근에 만든 회차)의 상태와 D-Day를 조회합니다. `dDay`는 KST 날짜 기준이며 0이면 약속 당일, 양수면 남은 일수, 음수면 약속 날짜가 지난 상태입니다. 확정(`CONFIRMED`)·종료(`ENDED`) 상태에서만 `confirmedPlace`가 채워지고, 모임장이 약속 다음 날(KST 0시)부터 조회하면 `canEnd`가 `true`가 됩니다. 해당 모임 공간 멤버의 `swyp_session` 쿠키(`credentials: "include"`)가 필요합니다.',
+      '현재 모임(가장 최근에 만든 회차)의 상태와 D-Day를 조회합니다. `dDay`는 KST 날짜 기준이며 0이면 약속 당일, 양수면 남은 일수, 음수면 약속 날짜가 지난 상태입니다. 확정(`CONFIRMED`)·종료(`ENDED`) 상태에서만 `confirmedPlace`가 채워지고, 모임장이 약속 다음 날(KST 0시)부터 조회하면 `canEnd`가 `true`가 됩니다. 해당 모임 공간 멤버의 `moit_session` 쿠키(`credentials: "include"`)가 필요합니다.',
   })
   @ApiParam({
     name: 'roomId',
@@ -172,11 +172,11 @@ export class SpaceHomeController {
   @HttpCode(HttpStatus.OK)
   @UseGuards(SessionAuthGuard, RateLimitGuard)
   @RateLimit({ keyPrefix: 'meeting-end', limit: 10, windowMs: 60_000 })
-  @ApiCookieAuth('swyp_session')
+  @ApiCookieAuth('moit_session')
   @ApiOperation({
     summary: '모임장이 약속 종료',
     description:
-      '모임장이 확정(`CONFIRMED`)된 회차를 약속 다음 날(KST 0시)부터 종료(`ENDED`)합니다. 요청 본문은 없습니다. 상태가 `CONFIRMED`일 때만 바꾸는 조건부 업데이트라 동시에 여러 번 요청해도 한 번만 반영되고, 이미 종료된 회차에 다시 요청하면 에러 없이 기존 종료 시각을 반환합니다. 해당 모임 공간 멤버의 `swyp_session` 쿠키(`credentials: "include"`)가 필요합니다.',
+      '모임장이 확정(`CONFIRMED`)된 회차를 약속 다음 날(KST 0시)부터 종료(`ENDED`)합니다. 요청 본문은 없습니다. 상태가 `CONFIRMED`일 때만 바꾸는 조건부 업데이트라 동시에 여러 번 요청해도 한 번만 반영되고, 이미 종료된 회차에 다시 요청하면 에러 없이 기존 종료 시각을 반환합니다. 해당 모임 공간 멤버의 `moit_session` 쿠키(`credentials: "include"`)가 필요합니다.',
   })
   @ApiParam({
     name: 'roomId',

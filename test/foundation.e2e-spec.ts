@@ -172,8 +172,8 @@ class TestFoundationController {
   readCookie(@Req() req: Request) {
     return {
       sessionKey:
-        typeof req.cookies?.swyp_session === 'string'
-          ? req.cookies.swyp_session
+        typeof req.cookies?.moit_session === 'string'
+          ? req.cookies.moit_session
           : null,
     };
   }
@@ -271,10 +271,10 @@ describe('공통 API 기반 (e2e)', () => {
       .expect({ sessionKey: null });
   });
 
-  it('Cookie 헤더의 swyp_session 값을 req.cookies로 파싱한다', async () => {
+  it('Cookie 헤더의 moit_session 값을 req.cookies로 파싱한다', async () => {
     await request(app.getHttpServer())
       .get('/api/test-foundation/cookie')
-      .set('Cookie', ['swyp_session=sample-key'])
+      .set('Cookie', ['moit_session=sample-key'])
       .expect(200)
       .expect({ sessionKey: 'sample-key' });
   });
