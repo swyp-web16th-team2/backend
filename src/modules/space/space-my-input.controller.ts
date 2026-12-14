@@ -43,11 +43,11 @@ export class SpaceMyInputController {
   @Get()
   @UseGuards(SessionAuthGuard, RateLimitGuard)
   @RateLimit({ keyPrefix: 'space-my-input-get', limit: 60, windowMs: 60_000 })
-  @ApiCookieAuth('swyp_session')
+  @ApiCookieAuth('moit_session')
   @ApiOperation({
     summary: '내 출발 위치·오늘의 취향·희망 장소 제안 조회',
     description:
-      '현재 로그인된 프로필의 최신 모임 입력 상태(출발 위치, 취향 1~3개, 희망 장소 제안)와 모임 전체 완료 인원 수(`progress`)를 조회합니다. 해당 모임 공간에 속한 유효한 `swyp_session` 쿠키(`credentials: "include"`)가 필요합니다.',
+      '현재 로그인된 프로필의 최신 모임 입력 상태(출발 위치, 취향 1~3개, 희망 장소 제안)와 모임 전체 완료 인원 수(`progress`)를 조회합니다. 해당 모임 공간에 속한 유효한 `moit_session` 쿠키(`credentials: "include"`)가 필요합니다.',
   })
   @ApiParam({
     name: 'roomId',
@@ -178,7 +178,7 @@ export class SpaceMyInputController {
   @Put()
   @UseGuards(SessionAuthGuard, RateLimitGuard)
   @RateLimit({ keyPrefix: 'space-my-input-put', limit: 20, windowMs: 60_000 })
-  @ApiCookieAuth('swyp_session')
+  @ApiCookieAuth('moit_session')
   @ApiOperation({
     summary: '내 출발 위치·오늘의 취향·희망 장소 제안 저장/수정',
     description:

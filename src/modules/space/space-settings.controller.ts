@@ -45,7 +45,7 @@ export class SpaceSettingsController {
   @Patch()
   @UseGuards(SessionAuthGuard, RateLimitGuard)
   @RateLimit({ keyPrefix: 'space-settings-patch', limit: 20, windowMs: 60_000 })
-  @ApiCookieAuth('swyp_session')
+  @ApiCookieAuth('moit_session')
   @ApiOperation({
     summary: '모임장 전용 모임 공간·모임 설정 수정',
     description:

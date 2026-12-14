@@ -93,10 +93,10 @@ describe('Swagger 설정 (e2e)', () => {
         title: 'SWYP API',
         version: '0.0.1',
       });
-      expect(res.body.components?.securitySchemes?.swyp_session).toEqual({
+      expect(res.body.components?.securitySchemes?.moit_session).toEqual({
         type: 'apiKey',
         in: 'cookie',
-        name: 'swyp_session',
+        name: 'moit_session',
         description:
           '스페이스 참여자 세션 쿠키 (HttpOnly · Path=/api · 브라우저 요청 시 credentials: "include" 필수)',
       });
@@ -1066,7 +1066,7 @@ describe('Swagger 설정 (e2e)', () => {
         }
 
         if (spec.authProtected) {
-          expect(op?.security).toEqual([{ swyp_session: [] }]);
+          expect(op?.security).toEqual([{ moit_session: [] }]);
           const unauth401 = responses['401'];
           expect(unauth401?.headers?.['Set-Cookie']).toBeDefined();
           const unauthExamples =

@@ -92,12 +92,12 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
 
 ---
 
-## 1. 기본 규칙 & 인증 쿠키 (\`swyp_session\`) & Swagger UI 테스트 순서
+## 1. 기본 규칙 & 인증 쿠키 (\`moit_session\`) & Swagger UI 테스트 순서
 
 - **전역 경로 접두사**: 모든 API는 \`/api\` 아래에 마운트됩니다. (예외: 헬스 프로브 \`GET /\`, \`GET /health\`)
-- **인증 쿠키**: \`swyp_session\` 쿠키가 필요하므로 요청에 쿠키를 포함해 보내야 합니다(\`credentials: 'include'\` / \`withCredentials: true\`). 브라우저 저장·전송에는 \`SameSite\`와 서드파티 쿠키 정책도 함께 적용되고 \`Set-Cookie\` 헤더는 브라우저 JS에서 읽을 수 없으므로, 저장 여부는 \`GET /api/me\` 호출로 확인하세요.
+- **인증 쿠키**: \`moit_session\` 쿠키가 필요하므로 요청에 쿠키를 포함해 보내야 합니다(\`credentials: 'include'\` / \`withCredentials: true\`). 브라우저 저장·전송에는 \`SameSite\`와 서드파티 쿠키 정책도 함께 적용되고 \`Set-Cookie\` 헤더는 브라우저 JS에서 읽을 수 없으므로, 저장 여부는 \`GET /api/me\` 호출로 확인하세요.
 - **쿠키 속성 및 수명**:
-  - 이름: \`swyp_session\`
+  - 이름: \`moit_session\`
   - 속성: \`HttpOnly\`, \`Path=/api\`, \`SameSite=Lax\`(환경 변수 \`SESSION_COOKIE_SAME_SITE\`로 \`lax\` / \`strict\` / \`none\` 설정 가능)
   - \`Secure\`: \`SameSite=None\`이거나, \`NODE_ENV\`가 미설정이거나, 명시적 \`development\`·\`test\` 외의 환경이면 자동 적용
   - 수명: 인증 가드(\`SessionAuthGuard\`)가 통과할 때마다 \`min(현재 + 7일, 최초 생성 + 30일)\`로 슬라이딩 갱신
@@ -129,7 +129,7 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
   - 현재 Swagger에는 **모임 개설 · 초대 · 참가 · PIN 로그인 · 출발지/취향/장소 제안 · 수집 대기 현황(\`/inputs\`) · 공유 · 히스토리 · 프로필 · 업로드 · 장소 검색**이 제공됩니다.
   - 투표 마감 시각 \`votingEndsAt\`은 자동·수동 시작 시각에 48시간을 더한 값입니다.
 - **Swagger UI Try-it-out 쿠키 인증 순서**:
-  - 브라우저 보안 정책상 우측 상단 Authorize 입력으로 \`HttpOnly\` 쿠키(\`swyp_session\`)를 직접 주입할 수 없습니다.
+  - 브라우저 보안 정책상 우측 상단 Authorize 입력으로 \`HttpOnly\` 쿠키(\`moit_session\`)를 직접 주입할 수 없습니다.
   - 같은 API 출처의 Swagger UI에서 ① \`POST /api/spaces\` · \`POST /api/spaces/:roomId/profiles\` · \`POST /api/spaces/:roomId/session\` 중 하나를 실행해 쿠키를 발급받은 뒤 → ② \`GET /api/me\` → ③ 보호된 Space API → ④ \`DELETE /api/session\` 순서로 바로 테스트하세요.
 
 ---
@@ -172,11 +172,11 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
 |---|---|---|---|
 | 400 | \`VALIDATION_ERROR\` | Zod 요청 본문·\`roomId\` UUID 검증 실패(\`details\` 포함), 또는 업로드 파일 누락·빈 파일·매직바이트 불일치(\`details\` 없음) | \`details\`가 있으면 필드별 인라인 오류 표시, 없으면 \`code\`/\`message\` 기반 토스트 노출 |
 | 400 | \`BAD_REQUEST\` | JSON 문법 오류(body-parser 파싱 실패) 또는 잘못된 multipart 업로드 형식(잘못된 필드명, 다중 파일, boundary 누락 등) | 영어 파서 문구 대신 \`code\` 기준으로 일반 입력/형식 오류 안내 |
-| 401 | \`UNAUTHENTICATED\` | \`swyp_session\` 쿠키 누락(\`인증이 필요합니다.\`) 또는 만료·폐기됨(\`세션이 만료되었거나 유효하지 않습니다.\`) — 응답 \`Set-Cookie\`로 쿠키 자동 삭제 | 재시도 루프 중단 후 전역 인증 상태 초기화 및 해당 공간 재입장/생성 화면 이동 |
+| 401 | \`UNAUTHENTICATED\` | \`moit_session\` 쿠키 누락(\`인증이 필요합니다.\`) 또는 만료·폐기됨(\`세션이 만료되었거나 유효하지 않습니다.\`) — 응답 \`Set-Cookie\`로 쿠키 자동 삭제 | 재시도 루프 중단 후 전역 인증 상태 초기화 및 해당 공간 재입장/생성 화면 이동 |
 | 401 | \`INVALID_PIN\` | PIN 불일치 또는 공간에 존재하지 않는 \`profileId\` (쿠키 미삭제, 보안상 프로필 존재 여부 비노출) | PIN 입력 화면을 유지하고 "PIN을 다시 확인해 주세요" 안내 |
 | 401 | \`KAKAO_WEBHOOK_UNAUTHORIZED\` | 카카오 웹훅 \`Authorization: KakaoAK ...\` 검증 실패 (쿠키 미삭제) | 서버 간 연동 키(\`KAKAO_ADMIN_KEY\`) 확인 |
 | 403 | \`CSRF_ORIGIN_DENIED\` | 비웹훅 변경 요청에 허용되지 않은 교차 출처 \`Origin\`(\`null\` 포함) 전달 | 허용된 프론트 도메인 또는 API와 동일 출처에서 요청 전송 |
-| 403 | \`SPACE_ACCESS_DENIED\` | 유효한 \`swyp_session\`이지만 요청한 \`:roomId\` 공간 소속이 아님 (문자열 일치 검사) | \`GET /api/me\`의 현재 \`space.id\`와 URL \`:roomId\`(소문자 UUID)를 비교해 해당 공간 재입장/참가 유도 |
+| 403 | \`SPACE_ACCESS_DENIED\` | 유효한 \`moit_session\`이지만 요청한 \`:roomId\` 공간 소속이 아님 (문자열 일치 검사) | \`GET /api/me\`의 현재 \`space.id\`와 URL \`:roomId\`(소문자 UUID)를 비교해 해당 공간 재입장/참가 유도 |
 | 403 | \`HOST_ONLY_ACTION\` | 모임장(\`isHost === true\`)이 아닌 일반 모임원이 \`PATCH /api/spaces/:roomId\` 또는 \`POST /api/spaces/:roomId/meetings\` 요청 | 모임장 전용 설정 버튼 비활성화 및 권한 없음 안내 |
 | 404 | \`SPACE_NOT_FOUND\` | 존재하지 않는 \`roomId\` 모임 공간(또는 초대장·참가·재입장·설정 수정·랜덤 닉네임 조회 대상 누락) | 유효하지 않은 초대 링크 안내 화면 표시 |
 | 404 | \`MEETING_NOT_FOUND\` | 대상 공간에 최신 모임 회차가 없음(\`inputs\`, \`my-input\`, \`share\`, \`PATCH /spaces/:roomId\`, \`webhooks/kakao-share\`) | 모임 정보 없음 안내 화면 표시 |
@@ -224,7 +224,7 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
 
 - **프로필 · 모임 설정 수정**: 내 닉네임·사진 변경 \`PATCH /api/me\` (사진 삭제는 \`photoUrl: null\`), 모임장 전용 공간명·모임명·일시 변경 \`PATCH /api/spaces/:roomId\`
 - **새 모임(회차) 추가**: 기존 모임 공간에서 직전 모임 확정(\`CONFIRMED\`) 또는 종료(\`ENDED\`) 후 모임장 전용 \`POST /api/spaces/:roomId/meetings\` → 기존 멤버/세션 유지 상태로 새 \`COLLECTING\` 회차 시작 → \`PUT /api/spaces/:roomId/my-input\` 및 초대 공유 진행
-- **다중 스페이스 · 프로필 전환**: 동일 API 호스트에서는 \`swyp_session\` 쿠키가 1개만 유지됩니다. \`GET /api/me\`로 현재 쿠키 소속 \`space.id\`를 확인하고, 다른 공간(\`403 SPACE_ACCESS_DENIED\`)이나 다른 프로필로 전환할 때는 필요 시 \`DELETE /api/session\`(204) 후 대상 공간의 신규 참가/PIN 재입장을 호출하고 \`GET /api/me\`를 다시 조회하세요.
+- **다중 스페이스 · 프로필 전환**: 동일 API 호스트에서는 \`moit_session\` 쿠키가 1개만 유지됩니다. \`GET /api/me\`로 현재 쿠키 소속 \`space.id\`를 확인하고, 다른 공간(\`403 SPACE_ACCESS_DENIED\`)이나 다른 프로필로 전환할 때는 필요 시 \`DELETE /api/session\`(204) 후 대상 공간의 신규 참가/PIN 재입장을 호출하고 \`GET /api/me\`를 다시 조회하세요.
 - **지난 모임 히스토리**: \`GET /api/spaces/:roomId/history\` (최근 1년 이내 \`ENDED\` 모임, 없으면 \`items: []\`)
 - **로그아웃**: \`DELETE /api/session\` (토큰이 없어도 204 반환) → 프로필 선택 화면 이동
 
@@ -265,7 +265,7 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
 
 취향 수집 대기 화면에서 모임원이 투표 시작 전(\`COLLECTING\` 상태)에 출발지·취향·장소 제안 입력을 완료·수정(\`PUT /api/spaces/:roomId/my-input\`)하거나 투표가 시작되면 구독 중인 클라이언트에 경량 갱신 신호가 전달됩니다. 신규 참가(\`POST /api/spaces/:roomId/profiles\`)·설정 수정(\`PATCH /api/spaces/:roomId\`)·새 모임 추가(\`POST /api/spaces/:roomId/meetings\`) 시에는 발행되지 않으며, DB 커밋이 끝난 뒤에만 발행되므로 실패·롤백된 요청은 푸시되지 않습니다.
 
-- **중요 — 상세 데이터는 재조회**: \`swyp_session\` 쿠키는 \`Path=/api\` 전용이라 \`/socket.io\` 핸드셰이크에 전달되지 않습니다. 그래서 출발지명·\`isMe\` 같은 개인화·상세 정보는 소켓 payload에 싣지 않고 집계 수치만 보냅니다. **이벤트를 받으면 \`GET /api/spaces/:roomId/inputs\`를 다시 호출해 화면을 갱신하세요.**
+- **중요 — 상세 데이터는 재조회**: \`moit_session\` 쿠키는 \`Path=/api\` 전용이라 \`/socket.io\` 핸드셰이크에 전달되지 않습니다. 그래서 출발지명·\`isMe\` 같은 개인화·상세 정보는 소켓 payload에 싣지 않고 집계 수치만 보냅니다. **이벤트를 받으면 \`GET /api/spaces/:roomId/inputs\`를 다시 호출해 화면을 갱신하세요.**
 - **투표 완료 대기 화면**: \`ballot_updated\`(투표 제출·변경)나 \`voting_closed\`(수동·자동 마감)를 받으면 같은 회차의 \`GET /api/spaces/:roomId/candidates\`를 재조회하세요. 투표 중에는 후보별 \`voteCount\`와 \`isLeading\`을, 마감 후에는 \`result\`를 사용합니다.
 - **수신 이벤트 (\`meeting:collecting:updated\`)**: \`trigger\`는 \`input_updated\`(입력 완료·수정) 또는 \`voting_started\`(투표 시작), \`ballot_updated\`(투표 제출·변경), \`voting_closed\`(마감), \`place_confirmed\`(장소 확정)입니다. 여러 요청이 겹치면 순서가 바뀌어 도착할 수 있으므로 이벤트는 **재조회 트리거로만 사용**하고 핸들러는 멱등하게 처리하세요.
   \`\`\`json
@@ -322,15 +322,15 @@ export function setupSwagger(
     .addTag('Health', '인프라(DB·Redis) 연결 상태 헬스 체크')
     .addTag('App', '서버 기본 동작 확인')
     .addCookieAuth(
-      'swyp_session',
+      'moit_session',
       {
         type: 'apiKey',
         in: 'cookie',
-        name: 'swyp_session',
+        name: 'moit_session',
         description:
           '스페이스 참여자 세션 쿠키 (HttpOnly · Path=/api · 브라우저 요청 시 credentials: "include" 필수)',
       },
-      'swyp_session',
+      'moit_session',
     )
     .addApiKey(
       {

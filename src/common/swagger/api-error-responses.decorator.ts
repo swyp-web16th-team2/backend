@@ -14,11 +14,11 @@ import { ErrorResponseDto } from './error-response.dto.js';
 export const SESSION_SET_COOKIE_HEADER: Record<string, HeaderObject> = {
   'Set-Cookie': {
     description:
-      'HttpOnly 세션 쿠키 발급 또는 슬라이딩 만료(`min(현재 + 7일, 최초 생성 + 30일)`) 갱신 (`swyp_session=<token>; Path=/api; HttpOnly; SameSite=Lax; Secure`). `Secure`는 `SameSite=None`이거나 `NODE_ENV`가 미설정 또는 `development`·`test` 외인 경우 자동 적용됩니다. 브라우저 요청 시 `credentials: "include"` 필수. 인증 가드가 성공한 뒤 후속 오류(400·403·404·409·429·500)가 발생해도 이미 갱신된 `Set-Cookie`가 함께 내려갈 수 있습니다.',
+      'HttpOnly 세션 쿠키 발급 또는 슬라이딩 만료(`min(현재 + 7일, 최초 생성 + 30일)`) 갱신 (`moit_session=<token>; Path=/api; HttpOnly; SameSite=Lax; Secure`). `Secure`는 `SameSite=None`이거나 `NODE_ENV`가 미설정 또는 `development`·`test` 외인 경우 자동 적용됩니다. 브라우저 요청 시 `credentials: "include"` 필수. 인증 가드가 성공한 뒤 후속 오류(400·403·404·409·429·500)가 발생해도 이미 갱신된 `Set-Cookie`가 함께 내려갈 수 있습니다.',
     schema: {
       type: 'string',
       example:
-        'swyp_session=...; Max-Age=604800; Path=/api; HttpOnly; SameSite=Lax; Secure',
+        'moit_session=...; Max-Age=604800; Path=/api; HttpOnly; SameSite=Lax; Secure',
     },
   },
 };
@@ -26,11 +26,11 @@ export const SESSION_SET_COOKIE_HEADER: Record<string, HeaderObject> = {
 export const SESSION_CLEAR_COOKIE_HEADER: Record<string, HeaderObject> = {
   'Set-Cookie': {
     description:
-      '브라우저에 저장된 `swyp_session` 쿠키 즉시 삭제 (Express `res.clearCookie` 동작: `Path=/api`와 과거 `Expires=Thu, 01 Jan 1970 00:00:00 GMT` 설정, `Max-Age` 미포함)',
+      '브라우저에 저장된 `moit_session` 쿠키 즉시 삭제 (Express `res.clearCookie` 동작: `Path=/api`와 과거 `Expires=Thu, 01 Jan 1970 00:00:00 GMT` 설정, `Max-Age` 미포함)',
     schema: {
       type: 'string',
       example:
-        'swyp_session=; Path=/api; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=Lax',
+        'moit_session=; Path=/api; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=Lax',
     },
   },
 };

@@ -39,7 +39,7 @@ export class SpaceInputsController {
   @Get()
   @UseGuards(SessionAuthGuard, RateLimitGuard)
   @RateLimit({ keyPrefix: 'space-inputs-read', limit: 60, windowMs: 60_000 })
-  @ApiCookieAuth('swyp_session')
+  @ApiCookieAuth('moit_session')
   @ApiOperation({
     summary: '취향 수집 대기 현황 조회',
     description:

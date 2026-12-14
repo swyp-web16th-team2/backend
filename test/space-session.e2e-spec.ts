@@ -26,9 +26,9 @@ function extractSessionCookie(setCookieHeader: unknown): {
     : typeof setCookieHeader === 'string'
       ? [setCookieHeader]
       : [];
-  const sessionHeader = headers.find((h) => h.startsWith('swyp_session='));
+  const sessionHeader = headers.find((h) => h.startsWith('moit_session='));
   expect(sessionHeader).toBeDefined();
-  const match = /^swyp_session=([^;]+)/.exec(sessionHeader ?? '');
+  const match = /^moit_session=([^;]+)/.exec(sessionHeader ?? '');
   expect(match?.[1]).toBeTruthy();
   return {
     header: sessionHeader ?? '',
@@ -370,7 +370,7 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
 
     const meRes = await request(app.getHttpServer())
       .get('/api/me')
-      .set('Cookie', [`swyp_session=${rawToken}`])
+      .set('Cookie', [`moit_session=${rawToken}`])
       .expect(200);
 
     expect(meRes.body).toEqual({
@@ -425,14 +425,14 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
 
     const expiredRes = await request(app.getHttpServer())
       .get('/api/me')
-      .set('Cookie', [`swyp_session=${rawToken}`])
+      .set('Cookie', [`moit_session=${rawToken}`])
       .expect(401);
     expect(expiredRes.body).toEqual({
       code: 'UNAUTHENTICATED',
       message: '세션이 만료되었거나 유효하지 않습니다.',
     });
     const clearedHeaders = expiredRes.headers['set-cookie'];
-    expect(JSON.stringify(clearedHeaders)).toContain('swyp_session=;');
+    expect(JSON.stringify(clearedHeaders)).toContain('moit_session=;');
 
     // 쿠키 없음
     await request(app.getHttpServer()).get('/api/me').expect(401);
@@ -470,7 +470,7 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
 
     const raceRes = await request(app.getHttpServer())
       .get('/api/me')
-      .set('Cookie', [`swyp_session=${rawToken}`])
+      .set('Cookie', [`moit_session=${rawToken}`])
       .expect(401);
 
     expect(raceRes.body).toEqual({
@@ -478,7 +478,7 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
       message: '세션이 만료되었거나 유효하지 않습니다.',
     });
     expect(JSON.stringify(raceRes.headers['set-cookie'])).toContain(
-      'swyp_session=;',
+      'moit_session=;',
     );
   });
 
@@ -685,7 +685,7 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
 
     const loginRes = await request(app.getHttpServer())
       .post(`/api/spaces/${spaceId}/session`)
-      .set('Cookie', [`swyp_session=${hostToken}`])
+      .set('Cookie', [`moit_session=${hostToken}`])
       .set('X-Forwarded-For', '203.0.113.60')
       .send({ profileId: profile.id, pin: '7777' })
       .expect(200);
@@ -732,7 +732,7 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
     });
     const completedLoginRes = await request(app.getHttpServer())
       .post(`/api/spaces/${spaceId}/session`)
-      .set('Cookie', [`swyp_session=${newToken}`])
+      .set('Cookie', [`moit_session=${newToken}`])
       .set('X-Forwarded-For', '203.0.113.60')
       .send({ profileId: profile.id, pin: '7777' })
       .expect(200);
@@ -762,31 +762,31 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
     // 기존 세션 토큰은 폐기됨
     await request(app.getHttpServer())
       .get('/api/me')
-      .set('Cookie', [`swyp_session=${hostToken}`])
+      .set('Cookie', [`moit_session=${hostToken}`])
       .expect(401);
     await request(app.getHttpServer())
       .get('/api/me')
-      .set('Cookie', [`swyp_session=${newToken}`])
+      .set('Cookie', [`moit_session=${newToken}`])
       .expect(401);
 
     // 새 세션으로 /api/me 성공
     await request(app.getHttpServer())
       .get('/api/me')
-      .set('Cookie', [`swyp_session=${latestToken}`])
+      .set('Cookie', [`moit_session=${latestToken}`])
       .expect(200);
 
     // DELETE /api/session 로그아웃 -> 204 + 쿠키 삭제 + 이후 /api/me 401
     const logoutRes = await request(app.getHttpServer())
       .delete('/api/session')
-      .set('Cookie', [`swyp_session=${latestToken}`])
+      .set('Cookie', [`moit_session=${latestToken}`])
       .expect(204);
     expect(JSON.stringify(logoutRes.headers['set-cookie'])).toContain(
-      'swyp_session=;',
+      'moit_session=;',
     );
 
     await request(app.getHttpServer())
       .get('/api/me')
-      .set('Cookie', [`swyp_session=${latestToken}`])
+      .set('Cookie', [`moit_session=${latestToken}`])
       .expect(401);
 
     // 쿠키 없이 호출해도 204 멱등 응답

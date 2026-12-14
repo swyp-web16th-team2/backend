@@ -43,7 +43,7 @@ export class PlaceController {
   @Get('search')
   @UseGuards(SessionAuthGuard, RateLimitGuard)
   @RateLimit({ keyPrefix: 'place-search', limit: 60, windowMs: 60_000 })
-  @ApiCookieAuth('swyp_session')
+  @ApiCookieAuth('moit_session')
   @ApiOperation({
     summary: '장소·역·지역 키워드 검색 (출발 위치 및 희망 장소 제안용)',
     description:
@@ -129,7 +129,7 @@ export class PlaceController {
   @Get('nearby')
   @UseGuards(SessionAuthGuard, RateLimitGuard)
   @RateLimit({ keyPrefix: 'place-nearby', limit: 30, windowMs: 60_000 })
-  @ApiCookieAuth('swyp_session')
+  @ApiCookieAuth('moit_session')
   @ApiOperation({
     summary:
       '기준 좌표 주변 추천 장소 조회 (확정 장소 주변 추천·후보 둘러보기용)',

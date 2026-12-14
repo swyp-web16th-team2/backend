@@ -12,13 +12,13 @@ describe('SessionController', () => {
     } as unknown as SessionService);
 
     await controller.logout(
-      { cookies: { swyp_session: 'raw-token' } } as unknown as Request,
+      { cookies: { moit_session: 'raw-token' } } as unknown as Request,
       { clearCookie } as unknown as Response,
     );
 
     expect(revokeByRawToken).toHaveBeenCalledWith('raw-token');
     expect(clearCookie).toHaveBeenCalledWith(
-      'swyp_session',
+      'moit_session',
       expect.objectContaining({
         httpOnly: true,
         sameSite: 'lax',

@@ -27,7 +27,7 @@ interface CollectingPayload {
 
 function cookieOf(setCookie: unknown): string {
   const headers = Array.isArray(setCookie) ? (setCookie as string[]) : [];
-  const header = headers.find((h) => h.startsWith('swyp_session='));
+  const header = headers.find((h) => h.startsWith('moit_session='));
   expect(header).toBeDefined();
   return header ?? '';
 }

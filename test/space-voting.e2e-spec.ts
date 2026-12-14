@@ -122,7 +122,7 @@ describe.skipIf(!isLocalDb)('장소 후보 조회와 투표 시작 (e2e)', () =>
 
   function cookie(headers: Record<string, unknown>): string {
     const cookies = headers['set-cookie'] as string[];
-    const session = cookies.find((value) => value.startsWith('swyp_session='));
+    const session = cookies.find((value) => value.startsWith('moit_session='));
     expect(session).toBeDefined();
     return session!.split(';')[0]!;
   }

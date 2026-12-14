@@ -47,7 +47,7 @@ export class SpaceShareController {
   @Get()
   @UseGuards(SessionAuthGuard, RateLimitGuard)
   @RateLimit({ keyPrefix: 'space-share-read', limit: 60, windowMs: 60_000 })
-  @ApiCookieAuth('swyp_session')
+  @ApiCookieAuth('moit_session')
   @ApiOperation({
     summary: '초대 링크 공유 상태 조회',
     description:
@@ -100,7 +100,7 @@ export class SpaceShareController {
   @HttpCode(HttpStatus.OK)
   @UseGuards(SessionAuthGuard, RateLimitGuard)
   @RateLimit({ keyPrefix: 'space-share', limit: 20, windowMs: 60_000 })
-  @ApiCookieAuth('swyp_session')
+  @ApiCookieAuth('moit_session')
   @ApiOperation({
     summary: '초대 링크 공유 완료 기록',
     description:

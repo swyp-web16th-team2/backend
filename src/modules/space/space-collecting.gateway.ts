@@ -30,7 +30,7 @@ export interface SubscribeCollectingAck {
 
 /**
  * 취향 수집 대기 화면용 게이트웨이.
- * swyp_session 쿠키는 Path=/api 전용이라 소켓 핸드셰이크에 실리지 않으므로
+ * moit_session 쿠키는 Path=/api 전용이라 소켓 핸드셰이크에 실리지 않으므로
  * 개인화 정보 없이 집계 수치만 푸시하고, 상세는 클라이언트가 GET /inputs로 재조회한다.
  */
 @WebSocketGateway()

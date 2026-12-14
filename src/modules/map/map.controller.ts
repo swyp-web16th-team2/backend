@@ -49,7 +49,7 @@ export class MapController {
   @Get()
   @UseGuards(SessionAuthGuard, RateLimitGuard)
   @RateLimit({ keyPrefix: 'space-map-get', limit: 30, windowMs: 60_000 })
-  @ApiCookieAuth('swyp_session')
+  @ApiCookieAuth('moit_session')
   @ApiOperation({
     summary: '지도 탭 혼잡도·도로통제 조회',
     description:

@@ -55,7 +55,7 @@ export class SpaceMeetingsController {
     limit: 20,
     windowMs: 60_000,
   })
-  @ApiCookieAuth('swyp_session')
+  @ApiCookieAuth('moit_session')
   @ApiOperation({
     summary: '모임장 전용 기존 모임 공간 내 새 모임(회차) 추가',
     description:
