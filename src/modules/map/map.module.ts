@@ -10,7 +10,9 @@ import { MapService } from './map.service.js';
 import { RoadIncidentCollectorService } from './road-incident/road-incident-collector.service.js';
 import { RoadIncidentRepository } from './road-incident/road-incident.repository.js';
 import { RoadIncidentSyncService } from './road-incident/road-incident-sync.service.js';
+import { RoadLinkResolver } from './road-incident/road-link.resolver.js';
 import { TopisAccInfoClient } from './road-incident/topis-acc-info.client.js';
+import { TopisLinkInfoClient } from './road-incident/topis-link-info.client.js';
 
 // 지도 탭(REQ-005). 도로통제는 주기 수집, 혼잡도는 조회 시 가져와 캐시하고 GET /map에서 합쳐 보여준다.
 @Module({
@@ -27,6 +29,8 @@ import { TopisAccInfoClient } from './road-incident/topis-acc-info.client.js';
     RoadIncidentCollectorService,
     RoadIncidentRepository,
     RoadIncidentSyncService,
+    TopisLinkInfoClient,
+    RoadLinkResolver,
   ],
   exports: [RoadIncidentRepository, CongestionService],
 })

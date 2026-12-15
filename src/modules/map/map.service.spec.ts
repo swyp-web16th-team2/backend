@@ -39,6 +39,7 @@ function incident(
     accDtype: '04B01',
     type: 'CONSTRUCTION',
     description: `${accId} 공사`,
+    linkId: null,
     lat: latitude,
     lng: longitude,
     startedAt: new Date('2027-01-01T00:00:00.000Z'),

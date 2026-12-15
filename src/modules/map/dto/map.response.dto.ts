@@ -101,6 +101,32 @@ export class MapRoadIncidentDto {
   @ApiProperty({
     type: String,
     nullable: true,
+    example: '탄천동로',
+    description:
+      '통제 구간의 도로명 (서울시 링크 정보 기준). link_id가 없거나 아직 찾지 못했으면 null',
+  })
+  roadName!: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '종합운동장삼거리',
+    description: '통제 구간 시작 지점 이름. 없으면 null',
+  })
+  startNodeName!: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '청담IC',
+    description:
+      '통제 구간 끝 지점 이름. 없으면 null (예: `${startNodeName} > ${endNodeName}`로 구간 표시)',
+  })
+  endNodeName!: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
     example: '탄천나들목 및 봉은교 구조개선공사',
     description:
       '안내문 첫 줄(제목). 사고·고장처럼 한 줄만 오는 경우 그 문장 전체',
@@ -112,7 +138,7 @@ export class MapRoadIncidentDto {
     nullable: true,
     example: '봉은교',
     description:
-      '안내문의 "장소 :" 줄. 형식이 없는 건(짧은 사고·고장 등)은 null. 정확한 도로명이 아니라 TOPIS가 적은 장소 문구',
+      '안내문의 "장소 :" 줄. 형식이 없는 건(짧은 사고·고장 등)은 null. 도로명은 `roadName`을 쓰세요',
   })
   place!: string | null;
 

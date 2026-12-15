@@ -209,6 +209,8 @@ export function normalizeAccInfoRow(row: AccInfoRow): RoadIncident | null {
     accDtype: row.accDtype,
     type: classifyRoadIncidentType(row.accType, description),
     description,
+    // 실측에서 link_id가 0으로 오는 건이 있어 그때는 도로명 조회를 하지 않는다.
+    linkId: row.linkId && row.linkId !== '0' ? row.linkId : null,
     lat: coordinate.lat,
     lng: coordinate.lng,
     startedAt,

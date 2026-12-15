@@ -148,6 +148,7 @@ describe('normalizeAccInfoRow', () => {
     );
     expect(incident?.description).not.toContain('&#13;');
     expect(incident?.type).toBe('CONSTRUCTION');
+    expect(incident?.linkId).toBe('1220000100');
   });
 
   it('row를 RoadIncident로 바꾼다(위경도 변환, 문장 공백 정리 포함)', () => {
