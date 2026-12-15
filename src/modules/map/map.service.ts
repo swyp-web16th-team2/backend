@@ -10,6 +10,7 @@ import { CongestionService } from './congestion/congestion.service.js';
 import type { MapResult, MapRoadControl } from './map.entity.js';
 import { MapRepository } from './map.repository.js';
 import { RoadIncidentRepository } from './road-incident/road-incident.repository.js';
+import { parseIncidentText } from './road-incident/road-incident-text.js';
 
 /** 확정 장소에서 이 반경 안의 도로통제만 보여준다. */
 export const ROAD_CONTROL_RADIUS_M = 1_000;
@@ -121,6 +122,7 @@ export class MapService {
         accId: incident.accId,
         type: incident.type,
         description: incident.description,
+        ...parseIncidentText(incident.description),
         latitude: incident.lat,
         longitude: incident.lng,
         distanceM: Math.round(

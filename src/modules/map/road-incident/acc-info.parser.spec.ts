@@ -7,7 +7,9 @@ import {
   TopisApiError,
 } from './acc-info.parser.js';
 import {
+  accInfoRowXml,
   accInfoXml,
+  CITY_HALL_TM,
   INVALID_KEY_XML,
   NO_DATA_XML,
   SAMPLE_ROWS,
@@ -121,6 +123,33 @@ describe('classifyRoadIncidentType', () => {
 });
 
 describe('normalizeAccInfoRow', () => {
+  it('원문 줄바꿈(&#13;)을 풀어서 \\n으로 저장한다 (2026-12-15 운영 응답 형식)', () => {
+    const xml = accInfoXml([
+      accInfoRowXml({
+        accId: '1071788',
+        occrDate: '20260407',
+        occrTime: '1000',
+        expClrDate: '20270228',
+        expClrTime: '2359',
+        accType: 'A04',
+        accDtype: '04B01',
+        x: CITY_HALL_TM.x,
+        y: CITY_HALL_TM.y,
+        accInfo:
+          '탄천나들목 및 봉은교 구조개선공사&#13;-일시 : 26.4.7(화)10:00~27.2.28(일) 23:59&#13;-장소 : 봉은교&#13;-통제 : 양방향 전면통제',
+      }),
+    ]);
+    const [row] = parseAccInfoXml(xml).rows;
+
+    const incident = normalizeAccInfoRow(row);
+
+    expect(incident?.description).toBe(
+      '탄천나들목 및 봉은교 구조개선공사\n-일시 : 26.4.7(화)10:00~27.2.28(일) 23:59\n-장소 : 봉은교\n-통제 : 양방향 전면통제',
+    );
+    expect(incident?.description).not.toContain('&#13;');
+    expect(incident?.type).toBe('CONSTRUCTION');
+  });
+
   it('row를 RoadIncident로 바꾼다(위경도 변환, 문장 공백 정리 포함)', () => {
     const [row] = parseAccInfoXml(accInfoXml([SAMPLE_ROWS.accident])).rows;
 

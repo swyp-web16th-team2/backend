@@ -99,7 +99,11 @@ export class MapController {
               {
                 id: '981200',
                 type: 'CONSTRUCTION',
-                description: '뚝섬로 도로보수 공사로 1개 차로 통제',
+                description:
+                  '뚝섬로 도로보수공사\n-일시 : 27.1.2(토) 08:00~18:00\n-장소 : 뚝섬로 성수사거리\n-통제 : 1개 차로 부분통제',
+                title: '뚝섬로 도로보수공사',
+                place: '뚝섬로 성수사거리',
+                control: '1개 차로 부분통제',
                 latitude: 37.5471,
                 longitude: 127.0418,
                 distanceM: 480,
@@ -215,6 +219,9 @@ export class MapController {
               id: item.accId,
               type: item.type,
               description: item.description,
+              title: item.title,
+              place: item.place,
+              control: item.control,
               latitude: item.latitude,
               longitude: item.longitude,
               distanceM: item.distanceM,

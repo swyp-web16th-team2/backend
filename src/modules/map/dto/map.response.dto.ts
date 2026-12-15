@@ -91,10 +91,38 @@ export class MapRoadIncidentDto {
   type!: RoadIncidentType;
 
   @ApiProperty({
-    example: '강남대로 하수관 공사로 부분 통제',
-    description: 'TOPIS 통제 내용 문장',
+    example:
+      '탄천나들목 및 봉은교 구조개선공사\n-일시 : 26.4.7(화)10:00~27.2.28(일) 23:59\n-장소 : 봉은교\n-통제 : 양방향 전면통제',
+    description:
+      'TOPIS 통제 안내 원문. 줄바꿈(`\\n`)이 들어 있을 수 있으니 그대로 보여줄 때는 `white-space: pre-line` 등으로 표시하세요.',
   })
   description!: string;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '탄천나들목 및 봉은교 구조개선공사',
+    description:
+      '안내문 첫 줄(제목). 사고·고장처럼 한 줄만 오는 경우 그 문장 전체',
+  })
+  title!: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '봉은교',
+    description:
+      '안내문의 "장소 :" 줄. 형식이 없는 건(짧은 사고·고장 등)은 null. 정확한 도로명이 아니라 TOPIS가 적은 장소 문구',
+  })
+  place!: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '양방향 전면통제',
+    description: '안내문의 "통제 :" 줄. 없으면 null',
+  })
+  control!: string | null;
 
   @ApiProperty({ example: 37.4979 })
   latitude!: number;

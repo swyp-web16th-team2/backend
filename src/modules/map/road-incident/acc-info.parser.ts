@@ -1,5 +1,6 @@
 import { XMLParser } from 'fast-xml-parser';
 import type { RoadIncident, RoadIncidentType } from './road-incident.entity.js';
+import { normalizeIncidentText } from './road-incident-text.js';
 import { tmToWgs84 } from './tm-coordinate.js';
 
 // TOPIS 실시간 돌발 정보(AccInfo) XML 응답을 읽고 RoadIncident로 바꾸는 순수 함수 모음.
@@ -199,7 +200,8 @@ export function normalizeAccInfoRow(row: AccInfoRow): RoadIncident | null {
   const coordinate = tmToWgs84(Number(row.grs80tmX), Number(row.grs80tmY));
   if (!coordinate) return null;
 
-  const description = row.accInfo.replace(/\s+/g, ' ').trim();
+  // 원문 줄바꿈(&#13;)은 \n으로 살려 둔다. 장소·통제 줄을 나눌 때 쓴다.
+  const description = normalizeIncidentText(row.accInfo);
 
   return {
     accId: row.accId,
