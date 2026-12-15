@@ -18,6 +18,12 @@ export interface MapRoadIncidentItem {
   accId: string;
   type: RoadIncidentType;
   description: string;
+  /** 안내문 첫 줄. */
+  title: string | null;
+  /** 안내문 "장소 :" 줄. */
+  place: string | null;
+  /** 안내문 "통제 :" 줄. */
+  control: string | null;
   latitude: number;
   longitude: number;
   distanceM: number;
