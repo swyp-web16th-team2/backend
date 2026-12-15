@@ -19,6 +19,7 @@ function incident(accId: string, overrides: Partial<RoadIncident> = {}) {
     accDtype: '04B01',
     type: 'CONSTRUCTION',
     description: '강남대로 하수관 공사로 부분 통제',
+    linkId: '1230029600',
     lat: 37.4979,
     lng: 127.0276,
     startedAt: new Date('2026-11-20T00:30:00.000Z'),
@@ -74,6 +75,31 @@ describe.skipIf(!isLocalDb)('RoadIncidentRepository (e2e)', () => {
       lastSeenAt: secondSeen,
       expectedClearAt: new Date('2030-05-31T09:00:00.000Z'),
     });
+  });
+
+  it('도로명을 저장하고, 다음 수집에서 도로명을 못 찾아도 기존 값을 지우지 않는다', async () => {
+    const road = {
+      roadName: '탄천동로',
+      startNodeName: '종합운동장삼거리',
+      endNodeName: '청담IC',
+    };
+    await repository.upsertMany(
+      [incident('road', road)],
+      new Date('2026-12-15T13:00:00.000Z'),
+    );
+    await repository.upsertMany(
+      [incident('road')],
+      new Date('2026-12-15T13:10:00.000Z'),
+    );
+
+    const row = await prisma.roadIncident.findUnique({
+      where: { accId: `${TEST_ACC_PREFIX}road` },
+    });
+    expect(row).toMatchObject({ linkId: '1230029600', ...road });
+
+    const infos = await repository.findLinkInfos(['1230029600', 'unknown']);
+    expect(infos.get('1230029600')).toEqual(road);
+    expect(infos.has('unknown')).toBe(false);
   });
 
   it('기준 시각보다 오래전에 마지막으로 수집된 건만 지운다', async () => {

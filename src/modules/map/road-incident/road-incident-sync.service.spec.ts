@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RoadIncidentCollectorService } from './road-incident-collector.service.js';
 import type { RoadIncident } from './road-incident.entity.js';
 import type { RoadIncidentRepository } from './road-incident.repository.js';
+import type { RoadLinkResolver } from './road-link.resolver.js';
 import {
   ROAD_INCIDENT_FIRST_SYNC_DELAY_MS,
   ROAD_INCIDENT_RETENTION_MS,
@@ -15,6 +16,7 @@ const incident: RoadIncident = {
   accDtype: '01B01',
   type: 'ACCIDENT',
   description: '세종대로 추돌사고',
+  linkId: '1220000100',
   lat: 37.5663,
   lng: 126.9779,
   startedAt: new Date('2026-12-01T00:30:00.000Z'),
@@ -29,12 +31,16 @@ function createService() {
     inactiveCount: 1,
   });
   const upsertMany = vi.fn().mockResolvedValue(1);
+  const attach = vi.fn(async (items: RoadIncident[]) =>
+    items.map((item) => ({ ...item, roadName: '세종대로' })),
+  );
   const deleteSeenBefore = vi.fn().mockResolvedValue(0);
   const service = new RoadIncidentSyncService(
     { collect } as unknown as RoadIncidentCollectorService,
     { upsertMany, deleteSeenBefore } as unknown as RoadIncidentRepository,
+    { attach } as unknown as RoadLinkResolver,
   );
-  return { service, collect, upsertMany, deleteSeenBefore };
+  return { service, collect, upsertMany, deleteSeenBefore, attach };
 }
 
 describe('RoadIncidentSyncService', () => {
@@ -50,10 +56,23 @@ describe('RoadIncidentSyncService', () => {
     await service.syncOnce(now);
 
     expect(collect).toHaveBeenCalledWith(now);
-    expect(upsertMany).toHaveBeenCalledWith([incident], now);
+    expect(upsertMany).toHaveBeenCalledWith(
+      [{ ...incident, roadName: '세종대로' }],
+      now,
+    );
     expect(deleteSeenBefore).toHaveBeenCalledWith(
       new Date(now.getTime() - ROAD_INCIDENT_RETENTION_MS),
     );
+  });
+
+  it('도로명 조회가 실패해도 도로명 없이 저장은 계속한다', async () => {
+    const { service, upsertMany, attach } = createService();
+    attach.mockRejectedValueOnce(new Error('LinkInfo down'));
+    const now = new Date('2026-12-08T12:00:00.000Z');
+
+    await service.syncOnce(now);
+
+    expect(upsertMany).toHaveBeenCalledWith([incident], now);
   });
 
   it('서버가 뜨면 잠시 후 첫 수집을 하고 이후 주기마다 반복하며, 종료 후에는 멈춘다', async () => {

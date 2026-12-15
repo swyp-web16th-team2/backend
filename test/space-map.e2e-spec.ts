@@ -180,6 +180,10 @@ describe.skipIf(!isLocalDb)('Space Map API (e2e)', () => {
         {
           ...base,
           accId: `${TEST_ACC_PREFIX}near`,
+          linkId: '9990000001',
+          roadName: '뚝섬로',
+          startNodeName: '성수사거리',
+          endNodeName: '서울숲입구',
           description:
             '뚝섬로 도로보수공사\n-장소 : 뚝섬로 성수사거리\n-통제 : 1개 차로 부분통제',
           latitude: 37.5454,
@@ -233,6 +237,9 @@ describe.skipIf(!isLocalDb)('Space Map API (e2e)', () => {
       res.body.roadControl.items as Array<Record<string, unknown>>
     ).find((item) => item.id === `${TEST_ACC_PREFIX}near`);
     expect(near).toMatchObject({
+      roadName: '뚝섬로',
+      startNodeName: '성수사거리',
+      endNodeName: '서울숲입구',
       title: '뚝섬로 도로보수공사',
       place: '뚝섬로 성수사거리',
       control: '1개 차로 부분통제',

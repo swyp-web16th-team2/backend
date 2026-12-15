@@ -264,6 +264,14 @@ model RoadIncident {
   accDtype        String           @map("acc_dtype")
   type            RoadIncidentType
   description     String
+  /// TOPIS 표준 링크 ID. 도로명 조회(LinkInfo)에 쓴다.
+  linkId          String?          @map("link_id")
+  /// LinkInfo의 도로명 (예: 탄천동로)
+  roadName        String?          @map("road_name")
+  /// LinkInfo의 구간 시작 지점 이름
+  startNodeName   String?          @map("start_node_name")
+  /// LinkInfo의 구간 끝 지점 이름
+  endNodeName     String?          @map("end_node_name")
   latitude        Float
   longitude       Float
   startedAt       DateTime         @map("started_at") @db.Timestamptz(3)

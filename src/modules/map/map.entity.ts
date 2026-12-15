@@ -18,6 +18,12 @@ export interface MapRoadIncidentItem {
   accId: string;
   type: RoadIncidentType;
   description: string;
+  /** 서울시 링크 정보의 도로명. 못 찾았으면 null. */
+  roadName: string | null;
+  /** 구간 시작 지점 이름. */
+  startNodeName: string | null;
+  /** 구간 끝 지점 이름. */
+  endNodeName: string | null;
   /** 안내문 첫 줄. */
   title: string | null;
   /** 안내문 "장소 :" 줄. */

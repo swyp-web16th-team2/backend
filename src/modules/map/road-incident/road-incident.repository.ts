@@ -5,6 +5,7 @@ import type { PrismaService } from '../../../db/prisma.service.js';
 import type { LatLngBox } from '../common/geo.js';
 import type {
   RoadIncident,
+  RoadLinkInfo,
   StoredRoadIncident,
 } from './road-incident.entity.js';
 
@@ -28,11 +29,18 @@ export class RoadIncidentRepository {
         accDtype: incident.accDtype,
         type: incident.type,
         description: incident.description,
+        linkId: incident.linkId,
         latitude: incident.lat,
         longitude: incident.lng,
         startedAt: incident.startedAt,
         expectedClearAt: incident.expectedClearAt,
         lastSeenAt: seenAt,
+        // 도로명을 이번에 못 찾았으면(조회 실패 등) 기존 값을 지우지 않는다.
+        ...(incident.roadName !== undefined && {
+          roadName: incident.roadName,
+          startNodeName: incident.startNodeName ?? null,
+          endNodeName: incident.endNodeName ?? null,
+        }),
       };
       await this.txHost.tx.roadIncident.upsert({
         where: { accId: incident.accId },
@@ -41,6 +49,30 @@ export class RoadIncidentRepository {
       });
     }
     return incidents.length;
+  }
+
+  /** 이미 도로명을 찾아 둔 link_id의 링크 정보. 서버를 다시 켠 뒤 LinkInfo를 다시 부르지 않으려고 쓴다. */
+  async findLinkInfos(linkIds: string[]): Promise<Map<string, RoadLinkInfo>> {
+    const result = new Map<string, RoadLinkInfo>();
+    if (linkIds.length === 0) return result;
+    const rows = await this.txHost.tx.roadIncident.findMany({
+      where: { linkId: { in: linkIds }, roadName: { not: null } },
+      select: {
+        linkId: true,
+        roadName: true,
+        startNodeName: true,
+        endNodeName: true,
+      },
+    });
+    for (const row of rows) {
+      if (!row.linkId) continue;
+      result.set(row.linkId, {
+        roadName: row.roadName,
+        startNodeName: row.startNodeName,
+        endNodeName: row.endNodeName,
+      });
+    }
+    return result;
   }
 
   /** 마지막으로 수집된 시각이 기준보다 오래된 건(TOPIS 목록에서 사라진 지 오래된 건)을 지운다. */
@@ -84,6 +116,10 @@ export class RoadIncidentRepository {
       accDtype: row.accDtype,
       type: row.type,
       description: row.description,
+      linkId: row.linkId,
+      roadName: row.roadName,
+      startNodeName: row.startNodeName,
+      endNodeName: row.endNodeName,
       lat: row.latitude,
       lng: row.longitude,
       startedAt: row.startedAt,

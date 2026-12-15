@@ -7,6 +7,7 @@ import {
 import { databaseUrl } from '../../../db/database-url.js';
 import { RoadIncidentCollectorService } from './road-incident-collector.service.js';
 import { RoadIncidentRepository } from './road-incident.repository.js';
+import { RoadLinkResolver } from './road-link.resolver.js';
 
 /** 서버가 뜨고 처음 수집할 때까지 기다리는 시간. */
 export const ROAD_INCIDENT_FIRST_SYNC_DELAY_MS = 10_000;
@@ -30,6 +31,7 @@ export class RoadIncidentSyncService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly collector: RoadIncidentCollectorService,
     private readonly repository: RoadIncidentRepository,
+    private readonly linkResolver: RoadLinkResolver,
   ) {}
 
   onModuleInit(): void {
@@ -51,7 +53,16 @@ export class RoadIncidentSyncService implements OnModuleInit, OnModuleDestroy {
   /** 한 번 수집해서 저장하고, 오래된 건을 정리한다. 실패하면 로그만 남기고 다음 주기에 다시 시도한다. */
   async syncOnce(now: Date = new Date()): Promise<void> {
     const result = await this.collector.collect(now);
-    const saved = await this.repository.upsertMany(result.incidents, now);
+    // 도로명 조회가 실패해도 도로통제 저장은 계속한다.
+    const incidents = await this.linkResolver
+      .attach(result.incidents)
+      .catch((error: unknown) => {
+        this.logger.warn(
+          `도로명 조회 실패: ${error instanceof Error ? error.message : String(error)}`,
+        );
+        return result.incidents;
+      });
+    const saved = await this.repository.upsertMany(incidents, now);
     const deleted = await this.repository.deleteSeenBefore(
       new Date(now.getTime() - ROAD_INCIDENT_RETENTION_MS),
     );

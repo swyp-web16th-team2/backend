@@ -19,14 +19,29 @@ export interface RoadIncident {
   accDtype: string;
   /** 지도에 보여 줄 분류. */
   type: RoadIncidentType;
-  /** acc_info 문장(공백 정리). */
+  /** acc_info 문장(줄마다 공백 정리, 줄바꿈은 \n). */
   description: string;
+  /** TOPIS 표준 링크 ID. 비어 있거나 0이면 null. */
+  linkId: string | null;
+  /** 링크 정보의 도로명. 아직 못 찾았으면 null. */
+  roadName?: string | null;
+  /** 링크 정보의 구간 시작 지점 이름. */
+  startNodeName?: string | null;
+  /** 링크 정보의 구간 끝 지점 이름. */
+  endNodeName?: string | null;
   lat: number;
   lng: number;
   /** 발생 시각(KST로 받은 값을 Date로 변환). */
   startedAt: Date;
   /** 해제 예정 시각. TOPIS가 비워 두면 null. */
   expectedClearAt: Date | null;
+}
+
+/** 서울시 링크 정보(LinkInfo)에서 찾은 도로명과 구간. */
+export interface RoadLinkInfo {
+  roadName: string | null;
+  startNodeName: string | null;
+  endNodeName: string | null;
 }
 
 /** DB에 저장된 도로통제(마지막 수집 시각 포함). */
