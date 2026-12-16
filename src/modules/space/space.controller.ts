@@ -266,7 +266,7 @@ export class SpaceController {
   @ApiOperation({
     summary: '초대 링크 신규 모임원 참가',
     description:
-      '초대 링크로 들어온 신규 모임원의 닉네임·사진·4자리 PIN을 등록하고 새 `moit_session` 쿠키를 발급합니다(요청에 기존 쿠키가 있으면 이전 세션을 자동 폐기 후 교체). 서버는 `공간·최신 모임 존재 → COLLECTING/VOTING 상태 → 정원 8명 미만 → 닉네임 중복` 순서로 검사하며, 마감과 만석이 겹치면 `MEETING_JOIN_CLOSED`를 먼저 반환합니다. 브라우저 요청 시 `credentials: "include"`가 필요합니다.',
+      '초대 링크로 들어온 신규 모임원의 닉네임·사진·4자리 PIN을 등록하고 새 `moit_session` 쿠키를 발급합니다(요청에 기존 쿠키가 있으면 이전 세션을 자동 폐기 후 교체). 서버는 최신 회차의 진행 상태(`COLLECTING`·`VOTING`·`VOTE_CLOSED`·`CONFIRMED`·`ENDED`)와 무관하게 `공간·최신 모임 존재 → 정원 8명 미만 → 닉네임 중복` 순서로 검사합니다. 브라우저 요청 시 `credentials: "include"`가 필요합니다.',
   })
   @ApiParam({
     name: 'roomId',
@@ -298,7 +298,7 @@ export class SpaceController {
   @ApiErrorResponse({
     status: 409,
     description:
-      '모임 공간 정원 8명 도달(`SPACE_FULL`), 닉네임 중복(`NICKNAME_TAKEN`), 또는 투표 마감 이후 참가 불가(`MEETING_JOIN_CLOSED`)',
+      '모임 공간 정원 8명 도달(`SPACE_FULL`) 또는 닉네임 중복(`NICKNAME_TAKEN`)',
     examples: {
       spaceFull: {
         summary: '모임 공간 정원 8명 도달 (SPACE_FULL, currentMembers >= 8)',
@@ -312,13 +312,6 @@ export class SpaceController {
         value: {
           code: 'NICKNAME_TAKEN',
           message: '이미 사용 중인 닉네임입니다.',
-        },
-      },
-      meetingJoinClosed: {
-        summary: '투표 마감 이후 신규 참가 불가 (MEETING_JOIN_CLOSED)',
-        value: {
-          code: 'MEETING_JOIN_CLOSED',
-          message: '이미 투표가 마감되어 새로 참여할 수 없습니다.',
         },
       },
     },

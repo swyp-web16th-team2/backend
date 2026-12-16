@@ -486,7 +486,6 @@ describe('Swagger 설정 (e2e)', () => {
             'SPACE_NOT_FOUND',
             'SPACE_FULL',
             'NICKNAME_TAKEN',
-            'MEETING_JOIN_CLOSED',
             'TOO_MANY_REQUESTS',
             'INTERNAL_SERVER_ERROR',
           ],

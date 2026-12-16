@@ -181,9 +181,8 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
 | 404 | \`SPACE_NOT_FOUND\` | 존재하지 않는 \`roomId\` 모임 공간(또는 초대장·참가·재입장·설정 수정·랜덤 닉네임 조회 대상 누락) | 유효하지 않은 초대 링크 안내 화면 표시 |
 | 404 | \`MEETING_NOT_FOUND\` | 대상 공간에 최신 모임 회차가 없음(\`inputs\`, \`my-input\`, \`share\`, \`PATCH /spaces/:roomId\`, \`webhooks/kakao-share\`) | 모임 정보 없음 안내 화면 표시 |
 | 404 | \`NOT_FOUND\` | 등록되지 않은 API 경로/메서드 요청 | 요청 URL 경로 확인 |
-| 409 | \`SPACE_FULL\` | 모임 공간 정원 **8명 도달**(\`currentMembers >= 8\`)로 신규 참가 불가 (\`MEETING_JOIN_CLOSED\` 이후 검사) | 정원 마감 안내 후 기존 모임원이면 PIN 재입장 탭 유도 |
+| 409 | \`SPACE_FULL\` | 모임 공간 정원 **8명 도달**(\`currentMembers >= 8\`)로 신규 참가 불가 | 정원 마감 안내 후 기존 모임원이면 PIN 재입장 탭 유도 |
 | 409 | \`NICKNAME_TAKEN\` | 동일 모임 공간 내 닉네임 중복 (생성·참가·프로필 수정) | 다른 닉네임 입력 유도 |
-| 409 | \`MEETING_JOIN_CLOSED\` | \`VOTE_CLOSED\` 이후 상태로 신규 모임원 참가 불가 (만석과 동시에 겹치면 \`SPACE_FULL\`보다 우선 반환) | 신규 참가 불가 안내 후 기존 모임원 PIN 재입장 유도 |
 | 409 | \`MEETING_INPUT_CLOSED\` | \`COLLECTING\` 상태가 아니어서 출발지·취향·장소 제안 수정 불가 | 최신 상태(\`GET /api/me\`) 다시 조회해 읽기 전용/투표 화면으로 전환 |
 | 409 | \`MEETING_SHARE_CLOSED\` | \`VOTE_CLOSED\` 이후 상태로 초대 공유 기록 불가 | 최신 상태(\`GET /api/me\`) 다시 조회해 현재 단계 화면으로 전환 |
 | 409 | \`MEETING_ALREADY_ENDED\` | \`ENDED\` 상태 모임 회차의 \`meetingName\` 또는 \`scheduledAt\` 수정 시도 (\`spaceName\` 단독 수정은 허용) | 종료된 모임 안내 및 수정 차단 |
