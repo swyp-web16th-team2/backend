@@ -66,6 +66,7 @@ function makeSession(
         tasteCompleted: false,
         placeProposalCompleted: false,
       },
+      myVoteCompleted: false,
     },
     ...overrides,
   };

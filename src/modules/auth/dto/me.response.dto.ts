@@ -161,6 +161,12 @@ export class MeMeetingDto extends MeetingVotingStateDto {
     description: '현재 로그인한 사용자의 최신 모임 입력 단계별 완료 상태',
   })
   myInput!: MeMeetingInputStatusDto;
+
+  @ApiProperty({
+    example: false,
+    description: '현재 로그인한 사용자의 최신 모임 후보 투표 제출 완료 여부',
+  })
+  myVoteCompleted!: boolean;
 }
 
 export class MeResponseDto {

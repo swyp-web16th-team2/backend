@@ -135,6 +135,7 @@ export interface LoginSpaceCommand {
 
 export type LoginSpaceMeeting = CreatedSpaceMeeting & {
   myInput: SessionMeetingInputStatus;
+  myVoteCompleted: boolean;
 };
 
 export interface LoginSpaceResult {

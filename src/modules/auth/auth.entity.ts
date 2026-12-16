@@ -114,6 +114,7 @@ export interface SessionMeetingSummary extends MeetingVotingState {
   sharedAt: Date | null;
   votingAutoStartAt: Date | null;
   myInput: SessionMeetingInputStatus;
+  myVoteCompleted: boolean;
 }
 
 export interface AuthenticatedSession {

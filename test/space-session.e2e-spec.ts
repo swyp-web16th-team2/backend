@@ -407,6 +407,7 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
           tasteCompleted: false,
           placeProposalCompleted: false,
         },
+        myVoteCompleted: false,
       },
     });
     expect(JSON.stringify(meRes.body)).not.toContain('pinHash');
@@ -722,13 +723,17 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
               tasteCompleted: boolean;
               placeProposalCompleted: boolean;
             };
+            myVoteCompleted: boolean;
           };
         }
-      ).meeting.myInput,
-    ).toEqual({
-      startingPointCompleted: false,
-      tasteCompleted: false,
-      placeProposalCompleted: false,
+      ).meeting,
+    ).toMatchObject({
+      myInput: {
+        startingPointCompleted: false,
+        tasteCompleted: false,
+        placeProposalCompleted: false,
+      },
+      myVoteCompleted: false,
     });
 
     const { rawToken: newToken } = extractSessionCookie(
@@ -769,17 +774,75 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
               tasteCompleted: boolean;
               placeProposalCompleted: boolean;
             };
+            myVoteCompleted: boolean;
           };
         }
-      ).meeting.myInput,
-    ).toEqual({
-      startingPointCompleted: true,
-      tasteCompleted: true,
-      placeProposalCompleted: true,
+      ).meeting,
+    ).toMatchObject({
+      myInput: {
+        startingPointCompleted: true,
+        tasteCompleted: true,
+        placeProposalCompleted: true,
+      },
+      myVoteCompleted: false,
     });
 
     const { rawToken: latestToken } = extractSessionCookie(
       completedLoginRes.headers['set-cookie'],
+    );
+
+    // 투표 제출(meetingBallot) 완료 후에는 VOTING 상태에서도 재입장 및 /api/me에 myVoteCompleted: true가 반환된다
+    const ballotCandidate = await prisma.placeCandidate.create({
+      data: {
+        meetingId: meeting.id,
+        sourceType: 'USER',
+        name: '강남역 스타벅스',
+        address: '서울 강남구 강남대로 390',
+        latitude: 37.4979,
+        longitude: 127.0276,
+      },
+    });
+    await prisma.meeting.update({
+      where: { id: meeting.id },
+      data: { status: 'VOTING' },
+    });
+    await prisma.meetingBallot.create({
+      data: {
+        spaceId,
+        meetingId: meeting.id,
+        profileId: profile.id,
+        candidateIds: [ballotCandidate.id],
+        submittedAt: new Date('2026-12-08T02:00:00.000Z'),
+      },
+    });
+
+    const votedMeRes = await request(app.getHttpServer())
+      .get('/api/me')
+      .set('Cookie', [`moit_session=${latestToken}`])
+      .expect(200);
+    expect(votedMeRes.body).toMatchObject({
+      meeting: {
+        status: 'VOTING',
+        isVotingCompleted: false,
+        myVoteCompleted: true,
+      },
+    });
+
+    const votedLoginRes = await request(app.getHttpServer())
+      .post(`/api/spaces/${spaceId}/session`)
+      .set('Cookie', [`moit_session=${latestToken}`])
+      .set('X-Forwarded-For', '203.0.113.60')
+      .send({ profileId: profile.id, pin: '7777' })
+      .expect(200);
+    expect(votedLoginRes.body).toMatchObject({
+      meeting: {
+        status: 'VOTING',
+        isVotingCompleted: false,
+        myVoteCompleted: true,
+      },
+    });
+    const { rawToken: votedToken } = extractSessionCookie(
+      votedLoginRes.headers['set-cookie'],
     );
 
     // 기존 세션 토큰은 폐기됨
@@ -791,17 +854,21 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
       .get('/api/me')
       .set('Cookie', [`moit_session=${newToken}`])
       .expect(401);
+    await request(app.getHttpServer())
+      .get('/api/me')
+      .set('Cookie', [`moit_session=${latestToken}`])
+      .expect(401);
 
     // 새 세션으로 /api/me 성공
     await request(app.getHttpServer())
       .get('/api/me')
-      .set('Cookie', [`moit_session=${latestToken}`])
+      .set('Cookie', [`moit_session=${votedToken}`])
       .expect(200);
 
     // DELETE /api/session 로그아웃 -> 204 + 쿠키 삭제 + 이후 /api/me 401
     const logoutRes = await request(app.getHttpServer())
       .delete('/api/session')
-      .set('Cookie', [`moit_session=${latestToken}`])
+      .set('Cookie', [`moit_session=${votedToken}`])
       .expect(204);
     expect(JSON.stringify(logoutRes.headers['set-cookie'])).toContain(
       'moit_session=;',
