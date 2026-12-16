@@ -353,19 +353,30 @@ export class SpaceRepository {
     }
 
     const latestMeeting = space.meetings[0];
-    const myInputRow = await this.txHost.tx.meetingParticipantInput.findUnique({
-      where: {
-        meetingId_profileId: {
-          meetingId: latestMeeting.id,
-          profileId: member.id,
+    const [myInputRow, myBallotRow] = await Promise.all([
+      this.txHost.tx.meetingParticipantInput.findUnique({
+        where: {
+          meetingId_profileId: {
+            meetingId: latestMeeting.id,
+            profileId: member.id,
+          },
         },
-      },
-      select: {
-        startingPointCompletedAt: true,
-        tasteCompletedAt: true,
-        placeProposalCompletedAt: true,
-      },
-    });
+        select: {
+          startingPointCompletedAt: true,
+          tasteCompletedAt: true,
+          placeProposalCompletedAt: true,
+        },
+      }),
+      this.txHost.tx.meetingBallot.findUnique({
+        where: {
+          meetingId_profileId: {
+            meetingId: latestMeeting.id,
+            profileId: member.id,
+          },
+        },
+        select: { meetingId: true },
+      }),
+    ]);
 
     return {
       spaceFound: true,
@@ -389,6 +400,7 @@ export class SpaceRepository {
           votingAutoStartAt: computeVotingAutoStartAt(latestMeeting.sharedAt),
           ...toMeetingVotingState(latestMeeting),
           myInput: toSessionMeetingInputStatus(myInputRow),
+          myVoteCompleted: myBallotRow !== null,
         },
       },
     };

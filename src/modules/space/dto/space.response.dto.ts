@@ -144,6 +144,12 @@ export class LoginSpaceMeetingDto extends SpaceMeetingSummaryDto {
       '재입장한 사용자의 최신 모임 입력 단계별 완료 상태 (3개 필드 모두 `true`이면 취향 수집 완료)',
   })
   myInput!: MeMeetingInputStatusDto;
+
+  @ApiProperty({
+    example: false,
+    description: '재입장한 사용자의 최신 모임 후보 투표 제출 완료 여부',
+  })
+  myVoteCompleted!: boolean;
 }
 
 export class LoginSpaceResponseDto extends CreateSpaceResponseDto {

@@ -64,21 +64,32 @@ export class SessionRepository {
     const { profile } = row;
     const { space } = profile;
     const meeting = space.meetings[0] ?? null;
-    const myInputRow = meeting
-      ? await this.txHost.tx.meetingParticipantInput.findUnique({
-          where: {
-            meetingId_profileId: {
-              meetingId: meeting.id,
-              profileId: profile.id,
+    const [myInputRow, myBallotRow] = meeting
+      ? await Promise.all([
+          this.txHost.tx.meetingParticipantInput.findUnique({
+            where: {
+              meetingId_profileId: {
+                meetingId: meeting.id,
+                profileId: profile.id,
+              },
             },
-          },
-          select: {
-            startingPointCompletedAt: true,
-            tasteCompletedAt: true,
-            placeProposalCompletedAt: true,
-          },
-        })
-      : null;
+            select: {
+              startingPointCompletedAt: true,
+              tasteCompletedAt: true,
+              placeProposalCompletedAt: true,
+            },
+          }),
+          this.txHost.tx.meetingBallot.findUnique({
+            where: {
+              meetingId_profileId: {
+                meetingId: meeting.id,
+                profileId: profile.id,
+              },
+            },
+            select: { meetingId: true },
+          }),
+        ])
+      : [null, null];
 
     return {
       sessionId: row.id,
@@ -109,6 +120,7 @@ export class SessionRepository {
             votingAutoStartAt: computeVotingAutoStartAt(meeting.sharedAt),
             ...toMeetingVotingState(meeting),
             myInput: toSessionMeetingInputStatus(myInputRow),
+            myVoteCompleted: myBallotRow !== null,
           }
         : null,
     };

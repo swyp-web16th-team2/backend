@@ -286,6 +286,7 @@ describe('SpaceService', () => {
             tasteCompleted: true,
             placeProposalCompleted: true,
           },
+          myVoteCompleted: true,
         },
       },
     };
@@ -317,6 +318,7 @@ describe('SpaceService', () => {
       tasteCompleted: true,
       placeProposalCompleted: true,
     });
+    expect(result.meeting.myVoteCompleted).toBe(true);
   });
 
   it('loginToSpace는 PIN이 틀리거나 프로필이 없으면 clearFailures 없이 401 INVALID_PIN을 던진다', async () => {
@@ -345,6 +347,7 @@ describe('SpaceService', () => {
             tasteCompleted: false,
             placeProposalCompleted: false,
           },
+          myVoteCompleted: false,
         },
       },
     });

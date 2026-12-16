@@ -45,6 +45,7 @@ function createSession(): AuthenticatedSession & { extraInternal?: string } {
         tasteCompleted: false,
         placeProposalCompleted: false,
       },
+      myVoteCompleted: false,
     },
   };
 }
@@ -85,6 +86,7 @@ describe('MeController', () => {
           tasteCompleted: false,
           placeProposalCompleted: false,
         },
+        myVoteCompleted: false,
       },
     });
     expect(result).not.toHaveProperty('extraInternal');

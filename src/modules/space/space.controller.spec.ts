@@ -222,6 +222,7 @@ describe('SpaceController', () => {
           tasteCompleted: false,
           placeProposalCompleted: true,
         },
+        myVoteCompleted: true,
       },
     };
     const joinSpace = vi.fn().mockResolvedValue(authResult);
@@ -270,6 +271,7 @@ describe('SpaceController', () => {
       tasteCompleted: false,
       placeProposalCompleted: true,
     });
+    expect(loggedIn.meeting.myVoteCompleted).toBe(true);
     expect(cookieMock).toHaveBeenCalledTimes(2);
   });
 });
