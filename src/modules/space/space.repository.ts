@@ -18,11 +18,6 @@ import {
   type SpaceProfilesResult,
 } from './space.entity.js';
 
-const JOINABLE_MEETING_STATUSES = new Set<MeetingStatusValue>([
-  'COLLECTING',
-  'VOTING',
-]);
-
 export interface JoinSpaceMemberInput {
   roomId: string;
   nickname: string;
@@ -247,15 +242,6 @@ export class SpaceRepository {
     }
 
     const latestMeeting = space.meetings[0];
-    if (
-      !JOINABLE_MEETING_STATUSES.has(latestMeeting.status as MeetingStatusValue)
-    ) {
-      throw new AppException(
-        HttpStatus.CONFLICT,
-        'MEETING_JOIN_CLOSED',
-        '이미 투표가 마감되어 새로 참여할 수 없습니다.',
-      );
-    }
 
     if (space._count.profiles >= MAX_SPACE_MEMBERS) {
       throw new AppException(

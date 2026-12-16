@@ -513,7 +513,7 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
       .expect(400);
   });
 
-  it('GET/POST /api/spaces/:roomId/profiles는 재입장 목록·신규 참가·VOTING 중 참가(옵션 B)·닉네임 중복·동시성 8명 정원을 지킨다', async () => {
+  it('GET/POST /api/spaces/:roomId/profiles는 재입장 목록·신규 참가·모든 모임 상태 참가·닉네임 중복·동시성 8명 정원을 지킨다', async () => {
     const createRes = await request(app.getHttpServer())
       .post('/api/spaces')
       .send({
@@ -543,7 +543,7 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
       message: '이미 사용 중인 닉네임입니다.',
     });
 
-    // VOTING 상태 전환 후에도 신규 참가 허용 (옵션 B)
+    // VOTING 상태 전환 후에도 신규 참가 허용
     await prisma.meeting.update({
       where: { id: meeting.id },
       data: { status: 'VOTING' },
@@ -585,8 +585,31 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
     });
     expect(JSON.stringify(listRes.body)).not.toContain('pinHash');
 
+    // VOTE_CLOSED / CONFIRMED / ENDED 상태에서도 정원(8명) 미만이면 신규 참가 허용
+    for (const [idx, status] of (
+      ['VOTE_CLOSED', 'CONFIRMED', 'ENDED'] as const
+    ).entries()) {
+      await prisma.meeting.update({
+        where: { id: meeting.id },
+        data: { status },
+      });
+      const lateJoinRes = await request(app.getHttpServer())
+        .post(`/api/spaces/${spaceId}/profiles`)
+        .send({ nickname: `후발${idx + 1}`, pin: '1234' })
+        .expect(201);
+      expect(lateJoinRes.body).toMatchObject({
+        spaceId,
+        meeting: {
+          currentMembers: 3 + idx,
+          status,
+          isVotingCompleted: true,
+        },
+        profile: { nickname: `후발${idx + 1}`, isHost: false },
+      });
+    }
+
     // 7명까지 채운 뒤 3건 동시 참가 요청 시 정확히 1명만 성공하고 2명은 409 SPACE_FULL
-    for (let i = 3; i <= 7; i += 1) {
+    for (let i = 6; i <= 7; i += 1) {
       await request(app.getHttpServer())
         .post(`/api/spaces/${spaceId}/profiles`)
         .send({ nickname: `멤버${i}`, pin: '1234' })
@@ -611,18 +634,18 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
     const countInDb = await prisma.profile.count({ where: { spaceId } });
     expect(countInDb).toBe(8);
 
-    // VOTE_CLOSED / CONFIRMED / ENDED 에서는 신규 참가 409 MEETING_JOIN_CLOSED
+    // 8명 정원 도달 후에는 CONFIRMED 상태에서도 409 SPACE_FULL 반환
     await prisma.meeting.update({
       where: { id: meeting.id },
       data: { status: 'CONFIRMED' },
     });
-    const closedRes = await request(app.getHttpServer())
+    const fullRes = await request(app.getHttpServer())
       .post(`/api/spaces/${spaceId}/profiles`)
       .send({ nickname: '지각자', pin: '1234' })
       .expect(409);
-    expect(closedRes.body).toEqual({
-      code: 'MEETING_JOIN_CLOSED',
-      message: '이미 투표가 마감되어 새로 참여할 수 없습니다.',
+    expect(fullRes.body).toEqual({
+      code: 'SPACE_FULL',
+      message: '모임 인원이 가득 찼습니다.',
     });
   });
 
