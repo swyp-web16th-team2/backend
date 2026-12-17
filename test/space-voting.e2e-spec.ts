@@ -710,7 +710,6 @@ describe.skipIf(!isLocalDb)('장소 후보 조회와 투표 시작 (e2e)', () =>
   it('늦은 합류자의 투표와 최신 선택을 집계하고 공동 1위 중 한 곳만 확정한다', async () => {
     const host = await createSpace();
     const member = await join(host.root);
-    const ineligible = await join(host.root, '입력 미완료');
     const otherSpace = await createSpace();
     const places = await Promise.all(
       Array.from({ length: 5 }, (_, index) =>
@@ -769,7 +768,6 @@ describe.skipIf(!isLocalDb)('장소 후보 조회와 투표 시작 (e2e)', () =>
     );
     const publish = vi.spyOn(gateway, 'publishUpdated');
     await ballot(otherSpace.cookie, [first]).expect(403);
-    await ballot(ineligible.cookie, [first]).expect(403);
     await ballot(host.cookie, [first, first]).expect(400);
     await ballot(host.cookie, [first, second, third]).expect(400);
     await ballot(host.cookie, [foreign.id]).expect(400);
@@ -868,6 +866,29 @@ describe.skipIf(!isLocalDb)('장소 후보 조회와 투표 시작 (e2e)', () =>
       confirmedCandidateId: winner,
       confirmedPlaceName: places.find(({ id }) => id === winner)?.name,
     });
+  });
+
+  it('투표 시작 전 가입했지만 취향 입력을 마치지 않은 멤버도 투표할 수 있다', async () => {
+    const host = await createSpace(2);
+    const member1 = await join(host.root, '멤버1');
+    const member2 = await join(host.root, '멤버2');
+    const candidate = await prisma.placeCandidate.create({
+      data: {
+        ...location,
+        name: '후보 장소',
+        sourceType: 'USER',
+        meetingId: host.meetingId,
+      },
+    });
+    await save(host.root, member1.cookie).expect(200);
+    await save(host.root, member2.cookie).expect(200);
+
+    const ballotPath = host.startPath.replace(/\/start$/, '/ballot');
+    await request(app.getHttpServer())
+      .put(ballotPath)
+      .set('Cookie', host.cookie)
+      .send({ candidateIds: [candidate.id] })
+      .expect(200);
   });
 
   it('마감 시각부터 제출을 거부하고 유효표가 없는 회차도 자동으로 마감한다', async () => {

@@ -483,14 +483,9 @@ export class SpaceVotingRepository {
     const tx = this.txHost.tx;
     const profile = await tx.profile.findUnique({
       where: { id_spaceId: { id: profileId, spaceId } },
-      select: { joinedAt: true },
+      select: { id: true },
     });
-    if (
-      !profile ||
-      (!meeting.votingParticipantProfileIds.includes(profileId) &&
-        (meeting.votingStartedAt === null ||
-          profile.joinedAt < meeting.votingStartedAt))
-    ) {
+    if (!profile) {
       throw new AppException(
         HttpStatus.FORBIDDEN,
         'VOTING_INELIGIBLE_MEMBER',
