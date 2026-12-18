@@ -5,6 +5,17 @@ import { SESSION_MAX_AGE_MS, SESSION_TTL_MS } from './session-cookie.js';
 import { SessionRepository } from './session.repository.js';
 import { generateSessionToken, hashSessionToken } from './session-token.js';
 
+function isSessionExpired(
+  session: { createdAt: Date; expiresAt: Date },
+  now: Date,
+): boolean {
+  const absoluteExpiresAtMs = session.createdAt.getTime() + SESSION_MAX_AGE_MS;
+  return (
+    session.expiresAt.getTime() <= now.getTime() ||
+    now.getTime() >= absoluteExpiresAtMs
+  );
+}
+
 @Injectable()
 export class SessionService {
   constructor(private readonly sessionRepository: SessionRepository) {}
@@ -20,6 +31,21 @@ export class SessionService {
     });
 
     return { rawToken, expiresAt };
+  }
+
+  async resolveProfileId(rawToken: string): Promise<string | null> {
+    if (!rawToken) {
+      return null;
+    }
+
+    const session = await this.sessionRepository.findByTokenHash(
+      hashSessionToken(rawToken),
+    );
+    if (!session || isSessionExpired(session, new Date())) {
+      return null;
+    }
+
+    return session.profile.id;
   }
 
   async authenticateAndTouch(rawToken: string): Promise<AuthenticatedSession> {
@@ -44,10 +70,7 @@ export class SessionService {
     const now = new Date();
     const absoluteExpiresAtMs =
       session.createdAt.getTime() + SESSION_MAX_AGE_MS;
-    if (
-      session.expiresAt.getTime() <= now.getTime() ||
-      now.getTime() >= absoluteExpiresAtMs
-    ) {
+    if (isSessionExpired(session, now)) {
       await this.sessionRepository.deleteById(session.sessionId);
       throw new AppException(
         HttpStatus.UNAUTHORIZED,

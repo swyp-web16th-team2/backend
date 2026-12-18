@@ -214,4 +214,26 @@ describe('SessionService', () => {
       hashSessionToken('raw-logout-token'),
     );
   });
+
+  it('resolveProfileId는 유효한 세션이면 profile.id를 반환하고, 없거나 만료되면 null을 반환한다', async () => {
+    const repo = createMockRepository();
+    const service = new SessionService(repo as unknown as SessionRepository);
+
+    expect(await service.resolveProfileId('')).toBeNull();
+    expect(repo.findByTokenHash).not.toHaveBeenCalled();
+
+    repo.findByTokenHash.mockResolvedValueOnce(null);
+    expect(await service.resolveProfileId('unknown-token')).toBeNull();
+
+    repo.findByTokenHash.mockResolvedValueOnce(
+      makeSession({ expiresAt: new Date(Date.now() - 1_000) }),
+    );
+    expect(await service.resolveProfileId('expired-token')).toBeNull();
+    expect(repo.deleteById).not.toHaveBeenCalled();
+    expect(repo.touchSession).not.toHaveBeenCalled();
+
+    repo.findByTokenHash.mockResolvedValueOnce(makeSession());
+    expect(await service.resolveProfileId('valid-token')).toBe('profile-1');
+    expect(repo.touchSession).not.toHaveBeenCalled();
+  });
 });

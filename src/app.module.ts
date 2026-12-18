@@ -5,6 +5,7 @@ import { DbModule } from './db/db.module.js';
 import { HealthModule } from './health/health.module.js';
 import { InternalMetricsModule } from './internal-metrics/internal-metrics.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
+import { BugReportModule } from './modules/bug-report/bug-report.module.js';
 import { MapModule } from './modules/map/map.module.js';
 import { PlaceModule } from './modules/place/place.module.js';
 import { SpaceModule } from './modules/space/space.module.js';
@@ -19,6 +20,7 @@ import { RedisModule } from './redis/redis.module.js';
     HealthModule,
     InternalMetricsModule,
     AuthModule,
+    BugReportModule,
     MapModule,
     SpaceModule,
     PlaceModule,
