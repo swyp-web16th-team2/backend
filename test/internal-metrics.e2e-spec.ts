@@ -24,13 +24,28 @@ describe('실사용 지표 대시보드 (e2e)', () => {
     votingInProgress: 1,
     voters: 5,
     ballots: 3,
+    bugReports: 2,
+    unresolvedBugReports: 1,
+  };
+  const bugReportFixture = {
+    id: '00000000-0000-4000-8000-000000000099',
+    content: '투표 버튼이 안 눌려요 <script>alert(1)</script>',
+    pagePath: '/space/abc',
+    roomId: '00000000-0000-4000-8000-000000000010',
+    meetingId: null,
+    profileId: null,
+    userAgent: 'Mozilla/5.0',
+    resolvedAt: null,
+    createdAt: new Date('2026-01-02T03:00:00Z'),
   };
   const read = vi.fn<InternalMetricsRepository['read']>();
+  const setBugReportResolved =
+    vi.fn<InternalMetricsRepository['setBugReportResolved']>();
 
   beforeAll(async () => {
     const module = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(InternalMetricsRepository)
-      .useValue({ read })
+      .useValue({ read, setBugReportResolved })
       .compile();
     app = module.createNestApplication();
     setupApp(app, { trustProxyEnv: 'loopback' });
@@ -44,8 +59,10 @@ describe('실사용 지표 대시보드 (e2e)', () => {
       refreshedAt: new Date('2026-01-04T10:00:00Z'),
       total,
       days: [{ date: '2026-01-02', ...total }],
+      bugReports: [bugReportFixture],
     };
     read.mockReset().mockResolvedValue(report);
+    setBugReportResolved.mockReset();
   });
 
   afterEach(() => vi.unstubAllEnvs());
@@ -101,7 +118,78 @@ describe('실사용 지표 대시보드 (e2e)', () => {
     expect(text).toContain('50%');
     expect(text).toContain('12분');
     expect(text).toContain('60%');
+    expect(text).toContain('2건');
     expect(text).toContain('2026-01-02');
+    expect(text).toContain(
+      '투표 버튼이 안 눌려요 &lt;script&gt;alert(1)&lt;/script&gt;',
+    );
+    expect(text).toContain('/space/abc');
+    expect(text).not.toContain('<script>alert(1)');
+  });
+
+  it('allReports=1 과 status=unresolved 이면 해당 옵션으로 레포지토리를 호출한다', async () => {
+    await request(app.getHttpServer())
+      .get(route)
+      .query({
+        start: '2026-01-02',
+        end: '2026-01-04',
+        allReports: '1',
+        status: 'unresolved',
+      })
+      .auth(user, password)
+      .expect(200);
+    expect(read).toHaveBeenCalledWith('2026-01-02', '2026-01-04', {
+      showAllReports: true,
+      status: 'unresolved',
+    });
+  });
+
+  it('오류 제보 해결 상태를 변경하고 400/401/404를 적절히 처리한다', async () => {
+    const reportId = '00000000-0000-4000-8000-000000000099';
+
+    await request(app.getHttpServer())
+      .post(`${route}/bug-reports/not-a-uuid/resolved`)
+      .send({ resolved: true })
+      .expect(401);
+
+    await request(app.getHttpServer())
+      .post(`${route}/bug-reports/${reportId}/resolved`)
+      .send({ resolved: true })
+      .expect(401);
+
+    await request(app.getHttpServer())
+      .post(`${route}/bug-reports/not-a-uuid/resolved`)
+      .auth(user, password)
+      .send({ resolved: true })
+      .expect(400);
+
+    await request(app.getHttpServer())
+      .post(`${route}/bug-reports/${reportId}/resolved`)
+      .auth(user, password)
+      .send({ resolved: 'true' })
+      .expect(400);
+
+    setBugReportResolved.mockResolvedValueOnce(null);
+    await request(app.getHttpServer())
+      .post(`${route}/bug-reports/${reportId}/resolved`)
+      .auth(user, password)
+      .send({ resolved: true })
+      .expect(404);
+
+    const resolvedAt = new Date('2026-01-04T11:00:00Z');
+    setBugReportResolved.mockResolvedValueOnce({ id: reportId, resolvedAt });
+    const okRes = await request(app.getHttpServer())
+      .post(`${route}/bug-reports/${reportId}/resolved`)
+      .auth(user, password)
+      .send({ resolved: true })
+      .expect(200);
+
+    expect(setBugReportResolved).toHaveBeenLastCalledWith(reportId, true);
+    expect(okRes.body).toEqual({
+      id: reportId,
+      resolved: true,
+      resolvedAt: resolvedAt.toISOString(),
+    });
   });
 
   it.each([
