@@ -47,6 +47,7 @@ tbody tr:last-child>*{border:none}
 .reports th,.reports td{text-align:left;vertical-align:top}
 .wrap{white-space:pre-wrap;word-break:break-word;min-width:220px;max-width:440px}
 .meta{white-space:normal;min-width:180px;max-width:280px;word-break:break-all;font-size:12px;color:#516276}
+.action-link{display:inline-block;margin-left:8px;color:#075f56;font-weight:600;text-decoration:underline}
 meter{width:65px;margin-right:8px;vertical-align:middle;accent-color:#08786a}
 .error{color:#9e231d;margin-top:20px}
 footer{font-size:14px;margin-top:18px;color:#516276}
@@ -144,6 +145,9 @@ function bugReportRows(bugReports: BugReportItem[]): string {
 function bugReportPanel(
   totalCount: number,
   bugReports: BugReportItem[],
+  start: string,
+  end: string,
+  showAllReports: boolean,
 ): string {
   if (totalCount === 0 || bugReports.length === 0) {
     return `<section class="panel">
@@ -152,10 +156,14 @@ function bugReportPanel(
     </section>`;
   }
 
-  const description =
-    totalCount > bugReports.length
-      ? `최신순 ${number.format(bugReports.length)}건만 표시합니다 (전체 ${number.format(totalCount)}건).`
-      : `총 ${number.format(totalCount)}건이 최신순으로 표시됩니다.`;
+  let description: string;
+  if (totalCount > bugReports.length) {
+    description = `최신순 ${number.format(bugReports.length)}건만 표시 중입니다 (전체 ${number.format(totalCount)}건). <a class="action-link" href="?start=${start}&amp;end=${end}&amp;allReports=1">전체 ${number.format(totalCount)}건 보기</a>`;
+  } else if (showAllReports && totalCount > 100) {
+    description = `전체 ${number.format(totalCount)}건을 최신순으로 표시 중입니다. <a class="action-link" href="?start=${start}&amp;end=${end}">최신 100건만 보기</a>`;
+  } else {
+    description = `총 ${number.format(totalCount)}건이 최신순으로 표시됩니다.`;
+  }
 
   return `<section class="panel">
     <h2>오류 제보 내역</h2>
@@ -175,7 +183,12 @@ function bugReportPanel(
   </section>`;
 }
 
-function results(report: MetricsReport): string {
+function results(
+  report: MetricsReport,
+  start: string,
+  end: string,
+  showAllReports: boolean,
+): string {
   return `<p class="muted">집계 시각 ${dateTime.format(report.refreshedAt)} KST</p>
   ${cards(report.total)}
   <section class="panel">
@@ -198,7 +211,7 @@ function results(report: MetricsReport): string {
       </table>
     </div>
   </section>
-  ${bugReportPanel(report.total.bugReports, report.bugReports)}
+  ${bugReportPanel(report.total.bugReports, report.bugReports, start, end, showAllReports)}
   <footer>투표 완료율은 투표가 종료된 회차의 시작 시점 대상자만 집계합니다. 대상자가 없거나 확정 기록이 없는 지표는 ‘—’로 표시합니다.</footer>`;
 }
 
@@ -206,6 +219,7 @@ interface DashboardView {
   start: string;
   end: string;
   today: string;
+  showAllReports?: boolean;
   report?: MetricsReport;
   error?: string;
 }
@@ -214,6 +228,7 @@ export function renderDashboard({
   start,
   end,
   today,
+  showAllReports = false,
   report,
   error,
 }: DashboardView): string {
@@ -233,10 +248,11 @@ export function renderDashboard({
   <form method="get">
     <label>시작일 (KST)<input type="date" name="start" value="${start}" max="${today}" required></label>
     <label>종료일 (KST)<input type="date" name="end" value="${end}" max="${today}" required></label>
+    ${showAllReports ? '<input type="hidden" name="allReports" value="1">' : ''}
     <button type="submit">조회</button>
   </form>
   ${error ? `<p class="error" role="alert">${escapeHtml(error)}</p>` : ''}
-  ${report ? results(report) : ''}
+  ${report ? results(report, start, end, showAllReports) : ''}
 </main></body>
 </html>`;
 }

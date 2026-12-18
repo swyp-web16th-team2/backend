@@ -122,6 +122,17 @@ describe('실사용 지표 대시보드 (e2e)', () => {
     expect(text).not.toContain('<script>');
   });
 
+  it('allReports=1 이면 전체 오류 제보 조회 옵션으로 레포지토리를 호출한다', async () => {
+    await request(app.getHttpServer())
+      .get(route)
+      .query({ start: '2026-01-02', end: '2026-01-04', allReports: '1' })
+      .auth(user, password)
+      .expect(200);
+    expect(read).toHaveBeenCalledWith('2026-01-02', '2026-01-04', {
+      showAllReports: true,
+    });
+  });
+
   it.each([
     ['2026-02-30', '2026-03-01'],
     ['2026-01-03', '2026-01-02'],

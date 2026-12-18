@@ -39,6 +39,7 @@ export class InternalMetricsController {
     @Res() res: Response,
     @Query('start') startInput: unknown,
     @Query('end') endInput: unknown,
+    @Query('allReports') allReportsInput: unknown,
   ): Promise<void> {
     res.setHeader('Cache-Control', 'private, no-store');
     const user = process.env.METRICS_DASHBOARD_USER;
@@ -99,7 +100,12 @@ export class InternalMetricsController {
       return;
     }
 
-    const report = await this.repository.read(start, end);
-    res.type('html').send(renderDashboard({ start, end, today, report }));
+    const showAllReports = allReportsInput === '1';
+    const report = showAllReports
+      ? await this.repository.read(start, end, { showAllReports: true })
+      : await this.repository.read(start, end);
+    res
+      .type('html')
+      .send(renderDashboard({ start, end, today, showAllReports, report }));
   }
 }

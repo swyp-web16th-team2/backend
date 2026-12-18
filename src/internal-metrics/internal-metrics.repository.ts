@@ -1,7 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../db/prisma.service.js';
 
-const BUG_REPORT_LIST_LIMIT = 100;
+const DEFAULT_BUG_REPORT_LIST_LIMIT = 100;
+
+export type MetricsReadOptions = {
+  showAllReports?: boolean;
+};
 
 export type MetricsCounts = {
   created: number;
@@ -38,7 +42,11 @@ type MetricsRow = MetricsCounts & { date: string | null; refreshedAt: Date };
 export class InternalMetricsRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  async read(startDate: string, endDate: string): Promise<MetricsReport> {
+  async read(
+    startDate: string,
+    endDate: string,
+    options?: MetricsReadOptions,
+  ): Promise<MetricsReport> {
     const [totalRow, ...dayRows] = await this.prisma.$queryRaw<MetricsRow[]>`
       WITH bounds AS (
         SELECT ${startDate}::date AS start_date, ${endDate}::date AS end_date,
@@ -127,6 +135,9 @@ export class InternalMetricsRepository {
         ...counts,
       }),
     );
+    const limit = options?.showAllReports
+      ? null
+      : DEFAULT_BUG_REPORT_LIST_LIMIT;
     const bugReports = await this.prisma.$queryRaw<BugReportItem[]>`
       SELECT br.id::text AS id,
              br.content,
@@ -141,7 +152,7 @@ export class InternalMetricsRepository {
         AND br.created_at < ((${endDate}::date + 1)::timestamp AT TIME ZONE 'Asia/Seoul')
         AND br.created_at <= ${refreshedAt.toISOString()}::timestamptz
       ORDER BY br.created_at DESC, br.id DESC
-      LIMIT ${BUG_REPORT_LIST_LIMIT}
+      LIMIT ${limit}::int
     `;
     return { refreshedAt, total, days, bugReports };
   }

@@ -330,5 +330,13 @@ describe.skipIf(!isLocalDb)('Bug Report API (e2e)', () => {
     expect(dashboardRes.text).toContain(uniqueMarker);
     expect(dashboardRes.text).toContain('/space/dashboard-check');
     expect(dashboardRes.text).toContain(createRes.body.id as string);
+
+    const allReportsRes = await request(app.getHttpServer())
+      .get('/api/internal/test-metrics')
+      .query({ start: todayKst, end: todayKst, allReports: '1' })
+      .auth('tester', 'dashboard-secret-12')
+      .expect(200);
+
+    expect(allReportsRes.text).toContain(uniqueMarker);
   });
 });

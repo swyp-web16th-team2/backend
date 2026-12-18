@@ -73,7 +73,11 @@ describe('renderDashboard', () => {
     });
 
     expect(html).toContain('<strong>150건</strong>');
-    expect(html).toContain('최신순 1건만 표시합니다 (전체 150건).');
+    expect(html).toContain('최신순 1건만 표시 중입니다 (전체 150건).');
+    expect(html).toContain(
+      'href="?start=2026-12-05&amp;end=2026-12-18&amp;allReports=1"',
+    );
+    expect(html).toContain('전체 150건 보기');
     expect(html).toContain(
       '&lt;img src=x onerror=&quot;alert(1)&quot;&gt; &amp; 확인',
     );
@@ -84,5 +88,36 @@ describe('renderDashboard', () => {
     expect(html).toContain('meeting: 00000000-0000-4000-8000-000000000022');
     expect(html).not.toContain('<img src=x');
     expect(html).not.toContain('<script>bad()');
+  });
+
+  it('전체 보기 상태에서는 전체 표시 문구와 접기 링크를 렌더링한다', () => {
+    const bugReports = Array.from({ length: 105 }, (_, index) => ({
+      id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+      content: `전체 보기 테스트 ${index + 1}`,
+      pagePath: '/space',
+      roomId: null,
+      meetingId: null,
+      profileId: null,
+      userAgent: null,
+      createdAt: new Date('2026-12-18T01:30:00Z'),
+    }));
+    const html = renderDashboard({
+      start: '2026-12-05',
+      end: '2026-12-18',
+      today: '2026-12-18',
+      showAllReports: true,
+      report: createReport({
+        total: {
+          ...createReport().total,
+          bugReports: 105,
+        },
+        bugReports,
+      }),
+    });
+
+    expect(html).toContain('전체 105건을 최신순으로 표시 중입니다.');
+    expect(html).toContain('href="?start=2026-12-05&amp;end=2026-12-18"');
+    expect(html).toContain('최신 100건만 보기');
+    expect(html).toContain('<input type="hidden" name="allReports" value="1">');
   });
 });
