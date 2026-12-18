@@ -69,6 +69,8 @@ describe.skipIf(!isLocalDb)('Bug Report API (e2e)', () => {
   });
 
   const originalWebhookUrl = process.env.DISCORD_BUG_REPORT_WEBHOOK_URL;
+  const originalDashboardUser = process.env.METRICS_DASHBOARD_USER;
+  const originalDashboardPassword = process.env.METRICS_DASHBOARD_PASSWORD;
 
   afterEach(async () => {
     vi.restoreAllMocks();
@@ -76,6 +78,16 @@ describe.skipIf(!isLocalDb)('Bug Report API (e2e)', () => {
       delete process.env.DISCORD_BUG_REPORT_WEBHOOK_URL;
     } else {
       process.env.DISCORD_BUG_REPORT_WEBHOOK_URL = originalWebhookUrl;
+    }
+    if (originalDashboardUser === undefined) {
+      delete process.env.METRICS_DASHBOARD_USER;
+    } else {
+      process.env.METRICS_DASHBOARD_USER = originalDashboardUser;
+    }
+    if (originalDashboardPassword === undefined) {
+      delete process.env.METRICS_DASHBOARD_PASSWORD;
+    } else {
+      process.env.METRICS_DASHBOARD_PASSWORD = originalDashboardPassword;
     }
     await clearRateLimits();
     if (createdReportIds.length > 0) {
@@ -287,5 +299,36 @@ describe.skipIf(!isLocalDb)('Bug Report API (e2e)', () => {
       where: { id: failRes.body.id as string },
     });
     expect(stored?.content).toBe('웹훅 실패 시에도 DB 저장은 유지');
+  });
+
+  it('접수된 오류 제보가 실사용 지표 대시보드(/api/internal/test-metrics)에서 실제 DB 기준으로 조회된다', async () => {
+    process.env.METRICS_DASHBOARD_USER = 'tester';
+    process.env.METRICS_DASHBOARD_PASSWORD = 'dashboard-secret-12';
+
+    const uniqueMarker = `대시보드 검증 제보 ${Date.now()}`;
+    const createRes = await request(app.getHttpServer())
+      .post('/api/bug-reports')
+      .send({
+        content: uniqueMarker,
+        pagePath: '/space/dashboard-check',
+      })
+      .expect(201);
+    createdReportIds.push(createRes.body.id as string);
+
+    const todayKst = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Seoul',
+      dateStyle: 'short',
+    }).format(new Date());
+
+    const dashboardRes = await request(app.getHttpServer())
+      .get('/api/internal/test-metrics')
+      .query({ start: todayKst, end: todayKst })
+      .auth('tester', 'dashboard-secret-12')
+      .expect(200);
+
+    expect(dashboardRes.text).toContain('<h2>오류 제보</h2>');
+    expect(dashboardRes.text).toContain(uniqueMarker);
+    expect(dashboardRes.text).toContain('/space/dashboard-check');
+    expect(dashboardRes.text).toContain(createRes.body.id as string);
   });
 });

@@ -24,6 +24,17 @@ describe('실사용 지표 대시보드 (e2e)', () => {
     votingInProgress: 1,
     voters: 5,
     ballots: 3,
+    bugReports: 2,
+  };
+  const bugReportFixture = {
+    id: '00000000-0000-4000-8000-000000000099',
+    content: '투표 버튼이 안 눌려요 <script>alert(1)</script>',
+    pagePath: '/space/abc',
+    roomId: '00000000-0000-4000-8000-000000000010',
+    meetingId: null,
+    profileId: null,
+    userAgent: 'Mozilla/5.0',
+    createdAt: new Date('2026-01-02T03:00:00Z'),
   };
   const read = vi.fn<InternalMetricsRepository['read']>();
 
@@ -44,6 +55,7 @@ describe('실사용 지표 대시보드 (e2e)', () => {
       refreshedAt: new Date('2026-01-04T10:00:00Z'),
       total,
       days: [{ date: '2026-01-02', ...total }],
+      bugReports: [bugReportFixture],
     };
     read.mockReset().mockResolvedValue(report);
   });
@@ -101,7 +113,13 @@ describe('실사용 지표 대시보드 (e2e)', () => {
     expect(text).toContain('50%');
     expect(text).toContain('12분');
     expect(text).toContain('60%');
+    expect(text).toContain('2건');
     expect(text).toContain('2026-01-02');
+    expect(text).toContain(
+      '투표 버튼이 안 눌려요 &lt;script&gt;alert(1)&lt;/script&gt;',
+    );
+    expect(text).toContain('/space/abc');
+    expect(text).not.toContain('<script>');
   });
 
   it.each([

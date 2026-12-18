@@ -1,4 +1,5 @@
 import type {
+  BugReportItem,
   MetricsCounts,
   MetricsReport,
 } from './internal-metrics.repository.js';
@@ -35,6 +36,7 @@ button{background:#075f56;color:#fff;border-color:#075f56;cursor:pointer}
 article,.panel{border:1px solid #dbe3eb;background:#fff;border-radius:12px;padding:18px}
 article strong{display:block;font-size:32px;font-variant-numeric:tabular-nums;margin:7px 0}
 .panel>p{margin-top:5px}
+.panel+.panel{margin-top:18px}
 .scroll{overflow:auto;margin-top:12px}
 table{width:100%;min-width:745px;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
 caption{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
@@ -42,10 +44,22 @@ th,td{text-align:right;padding:10px 8px;border-bottom:1px solid #e6ecf1;white-sp
 th:first-child{text-align:left}
 thead th{background:#eef3f6}
 tbody tr:last-child>*{border:none}
+.reports th,.reports td{text-align:left;vertical-align:top}
+.wrap{white-space:pre-wrap;word-break:break-word;min-width:220px;max-width:440px}
+.meta{white-space:normal;min-width:180px;max-width:280px;word-break:break-all;font-size:12px;color:#516276}
 meter{width:65px;margin-right:8px;vertical-align:middle;accent-color:#08786a}
 .error{color:#9e231d;margin-top:20px}
 footer{font-size:14px;margin-top:18px;color:#516276}
 `;
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
 
 function rate(numerator: number, denominator: number): string {
   return denominator === 0 ? '—' : percent.format(numerator / denominator);
@@ -77,6 +91,11 @@ function cards(total: MetricsCounts): string {
       <strong>${rate(total.ballots, total.voters)}</strong>
       <small>대상 ${number.format(total.voters)}명 중 ${number.format(total.ballots)}명 제출 · 투표 중 ${number.format(total.votingInProgress)}회</small>
     </article>
+    <article>
+      <h2>오류 제보</h2>
+      <strong>${number.format(total.bugReports)}건</strong>
+      <small>선택한 기간 내 접수된 사용자 오류 제보</small>
+    </article>
   </section>`;
 }
 
@@ -91,9 +110,69 @@ function dayRows(days: MetricsReport['days']): string {
       <td>${duration(day.medianMinutes)}</td>
       <td>${number.format(day.ballots)} / ${number.format(day.voters)}</td>
       <td>${dailyRate(day.ballots, day.voters)}</td>
+      <td>${number.format(day.bugReports)}</td>
     </tr>`,
     )
     .join('');
+}
+
+function bugReportContext(item: BugReportItem): string {
+  const parts: string[] = [];
+  if (item.roomId) parts.push(`space: ${escapeHtml(item.roomId)}`);
+  if (item.meetingId) parts.push(`meeting: ${escapeHtml(item.meetingId)}`);
+  parts.push(
+    item.profileId ? `member: ${escapeHtml(item.profileId)}` : '제보자: 익명',
+  );
+  parts.push(`id: ${escapeHtml(item.id)}`);
+  if (item.userAgent) parts.push(`UA: ${escapeHtml(item.userAgent)}`);
+  return parts.join('<br>');
+}
+
+function bugReportRows(bugReports: BugReportItem[]): string {
+  return bugReports
+    .map(
+      (item) => `<tr>
+      <td>${dateTime.format(item.createdAt)}</td>
+      <td class="wrap">${escapeHtml(item.content)}</td>
+      <td class="meta">${item.pagePath ? escapeHtml(item.pagePath) : '—'}</td>
+      <td class="meta">${bugReportContext(item)}</td>
+    </tr>`,
+    )
+    .join('');
+}
+
+function bugReportPanel(
+  totalCount: number,
+  bugReports: BugReportItem[],
+): string {
+  if (totalCount === 0 || bugReports.length === 0) {
+    return `<section class="panel">
+      <h2>오류 제보 내역</h2>
+      <p class="muted">선택한 기간에 접수된 오류 제보가 없습니다.</p>
+    </section>`;
+  }
+
+  const description =
+    totalCount > bugReports.length
+      ? `최신순 ${number.format(bugReports.length)}건만 표시합니다 (전체 ${number.format(totalCount)}건).`
+      : `총 ${number.format(totalCount)}건이 최신순으로 표시됩니다.`;
+
+  return `<section class="panel">
+    <h2>오류 제보 내역</h2>
+    <p class="muted">${description}</p>
+    <div class="scroll" role="region" aria-label="오류 제보 내역 표" tabindex="0">
+      <table class="reports">
+        <caption>접수된 사용자 오류 제보 상세 목록</caption>
+        <thead><tr>
+          <th scope="col">접수 시각 (KST)</th>
+          <th scope="col">내용</th>
+          <th scope="col">페이지 경로</th>
+          <th scope="col">컨텍스트</th>
+        </tr></thead>
+        <tbody>${bugReportRows(bugReports)}</tbody>
+      </table>
+    </div>
+  </section>`;
 }
 
 function results(report: MetricsReport): string {
@@ -101,10 +180,10 @@ function results(report: MetricsReport): string {
   ${cards(report.total)}
   <section class="panel">
     <h2>모임 생성일별 지표</h2>
-    <p class="muted">각 날짜에 생성된 모임의 현재 결과입니다.</p>
+    <p class="muted">각 날짜에 생성된 모임과 접수된 오류 제보의 현재 결과입니다.</p>
     <div class="scroll" role="region" aria-label="모임 생성일별 집계 표" tabindex="0">
       <table>
-        <caption>모임 생성일별 장소 확정과 투표 지표</caption>
+        <caption>모임 생성일별 장소 확정, 투표, 오류 제보 지표</caption>
         <thead><tr>
           <th scope="col">생성일 (KST)</th>
           <th scope="col">생성</th>
@@ -113,11 +192,13 @@ function results(report: MetricsReport): string {
           <th scope="col">결정 시간</th>
           <th scope="col">투표 제출 / 대상</th>
           <th scope="col">투표 완료율</th>
+          <th scope="col">오류 제보</th>
         </tr></thead>
         <tbody>${dayRows(report.days)}</tbody>
       </table>
     </div>
   </section>
+  ${bugReportPanel(report.total.bugReports, report.bugReports)}
   <footer>투표 완료율은 투표가 종료된 회차의 시작 시점 대상자만 집계합니다. 대상자가 없거나 확정 기록이 없는 지표는 ‘—’로 표시합니다.</footer>`;
 }
 
@@ -147,14 +228,14 @@ export function renderDashboard({
 <body><main>
   <header>
     <h1>SWYP 실사용 지표</h1>
-    <p class="muted">선택한 기간에 생성된 모임의 장소 확정과 투표를 집계합니다.</p>
+    <p class="muted">선택한 기간에 생성된 모임의 장소 확정, 투표, 오류 제보 현황을 집계합니다.</p>
   </header>
   <form method="get">
     <label>시작일 (KST)<input type="date" name="start" value="${start}" max="${today}" required></label>
     <label>종료일 (KST)<input type="date" name="end" value="${end}" max="${today}" required></label>
     <button type="submit">조회</button>
   </form>
-  ${error ? `<p class="error" role="alert">${error}</p>` : ''}
+  ${error ? `<p class="error" role="alert">${escapeHtml(error)}</p>` : ''}
   ${report ? results(report) : ''}
 </main></body>
 </html>`;

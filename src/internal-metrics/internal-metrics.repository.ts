@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../db/prisma.service.js';
 
+const BUG_REPORT_LIST_LIMIT = 100;
+
 export type MetricsCounts = {
   created: number;
   confirmed: number;
@@ -9,12 +11,25 @@ export type MetricsCounts = {
   votingInProgress: number;
   voters: number;
   ballots: number;
+  bugReports: number;
+};
+
+export type BugReportItem = {
+  id: string;
+  content: string;
+  pagePath: string | null;
+  roomId: string | null;
+  meetingId: string | null;
+  profileId: string | null;
+  userAgent: string | null;
+  createdAt: Date;
 };
 
 export type MetricsReport = {
   refreshedAt: Date;
   total: MetricsCounts;
   days: (MetricsCounts & { date: string })[];
+  bugReports: BugReportItem[];
 };
 
 type MetricsRow = MetricsCounts & { date: string | null; refreshedAt: Date };
@@ -27,7 +42,7 @@ export class InternalMetricsRepository {
     const [totalRow, ...dayRows] = await this.prisma.$queryRaw<MetricsRow[]>`
       WITH bounds AS (
         SELECT ${startDate}::date AS start_date, ${endDate}::date AS end_date,
-               statement_timestamp() AS refreshed_at
+               date_trunc('milliseconds', statement_timestamp()) AS refreshed_at
       ),
       dates AS (
         SELECT NULL::date AS creation_date
@@ -74,6 +89,20 @@ export class InternalMetricsRepository {
             AND b.profile_id = ANY(meetings.voting_participant_profile_ids)
         ) AS ballots ON true
         GROUP BY GROUPING SETS ((meetings.creation_date), ())
+      ),
+      bug_reports AS (
+        SELECT (br.created_at AT TIME ZONE 'Asia/Seoul')::date AS creation_date
+        FROM bug_report AS br
+        CROSS JOIN bounds
+        WHERE br.created_at >= (bounds.start_date::timestamp AT TIME ZONE 'Asia/Seoul')
+          AND br.created_at < ((bounds.end_date + 1)::timestamp AT TIME ZONE 'Asia/Seoul')
+          AND br.created_at <= bounds.refreshed_at
+      ),
+      bug_report_counts AS (
+        SELECT bug_reports.creation_date,
+               count(*)::int AS bug_reports
+        FROM bug_reports
+        GROUP BY GROUPING SETS ((bug_reports.creation_date), ())
       )
       SELECT to_char(dates.creation_date, 'YYYY-MM-DD') AS date,
              bounds.refreshed_at AS "refreshedAt",
@@ -83,10 +112,12 @@ export class InternalMetricsRepository {
              counts.median_minutes AS "medianMinutes",
              coalesce(counts.voting_in_progress, 0) AS "votingInProgress",
              coalesce(counts.voters, 0) AS voters,
-             coalesce(counts.ballots, 0) AS ballots
+             coalesce(counts.ballots, 0) AS ballots,
+             coalesce(bug_report_counts.bug_reports, 0) AS "bugReports"
       FROM dates
       CROSS JOIN bounds
       LEFT JOIN counts ON counts.creation_date IS NOT DISTINCT FROM dates.creation_date
+      LEFT JOIN bug_report_counts ON bug_report_counts.creation_date IS NOT DISTINCT FROM dates.creation_date
       ORDER BY dates.creation_date NULLS FIRST
     `;
     const { refreshedAt, date: _totalDate, ...total } = totalRow;
@@ -96,6 +127,22 @@ export class InternalMetricsRepository {
         ...counts,
       }),
     );
-    return { refreshedAt, total, days };
+    const bugReports = await this.prisma.$queryRaw<BugReportItem[]>`
+      SELECT br.id::text AS id,
+             br.content,
+             br.page_path AS "pagePath",
+             br.room_id::text AS "roomId",
+             br.meeting_id::text AS "meetingId",
+             br.profile_id::text AS "profileId",
+             br.user_agent AS "userAgent",
+             br.created_at AS "createdAt"
+      FROM bug_report AS br
+      WHERE br.created_at >= (${startDate}::date::timestamp AT TIME ZONE 'Asia/Seoul')
+        AND br.created_at < ((${endDate}::date + 1)::timestamp AT TIME ZONE 'Asia/Seoul')
+        AND br.created_at <= ${refreshedAt.toISOString()}::timestamptz
+      ORDER BY br.created_at DESC, br.id DESC
+      LIMIT ${BUG_REPORT_LIST_LIMIT}
+    `;
+    return { refreshedAt, total, days, bugReports };
   }
 }
