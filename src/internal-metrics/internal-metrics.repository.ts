@@ -3,8 +3,11 @@ import { PrismaService } from '../db/prisma.service.js';
 
 const DEFAULT_BUG_REPORT_LIST_LIMIT = 100;
 
+export type BugReportStatusFilter = 'all' | 'unresolved' | 'resolved';
+
 export type MetricsReadOptions = {
   showAllReports?: boolean;
+  status?: BugReportStatusFilter;
 };
 
 export type MetricsCounts = {
@@ -16,6 +19,7 @@ export type MetricsCounts = {
   voters: number;
   ballots: number;
   bugReports: number;
+  unresolvedBugReports: number;
 };
 
 export type BugReportItem = {
@@ -26,7 +30,13 @@ export type BugReportItem = {
   meetingId: string | null;
   profileId: string | null;
   userAgent: string | null;
+  resolvedAt: Date | null;
   createdAt: Date;
+};
+
+export type BugReportResolvedResult = {
+  id: string;
+  resolvedAt: Date | null;
 };
 
 export type MetricsReport = {
@@ -99,7 +109,8 @@ export class InternalMetricsRepository {
         GROUP BY GROUPING SETS ((meetings.creation_date), ())
       ),
       bug_reports AS (
-        SELECT (br.created_at AT TIME ZONE 'Asia/Seoul')::date AS creation_date
+        SELECT br.resolved_at,
+               (br.created_at AT TIME ZONE 'Asia/Seoul')::date AS creation_date
         FROM bug_report AS br
         CROSS JOIN bounds
         WHERE br.created_at >= (bounds.start_date::timestamp AT TIME ZONE 'Asia/Seoul')
@@ -108,7 +119,8 @@ export class InternalMetricsRepository {
       ),
       bug_report_counts AS (
         SELECT bug_reports.creation_date,
-               count(*)::int AS bug_reports
+               count(*)::int AS bug_reports,
+               (count(*) FILTER (WHERE bug_reports.resolved_at IS NULL))::int AS unresolved_bug_reports
         FROM bug_reports
         GROUP BY GROUPING SETS ((bug_reports.creation_date), ())
       )
@@ -121,7 +133,8 @@ export class InternalMetricsRepository {
              coalesce(counts.voting_in_progress, 0) AS "votingInProgress",
              coalesce(counts.voters, 0) AS voters,
              coalesce(counts.ballots, 0) AS ballots,
-             coalesce(bug_report_counts.bug_reports, 0) AS "bugReports"
+             coalesce(bug_report_counts.bug_reports, 0) AS "bugReports",
+             coalesce(bug_report_counts.unresolved_bug_reports, 0) AS "unresolvedBugReports"
       FROM dates
       CROSS JOIN bounds
       LEFT JOIN counts ON counts.creation_date IS NOT DISTINCT FROM dates.creation_date
@@ -138,6 +151,7 @@ export class InternalMetricsRepository {
     const limit = options?.showAllReports
       ? null
       : DEFAULT_BUG_REPORT_LIST_LIMIT;
+    const statusFilter: BugReportStatusFilter = options?.status ?? 'all';
     const bugReports = await this.prisma.$queryRaw<BugReportItem[]>`
       SELECT br.id::text AS id,
              br.content,
@@ -146,14 +160,35 @@ export class InternalMetricsRepository {
              br.meeting_id::text AS "meetingId",
              br.profile_id::text AS "profileId",
              br.user_agent AS "userAgent",
+             br.resolved_at AS "resolvedAt",
              br.created_at AS "createdAt"
       FROM bug_report AS br
       WHERE br.created_at >= (${startDate}::date::timestamp AT TIME ZONE 'Asia/Seoul')
         AND br.created_at < ((${endDate}::date + 1)::timestamp AT TIME ZONE 'Asia/Seoul')
         AND br.created_at <= ${refreshedAt.toISOString()}::timestamptz
+        AND (
+          ${statusFilter}::text = 'all'
+          OR (${statusFilter}::text = 'unresolved' AND br.resolved_at IS NULL)
+          OR (${statusFilter}::text = 'resolved' AND br.resolved_at IS NOT NULL)
+        )
       ORDER BY br.created_at DESC, br.id DESC
       LIMIT ${limit}::int
     `;
     return { refreshedAt, total, days, bugReports };
+  }
+
+  async setBugReportResolved(
+    id: string,
+    resolved: boolean,
+  ): Promise<BugReportResolvedResult | null> {
+    const resolvedAt = resolved ? new Date() : null;
+    const { count } = await this.prisma.bugReport.updateMany({
+      where: { id },
+      data: { resolvedAt },
+    });
+    if (count === 0) {
+      return null;
+    }
+    return { id, resolvedAt };
   }
 }

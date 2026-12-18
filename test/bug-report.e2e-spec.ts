@@ -326,10 +326,51 @@ describe.skipIf(!isLocalDb)('Bug Report API (e2e)', () => {
       .auth('tester', 'dashboard-secret-12')
       .expect(200);
 
+    const reportId = createRes.body.id as string;
     expect(dashboardRes.text).toContain('<h2>오류 제보</h2>');
     expect(dashboardRes.text).toContain(uniqueMarker);
     expect(dashboardRes.text).toContain('/space/dashboard-check');
-    expect(dashboardRes.text).toContain(createRes.body.id as string);
+    expect(dashboardRes.text).toContain(reportId);
+    expect(dashboardRes.text).toContain(
+      `data-bug-id="${reportId}" data-next-resolved="true"`,
+    );
+
+    const resolveRes = await request(app.getHttpServer())
+      .post(`/api/internal/test-metrics/bug-reports/${reportId}/resolved`)
+      .auth('tester', 'dashboard-secret-12')
+      .send({ resolved: true })
+      .expect(200);
+
+    expect(resolveRes.body.resolved).toBe(true);
+    expect(resolveRes.body.resolvedAt).toEqual(expect.any(String));
+
+    const resolvedFilterRes = await request(app.getHttpServer())
+      .get('/api/internal/test-metrics')
+      .query({ start: todayKst, end: todayKst, status: 'resolved' })
+      .auth('tester', 'dashboard-secret-12')
+      .expect(200);
+
+    expect(resolvedFilterRes.text).toContain(uniqueMarker);
+    expect(resolvedFilterRes.text).toContain(
+      `data-bug-id="${reportId}" data-next-resolved="false"`,
+    );
+    expect(resolvedFilterRes.text).not.toContain(
+      '<span class="badge unresolved">',
+    );
+
+    const unresolvedFilterRes = await request(app.getHttpServer())
+      .get('/api/internal/test-metrics')
+      .query({ start: todayKst, end: todayKst, status: 'unresolved' })
+      .auth('tester', 'dashboard-secret-12')
+      .expect(200);
+
+    expect(unresolvedFilterRes.text).not.toContain(uniqueMarker);
+
+    await request(app.getHttpServer())
+      .post(`/api/internal/test-metrics/bug-reports/${reportId}/resolved`)
+      .auth('tester', 'dashboard-secret-12')
+      .send({ resolved: false })
+      .expect(200);
 
     const allReportsRes = await request(app.getHttpServer())
       .get('/api/internal/test-metrics')
