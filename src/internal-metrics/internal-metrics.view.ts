@@ -46,8 +46,8 @@ th:first-child{text-align:left}
 thead th{background:#eef3f6}
 tbody tr:last-child>*{border:none}
 .reports th,.reports td{text-align:left;vertical-align:top}
-.wrap{white-space:pre-wrap;word-break:break-word;min-width:220px;max-width:440px}
-.meta{white-space:normal;min-width:180px;max-width:280px;word-break:break-all;font-size:12px;color:#516276}
+.wrap{white-space:pre-wrap;word-break:break-word;min-width:160px;max-width:340px}
+.meta{white-space:normal;min-width:110px;max-width:240px;word-break:break-all;font-size:12px;color:#516276}
 .action-link{display:inline-block;margin-left:8px;color:#075f56;font-weight:600;text-decoration:underline}
 .filters{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .filter-tab{display:inline-flex;align-items:center;padding:6px 12px;border-radius:999px;border:1px solid #d0dae3;color:#192738;text-decoration:none;font-size:13px;background:#f8fafc}
@@ -55,7 +55,7 @@ tbody tr:last-child>*{border:none}
 .badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
 .badge.unresolved{background:#fff3e0;color:#9a4d00;border:1px solid #ffd599}
 .badge.resolved{background:#e7f6ef;color:#0b6b43;border:1px solid #a9dfc5}
-.status-time{display:block;margin-top:4px;font-size:12px;color:#516276;white-space:nowrap}
+.status-time{display:block;margin-top:4px;font-size:11px;line-height:1.3;color:#516276;white-space:normal;min-width:88px}
 .toggle-btn{min-height:34px;padding:5px 10px;font-size:13px;background:#fff;color:#075f56;border:1px solid #075f56;border-radius:6px;cursor:pointer;white-space:nowrap}
 .toggle-btn.is-resolved{color:#516276;border-color:#c2cdd8}
 .toggle-btn:disabled{opacity:.5;cursor:wait}
