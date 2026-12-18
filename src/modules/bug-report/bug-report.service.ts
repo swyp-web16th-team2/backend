@@ -5,12 +5,14 @@ import type {
   CreateBugReportCommand,
 } from './bug-report.entity.js';
 import { BugReportRepository } from './bug-report.repository.js';
+import { DiscordBugReportNotifier } from './discord-bug-report.notifier.js';
 
 @Injectable()
 export class BugReportService {
   constructor(
     private readonly bugReportRepository: BugReportRepository,
     private readonly sessionService: SessionService,
+    private readonly discordNotifier: DiscordBugReportNotifier,
   ) {}
 
   async create(command: CreateBugReportCommand): Promise<BugReportRecord> {
@@ -18,7 +20,7 @@ export class BugReportService {
       ? await this.sessionService.resolveProfileId(command.sessionToken)
       : null;
 
-    return this.bugReportRepository.create({
+    const created = await this.bugReportRepository.create({
       content: command.content,
       pagePath: command.pagePath,
       roomId: command.roomId,
@@ -26,5 +28,9 @@ export class BugReportService {
       profileId,
       userAgent: command.userAgent,
     });
+
+    await this.discordNotifier.notify(created);
+
+    return created;
   }
 }

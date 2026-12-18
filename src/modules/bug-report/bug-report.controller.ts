@@ -59,7 +59,7 @@ export class BugReportController {
   @ApiOperation({
     summary: '오류 제보 접수',
     description:
-      '상단 사이렌 아이콘 바텀시트에서 입력한 오류 제보 내용을 DB에 저장합니다. 로그인(`moit_session` 쿠키) 여부와 무관하게 호출할 수 있으며, 유효한 세션 쿠키가 함께 전송된 경우 제보자 `profileId`를 자동으로 기록합니다. 만료되었거나 무효한 세션 쿠키가 들어와도 401로 막지 않고 익명 제보로 정상 접수합니다.',
+      '상단 사이렌 아이콘 바텀시트에서 입력한 오류 제보 내용을 DB에 저장하고, `DISCORD_BUG_REPORT_WEBHOOK_URL`이 설정되어 있으면 Discord 알림을 전송합니다(웹훅 실패 시에도 DB 저장과 `201` 응답은 유지). 로그인(`moit_session` 쿠키) 여부와 무관하게 호출할 수 있으며, 유효한 세션 쿠키가 함께 전송된 경우 제보자 `profileId`를 자동으로 기록합니다. 만료되었거나 무효한 세션 쿠키가 들어와도 401로 막지 않고 익명 제보로 정상 접수합니다.',
   })
   @ApiCreatedResponse({
     description: '오류 제보 접수 완료',

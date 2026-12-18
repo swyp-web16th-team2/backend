@@ -2,7 +2,15 @@ import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { AppModule } from './../src/app.module.js';
 import { RateLimitGuard } from './../src/common/guards/rate-limit.guard.js';
 import { PrismaService } from './../src/db/prisma.service.js';
@@ -60,7 +68,15 @@ describe.skipIf(!isLocalDb)('Bug Report API (e2e)', () => {
     await clearRateLimits();
   });
 
+  const originalWebhookUrl = process.env.DISCORD_BUG_REPORT_WEBHOOK_URL;
+
   afterEach(async () => {
+    vi.restoreAllMocks();
+    if (originalWebhookUrl === undefined) {
+      delete process.env.DISCORD_BUG_REPORT_WEBHOOK_URL;
+    } else {
+      process.env.DISCORD_BUG_REPORT_WEBHOOK_URL = originalWebhookUrl;
+    }
     await clearRateLimits();
     if (createdReportIds.length > 0) {
       await prisma.bugReport.deleteMany({
@@ -236,5 +252,40 @@ describe.skipIf(!isLocalDb)('Bug Report API (e2e)', () => {
       .expect(429);
 
     expect(throttled.body.code).toBe('TOO_MANY_REQUESTS');
+  });
+
+  it('DISCORD_BUG_REPORT_WEBHOOK_URL이 설정되면 제보 저장 후 웹훅 알림을 전송하고, 웹훅이 실패해도 201로 저장된다', async () => {
+    const webhookUrl = 'https://discord.com/api/webhooks/123456/test-token';
+    process.env.DISCORD_BUG_REPORT_WEBHOOK_URL = webhookUrl;
+
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockRejectedValueOnce(new Error('discord unavailable'));
+
+    const okRes = await request(app.getHttpServer())
+      .post('/api/bug-reports')
+      .send({
+        content: '디스코드 알림 테스트',
+        pagePath: '/space/create',
+      })
+      .expect(201);
+    createdReportIds.push(okRes.body.id as string);
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy.mock.calls[0]?.[0]).toBe(webhookUrl);
+
+    const failRes = await request(app.getHttpServer())
+      .post('/api/bug-reports')
+      .send({
+        content: '웹훅 실패 시에도 DB 저장은 유지',
+      })
+      .expect(201);
+    createdReportIds.push(failRes.body.id as string);
+
+    const stored = await prisma.bugReport.findUnique({
+      where: { id: failRes.body.id as string },
+    });
+    expect(stored?.content).toBe('웹훅 실패 시에도 DB 저장은 유지');
   });
 });
