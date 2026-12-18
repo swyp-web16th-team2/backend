@@ -314,6 +314,7 @@ export function setupSwagger(
       '현재 세션 복원(/api/me), 내 프로필 수정(PATCH /api/me), 로그아웃(/api/session)',
     )
     .addTag('Upload', '프로필 사진 이미지 업로드 (Supabase Storage)')
+    .addTag('BugReport', '실사용 테스트 오류 제보 접수')
     .addTag(
       'Webhook',
       '외부 서비스 콜백 수신 (카카오톡 공유 완료 웹훅 및 Socket.IO 연계)',

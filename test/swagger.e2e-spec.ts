@@ -962,6 +962,18 @@ describe('Swagger 설정 (e2e)', () => {
           rateLimit: 10,
         },
         {
+          path: '/api/bug-reports',
+          method: 'post',
+          expectedStatuses: ['201', '400', '429', '500'],
+          expectedErrorCodes: [
+            'VALIDATION_ERROR',
+            'BAD_REQUEST',
+            'TOO_MANY_REQUESTS',
+            'INTERNAL_SERVER_ERROR',
+          ],
+          rateLimit: 10,
+        },
+        {
           path: '/api/webhooks/kakao-share',
           method: 'post',
           expectedStatuses: ['200', '400', '401', '404', '409', '500', '503'],

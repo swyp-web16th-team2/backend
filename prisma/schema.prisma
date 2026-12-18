@@ -283,3 +283,20 @@ model RoadIncident {
   @@index([lastSeenAt])
   @@map("road_incident")
 }
+
+/// 실사용 테스트 중 사용자가 제출한 오류 제보.
+model BugReport {
+  id        String   @id @default(uuid()) @db.Uuid
+  content   String
+  pagePath  String?  @map("page_path")
+  roomId    String?  @map("room_id") @db.Uuid
+  meetingId String?  @map("meeting_id") @db.Uuid
+  profileId String?  @map("profile_id") @db.Uuid
+  userAgent String?  @map("user_agent")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([createdAt])
+  @@index([roomId])
+  @@index([profileId])
+  @@map("bug_report")
+}
