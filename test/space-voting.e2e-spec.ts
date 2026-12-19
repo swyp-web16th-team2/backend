@@ -132,7 +132,7 @@ describe.skipIf(!isLocalDb)('장소 후보 조회와 투표 시작 (e2e)', () =>
       .post('/api/spaces')
       .send({
         spaceName: '투표 테스트',
-        scheduledAt: '2026-12-20T18:00:00+09:00',
+        scheduledAt: '2099-12-20T18:00:00+09:00',
         expectedMembers,
         host: { nickname: '모임장', pin: '1234' },
       })

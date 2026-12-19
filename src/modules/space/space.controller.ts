@@ -76,7 +76,7 @@ export class SpaceController {
   @ApiOperation({
     summary: '모임 공간 및 초기 모임 생성',
     description:
-      '모임장 프로필(닉네임·사진·4자리 PIN)과 모임 정보로 모임 공간과 첫 모임을 생성하고 `moit_session` HttpOnly 쿠키를 발급합니다. 요청 `scheduledAt`은 타임존 오프셋 포함 ISO 8601(`2026-12-20T18:00:00+09:00`) 필수이며 응답은 UTC(`2026-12-20T09:00:00.000Z`)로 반환됩니다. 브라우저 쿠키 저장·전송에는 `credentials: "include"` / `withCredentials: true`가 필요하며, 기존 쿠키가 있더라도 서버의 이전 세션 토큰을 별도로 폐기하지 않고 새 쿠키로 덮어씁니다.',
+      '모임장 프로필(닉네임·사진·4자리 PIN)과 모임 정보로 모임 공간과 첫 모임을 생성하고 `moit_session` HttpOnly 쿠키를 발급합니다. 요청 `scheduledAt`은 현재 시각 이후의 타임존 오프셋 포함 ISO 8601(`2099-12-20T18:00:00+09:00`) 필수이며 응답은 UTC(`2099-12-20T09:00:00.000Z`)로 반환됩니다. 브라우저 쿠키 저장·전송에는 `credentials: "include"` / `withCredentials: true`가 필요하며, 기존 쿠키가 있더라도 서버의 이전 세션 토큰을 별도로 폐기하지 않고 새 쿠키로 덮어씁니다.',
   })
   @ApiCreatedResponse({
     description: '모임 공간 생성 및 모임장 세션 쿠키 발급 완료',

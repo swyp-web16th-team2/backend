@@ -59,7 +59,7 @@ describe.skipIf(!isLocalDb)('Place Search API (e2e)', () => {
       .post('/api/spaces')
       .send({
         spaceName: '검색테스트',
-        scheduledAt: '2026-12-20T18:00:00+09:00',
+        scheduledAt: '2099-12-20T18:00:00+09:00',
         expectedMembers: 4,
         host: {
           nickname: '검색테스터',

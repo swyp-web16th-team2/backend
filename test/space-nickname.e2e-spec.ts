@@ -82,7 +82,7 @@ describe.skipIf(!isLocalDb)('Space Nickname API (e2e)', () => {
       .post('/api/spaces')
       .send({
         spaceName: '랜덤테스트',
-        scheduledAt: '2026-12-20T18:00:00+09:00',
+        scheduledAt: '2099-12-20T18:00:00+09:00',
         expectedMembers: 4,
         host: {
           nickname,
@@ -102,7 +102,7 @@ describe.skipIf(!isLocalDb)('Space Nickname API (e2e)', () => {
       .post('/api/spaces')
       .send({
         spaceName: '중복제외방',
-        scheduledAt: '2026-12-20T18:00:00+09:00',
+        scheduledAt: '2099-12-20T18:00:00+09:00',
         expectedMembers: 4,
         host: {
           nickname: hostNickname,

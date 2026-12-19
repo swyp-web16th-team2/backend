@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  futureScheduledAtSchema,
   isAllowedProfilePhotoUrl,
   nicknameSchema,
+  PAST_SCHEDULED_AT_REASON,
   photoUrlSchema,
   spaceNameSchema,
 } from './space-validation.js';
@@ -52,5 +54,19 @@ describe('space-validation', () => {
       ).success,
     ).toBe(false);
     expect(photoUrlSchema.safeParse(`${valid}?token=leak`).success).toBe(false);
+  });
+
+  it('futureScheduledAtSchema는 현재 시각 이하인 과거 일시를 거부한다', () => {
+    const past = new Date(Date.now() - 60_000).toISOString();
+    const pastResult = futureScheduledAtSchema.safeParse(past);
+    expect(pastResult.success).toBe(false);
+    if (!pastResult.success) {
+      expect(pastResult.error.issues[0]?.message).toBe(
+        PAST_SCHEDULED_AT_REASON,
+      );
+    }
+
+    const future = new Date(Date.now() + 60 * 60_000).toISOString();
+    expect(futureScheduledAtSchema.safeParse(future).success).toBe(true);
   });
 });

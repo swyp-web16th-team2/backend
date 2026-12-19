@@ -110,7 +110,7 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
         .post('/api/spaces')
         .send({
           spaceName: '투표라우팅',
-          scheduledAt: '2026-12-20T18:30:00.000Z',
+          scheduledAt: '2099-12-20T18:30:00.000Z',
           expectedMembers: 3,
           host: { nickname: '윤하', pin: '2580', photoUrl: null },
         })
@@ -159,7 +159,7 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
   );
 
   it('POST /api/spaces는 공간·모임장·초기 모임·세션을 생성하고 정확한 DTO와 쿠키를 반환한다', async () => {
-    const scheduledAt = '2026-12-20T18:30:00.000Z';
+    const scheduledAt = '2099-12-20T18:30:00.000Z';
     const res = await request(app.getHttpServer())
       .post('/api/spaces')
       .send({
@@ -251,6 +251,24 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
         expect.objectContaining({ field: 'host.pin' }),
       ]),
     });
+
+    const pastRes = await request(app.getHttpServer())
+      .post('/api/spaces')
+      .send({
+        spaceName: '과거일시',
+        scheduledAt: new Date(Date.now() - 60_000).toISOString(),
+        expectedMembers: 4,
+        host: { nickname: '윤하', pin: '2580' },
+      })
+      .expect(400);
+
+    expect(pastRes.body).toEqual({
+      code: 'VALIDATION_ERROR',
+      message: '입력값이 올바르지 않습니다.',
+      details: expect.arrayContaining([
+        expect.objectContaining({ field: 'scheduledAt' }),
+      ]),
+    });
   });
 
   it('POST /api/spaces 도중 예외가 발생하면 공간·프로필·모임이 모두 롤백된다', async () => {
@@ -264,7 +282,7 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
       .post('/api/spaces')
       .send({
         spaceName: uniqueName,
-        scheduledAt: '2026-12-21T19:00:00.000Z',
+        scheduledAt: '2099-12-21T19:00:00.000Z',
         expectedMembers: 3,
         host: {
           nickname: '윤하',
@@ -284,7 +302,7 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
       .post('/api/spaces')
       .send({
         spaceName: '주말모임',
-        scheduledAt: '2026-12-22T12:00:00.000Z',
+        scheduledAt: '2099-12-22T12:00:00.000Z',
         expectedMembers: 5,
         host: {
           nickname: '이윤하',
@@ -310,7 +328,7 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
       meeting: {
         id: meeting.id,
         name: '주말모임',
-        scheduledAt: '2026-12-22T12:00:00.000Z',
+        scheduledAt: '2099-12-22T12:00:00.000Z',
         expectedMembers: 5,
         currentMembers: 1,
         isFull: false,
@@ -349,7 +367,7 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
       .post('/api/spaces')
       .send({
         spaceName: '성수카페',
-        scheduledAt: '2026-12-23T15:00:00.000Z',
+        scheduledAt: '2099-12-23T15:00:00.000Z',
         expectedMembers: 3,
         host: {
           nickname: '윤하',
@@ -390,7 +408,7 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
       meeting: {
         id: meeting.id,
         name: '성수카페',
-        scheduledAt: '2026-12-23T15:00:00.000Z',
+        scheduledAt: '2099-12-23T15:00:00.000Z',
         expectedMembers: 3,
         currentMembers: 1,
         status: 'COLLECTING',
@@ -444,7 +462,7 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
       .post('/api/spaces')
       .send({
         spaceName: '동시삭제모임',
-        scheduledAt: '2026-12-23T15:00:00.000Z',
+        scheduledAt: '2099-12-23T15:00:00.000Z',
         expectedMembers: 3,
         host: {
           nickname: '윤하',
@@ -519,7 +537,7 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
       .post('/api/spaces')
       .send({
         spaceName: '홍대모임',
-        scheduledAt: '2026-12-25T18:00:00.000Z',
+        scheduledAt: '2099-12-25T18:00:00.000Z',
         expectedMembers: 4,
         host: {
           nickname: '윤하',
@@ -655,7 +673,7 @@ describe.skipIf(!isLocalDb)('Space & Session API (e2e)', () => {
       .post('/api/spaces')
       .send({
         spaceName: '재입장방',
-        scheduledAt: '2026-12-26T18:00:00.000Z',
+        scheduledAt: '2099-12-26T18:00:00.000Z',
         expectedMembers: 2,
         host: {
           nickname: '모임장',

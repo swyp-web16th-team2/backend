@@ -74,6 +74,9 @@ export const meetingNameSchema = buildMeetingNameSchema(
   ['신년 번개'],
 );
 
+export const PAST_SCHEDULED_AT_REASON =
+  '약속 일시는 현재 시각 이후여야 합니다.';
+
 export const scheduledAtSchema = z.iso
   .datetime({
     offset: true,
@@ -81,9 +84,14 @@ export const scheduledAtSchema = z.iso
   })
   .meta({
     description:
-      '모임 약속 일시 (타임존 오프셋 포함 ISO 8601 형식 필수, 예: `2026-12-20T18:00:00+09:00` → 응답은 UTC `2026-12-20T09:00:00.000Z`로 반환). 오프셋이 없는 `<input type="datetime-local">` 원문은 400으로 거부됩니다.',
-    examples: ['2026-12-20T18:00:00+09:00'],
+      '모임 약속 일시 (타임존 오프셋 포함 ISO 8601 형식 및 현재 시각 이후 필수, 예: `2099-12-20T18:00:00+09:00` → 응답은 UTC `2099-12-20T09:00:00.000Z`로 반환). 오프셋이 없거나 현재 시각 이하인 값은 400으로 거부됩니다.',
+    examples: ['2099-12-20T18:00:00+09:00'],
   });
+
+export const futureScheduledAtSchema = scheduledAtSchema.refine(
+  (value) => Date.parse(value) > Date.now(),
+  { message: PAST_SCHEDULED_AT_REASON },
+);
 
 export const expectedMembersSchema = z
   .number({ error: '예상 인원을 입력해 주세요.' })

@@ -88,7 +88,7 @@ describe.skipIf(!isLocalDb)('새 모임(회차) 추가 E2E (POST /meetings)', ()
       .set('X-Forwarded-For', '203.0.113.81')
       .send({
         spaceName: '돼지꿀꿀모여라',
-        scheduledAt: '2026-12-20T18:00:00+09:00',
+        scheduledAt: '2099-12-20T18:00:00+09:00',
         expectedMembers,
         host: { nickname: '방장', pin: '0123' },
       })
@@ -120,7 +120,7 @@ describe.skipIf(!isLocalDb)('새 모임(회차) 추가 E2E (POST /meetings)', ()
       .set('X-Forwarded-For', '203.0.113.81')
       .send({
         meetingName: '신년번개',
-        scheduledAt: '2027-01-02T10:00:00+09:00',
+        scheduledAt: '2099-01-02T10:00:00+09:00',
       })
       .expect(401);
 
@@ -130,7 +130,7 @@ describe.skipIf(!isLocalDb)('새 모임(회차) 추가 E2E (POST /meetings)', ()
       .set('Cookie', spaceB.cookie)
       .send({
         meetingName: '신년번개',
-        scheduledAt: '2027-01-02T10:00:00+09:00',
+        scheduledAt: '2099-01-02T10:00:00+09:00',
       })
       .expect(403);
     expect(crossSpaceRes.body).toMatchObject({ code: 'SPACE_ACCESS_DENIED' });
@@ -141,7 +141,7 @@ describe.skipIf(!isLocalDb)('새 모임(회차) 추가 E2E (POST /meetings)', ()
       .set('Cookie', memberCookie)
       .send({
         meetingName: '신년번개',
-        scheduledAt: '2027-01-02T10:00:00+09:00',
+        scheduledAt: '2099-01-02T10:00:00+09:00',
       })
       .expect(403);
     expect(nonHostRes.body).toMatchObject({ code: 'HOST_ONLY_ACTION' });
@@ -152,10 +152,26 @@ describe.skipIf(!isLocalDb)('새 모임(회차) 추가 E2E (POST /meetings)', ()
       .set('Cookie', spaceA.cookie)
       .send({
         meetingName: '가',
-        scheduledAt: '2027-01-02T10:00:00',
+        scheduledAt: '2099-01-02T10:00:00',
       })
       .expect(400);
     expect(invalidRes.body).toMatchObject({ code: 'VALIDATION_ERROR' });
+
+    const pastRes = await request(app.getHttpServer())
+      .post(`/api/spaces/${spaceA.spaceId}/meetings`)
+      .set('X-Forwarded-For', '203.0.113.81')
+      .set('Cookie', spaceA.cookie)
+      .send({
+        meetingName: '지난모임',
+        scheduledAt: new Date(Date.now() - 60_000).toISOString(),
+      })
+      .expect(400);
+    expect(pastRes.body).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      details: expect.arrayContaining([
+        expect.objectContaining({ field: 'scheduledAt' }),
+      ]),
+    });
 
     for (const status of ['COLLECTING', 'VOTING', 'VOTE_CLOSED'] as const) {
       await prisma.meeting.update({
@@ -168,7 +184,7 @@ describe.skipIf(!isLocalDb)('새 모임(회차) 추가 E2E (POST /meetings)', ()
         .set('Cookie', spaceA.cookie)
         .send({
           meetingName: '신년번개',
-          scheduledAt: '2027-01-02T10:00:00+09:00',
+          scheduledAt: '2099-01-02T10:00:00+09:00',
         })
         .expect(409);
       expect(conflictRes.body).toMatchObject({
@@ -225,7 +241,7 @@ describe.skipIf(!isLocalDb)('새 모임(회차) 추가 E2E (POST /meetings)', ()
         .set('Cookie', space.cookie)
         .send({
           meetingName: '신년번개',
-          scheduledAt: '2027-01-02T10:00:00+09:00',
+          scheduledAt: '2099-01-02T10:00:00+09:00',
         }),
       request(app.getHttpServer())
         .post(`/api/spaces/${space.spaceId}/meetings`)
@@ -233,7 +249,7 @@ describe.skipIf(!isLocalDb)('새 모임(회차) 추가 E2E (POST /meetings)', ()
         .set('Cookie', space.cookie)
         .send({
           meetingName: '설날번개',
-          scheduledAt: '2027-02-02T10:00:00+09:00',
+          scheduledAt: '2099-02-02T10:00:00+09:00',
         }),
     ]);
 
@@ -317,7 +333,7 @@ describe.skipIf(!isLocalDb)('새 모임(회차) 추가 E2E (POST /meetings)', ()
       .set('Cookie', space.cookie)
       .send({
         meetingName: '봄나들이',
-        scheduledAt: '2027-03-15T14:00:00+09:00',
+        scheduledAt: '2099-03-15T14:00:00+09:00',
         expectedMembers: 6,
       })
       .expect(201);

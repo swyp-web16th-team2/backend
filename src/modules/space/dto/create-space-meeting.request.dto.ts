@@ -1,14 +1,14 @@
 import { z } from 'zod';
 import {
   expectedMembersSchema,
+  futureScheduledAtSchema,
   meetingNameSchema,
-  scheduledAtSchema,
 } from './space-validation.js';
 
 export const createSpaceMeetingRequestSchema = z
   .object({
     meetingName: meetingNameSchema,
-    scheduledAt: scheduledAtSchema,
+    scheduledAt: futureScheduledAtSchema,
     expectedMembers: expectedMembersSchema.optional(),
   })
   .meta({
@@ -17,7 +17,7 @@ export const createSpaceMeetingRequestSchema = z
     examples: [
       {
         meetingName: '신년 번개',
-        scheduledAt: '2027-01-02T10:00:00+09:00',
+        scheduledAt: '2099-01-02T10:00:00+09:00',
         expectedMembers: 4,
       },
     ],
