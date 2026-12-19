@@ -86,7 +86,7 @@ describe.skipIf(!hasLocalDbAndRedis)(
         .set('Origin', 'https://attacker.example')
         .send({
           spaceName: '성수번개',
-          scheduledAt: '2026-12-20T18:00:00+09:00',
+          scheduledAt: '2099-12-20T18:00:00+09:00',
           expectedMembers: 4,
           host: { nickname: '윤하', pin: '0123' },
         })
@@ -101,7 +101,7 @@ describe.skipIf(!hasLocalDbAndRedis)(
         .set('Origin', 'null')
         .send({
           spaceName: '성수번개',
-          scheduledAt: '2026-12-20T18:00:00+09:00',
+          scheduledAt: '2099-12-20T18:00:00+09:00',
           expectedMembers: 4,
           host: { nickname: '윤하', pin: '0123' },
         })
@@ -118,7 +118,7 @@ describe.skipIf(!hasLocalDbAndRedis)(
         .set('Origin', 'https://swyp-web16th-team2.github.io')
         .send({
           spaceName: '성수번개',
-          scheduledAt: '2026-12-20T18:00:00+09:00',
+          scheduledAt: '2099-12-20T18:00:00+09:00',
           expectedMembers: 4,
           host: {
             nickname: '윤하',
@@ -154,7 +154,7 @@ describe.skipIf(!hasLocalDbAndRedis)(
         .set('Origin', 'https://swyp-web16th-team2.github.io')
         .send({
           spaceName: '성수번개',
-          scheduledAt: '2026-12-20T18:00:00+09:00',
+          scheduledAt: '2099-12-20T18:00:00+09:00',
           expectedMembers: 4,
           host: { nickname: '윤하', pin: '0123' },
         })
@@ -169,7 +169,7 @@ describe.skipIf(!hasLocalDbAndRedis)(
         .set('Origin', 'http://localhost:5173')
         .send({
           spaceName: '강남번개',
-          scheduledAt: '2026-12-20T18:00:00+09:00',
+          scheduledAt: '2099-12-20T18:00:00+09:00',
           expectedMembers: 4,
           host: { nickname: '태일', pin: '0123' },
         })

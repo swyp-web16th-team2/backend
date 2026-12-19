@@ -127,7 +127,7 @@ describe.skipIf(!isLocalDb)('Profile & Space Settings API (e2e)', () => {
       .post('/api/spaces')
       .send({
         spaceName: input?.spaceName ?? '대학동기',
-        scheduledAt: input?.scheduledAt ?? '2026-12-20T18:00:00+09:00',
+        scheduledAt: input?.scheduledAt ?? '2099-12-20T18:00:00+09:00',
         expectedMembers: 4,
         host: {
           nickname: input?.hostNickname ?? '윤하',
@@ -448,7 +448,7 @@ describe.skipIf(!isLocalDb)('Profile & Space Settings API (e2e)', () => {
     it('모임장은 COLLECTING과 CONFIRMED 상태에서 spaceName, meetingName, scheduledAt을 부분·전체 수정할 수 있다', async () => {
       const { spaceId, meetingId, hostCookie } = await createSpaceWithHost({
         spaceName: '대학동기',
-        scheduledAt: '2026-12-20T18:00:00+09:00',
+        scheduledAt: '2099-12-20T18:00:00+09:00',
       });
 
       const partialRes = await request(app.getHttpServer())
@@ -463,7 +463,7 @@ describe.skipIf(!isLocalDb)('Profile & Space Settings API (e2e)', () => {
         meeting: {
           id: meetingId,
           name: '대학동기',
-          scheduledAt: '2026-12-20T09:00:00.000Z',
+          scheduledAt: '2099-12-20T09:00:00.000Z',
           expectedMembers: 4,
           currentMembers: 1,
           status: 'COLLECTING',
@@ -488,7 +488,7 @@ describe.skipIf(!isLocalDb)('Profile & Space Settings API (e2e)', () => {
         .set('Cookie', hostCookie)
         .send({
           meetingName: '강남번개',
-          scheduledAt: '2026-12-25T19:30:00+09:00',
+          scheduledAt: '2099-12-25T19:30:00+09:00',
         })
         .expect(200);
 
@@ -498,7 +498,7 @@ describe.skipIf(!isLocalDb)('Profile & Space Settings API (e2e)', () => {
         meeting: {
           id: meetingId,
           name: '강남번개',
-          scheduledAt: '2026-12-25T10:30:00.000Z',
+          scheduledAt: '2099-12-25T10:30:00.000Z',
           expectedMembers: 4,
           currentMembers: 1,
           status: 'CONFIRMED',
@@ -523,7 +523,7 @@ describe.skipIf(!isLocalDb)('Profile & Space Settings API (e2e)', () => {
         meeting: {
           id: meetingId,
           name: '강남번개',
-          scheduledAt: '2026-12-25T10:30:00.000Z',
+          scheduledAt: '2099-12-25T10:30:00.000Z',
           status: 'CONFIRMED',
           isVotingCompleted: true,
           votingStartedAt: null,
@@ -542,13 +542,47 @@ describe.skipIf(!isLocalDb)('Profile & Space Settings API (e2e)', () => {
       expect((meRes.body as MeBody).meeting).toMatchObject({
         id: meetingId,
         name: '강남번개',
-        scheduledAt: '2026-12-25T10:30:00.000Z',
+        scheduledAt: '2099-12-25T10:30:00.000Z',
         status: 'CONFIRMED',
         isVotingCompleted: true,
         votingStartedAt: null,
         votingEndsAt: null,
         votingEndedAt: null,
         confirmedAt: null,
+      });
+      const pastRes = await request(app.getHttpServer())
+        .patch(`/api/spaces/${spaceId}`)
+        .set('Cookie', hostCookie)
+        .send({ scheduledAt: new Date(Date.now() - 60_000).toISOString() })
+        .expect(400);
+
+      expect(pastRes.body).toMatchObject({
+        code: 'VALIDATION_ERROR',
+        details: expect.arrayContaining([
+          expect.objectContaining({ field: 'scheduledAt' }),
+        ]),
+      });
+
+      const pastExistingAt = new Date(Date.now() - 3_600_000);
+      await prisma.meeting.update({
+        where: { id: meetingId },
+        data: { scheduledAt: pastExistingAt },
+      });
+
+      const renameWithSamePastRes = await request(app.getHttpServer())
+        .patch(`/api/spaces/${spaceId}`)
+        .set('Cookie', hostCookie)
+        .send({
+          meetingName: '이름만변경',
+          scheduledAt: pastExistingAt.toISOString(),
+        })
+        .expect(200);
+
+      expect(renameWithSamePastRes.body).toMatchObject({
+        meeting: {
+          name: '이름만변경',
+          scheduledAt: pastExistingAt.toISOString(),
+        },
       });
     });
 
@@ -575,7 +609,7 @@ describe.skipIf(!isLocalDb)('Profile & Space Settings API (e2e)', () => {
       const scheduledAtConflict = await request(app.getHttpServer())
         .patch(`/api/spaces/${spaceId}`)
         .set('Cookie', hostCookie)
-        .send({ scheduledAt: '2026-12-30T18:00:00+09:00' })
+        .send({ scheduledAt: '2099-12-30T18:00:00+09:00' })
         .expect(409);
 
       expect((scheduledAtConflict.body as { code: string }).code).toBe(
@@ -594,7 +628,7 @@ describe.skipIf(!isLocalDb)('Profile & Space Settings API (e2e)', () => {
         meeting: {
           id: meetingId,
           name: '종료공간',
-          scheduledAt: '2026-12-20T09:00:00.000Z',
+          scheduledAt: '2099-12-20T09:00:00.000Z',
           expectedMembers: 4,
           currentMembers: 1,
           status: 'ENDED',

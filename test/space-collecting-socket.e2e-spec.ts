@@ -72,7 +72,7 @@ describe.skipIf(!isLocalDb)('Collecting Socket.IO (e2e)', () => {
       .post('/api/spaces')
       .send({
         spaceName: '수집모임',
-        scheduledAt: '2026-12-20T18:00:00+09:00',
+        scheduledAt: '2099-12-20T18:00:00+09:00',
         expectedMembers: 4,
         host: { nickname: '모임장', pin: '1234' },
       })
@@ -255,7 +255,7 @@ describe.skipIf(!isLocalDb)('Collecting Socket.IO (e2e)', () => {
       .set('Cookie', host.cookie)
       .send({
         meetingName: '신년번개',
-        scheduledAt: '2026-12-28T18:00:00+09:00',
+        scheduledAt: '2099-12-28T18:00:00+09:00',
       })
       .expect(201);
 

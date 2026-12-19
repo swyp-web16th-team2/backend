@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { spaceNameSchema } from './space-validation.js';
+import { scheduledAtSchema, spaceNameSchema } from './space-validation.js';
 
 export const updateSpaceSettingsRequestSchema = z
   .object({
@@ -11,15 +11,11 @@ export const updateSpaceSettingsRequestSchema = z
         examples: ['연말 송년회'],
       })
       .optional(),
-    scheduledAt: z.iso
-      .datetime({
-        offset: true,
-        error: '올바른 약속 일시(ISO 8601)를 입력해 주세요.',
-      })
+    scheduledAt: scheduledAtSchema
       .meta({
         description:
-          '현재 모임 약속 일시 (타임존 오프셋 포함 ISO 8601 형식 필수, 예: `2026-12-25T18:00:00+09:00`, ENDED 회차 수정 시 409)',
-        examples: ['2026-12-25T18:00:00+09:00'],
+          '현재 모임 약속 일시 (타임존 오프셋 포함 ISO 8601 형식 필수, 새 일시 변경 시 현재 시각 이후만 허용, 예: `2099-12-25T18:00:00+09:00`, ENDED 회차 수정 시 409)',
+        examples: ['2099-12-25T18:00:00+09:00'],
       })
       .optional(),
   })

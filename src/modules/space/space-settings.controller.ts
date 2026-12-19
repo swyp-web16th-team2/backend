@@ -49,7 +49,7 @@ export class SpaceSettingsController {
   @ApiOperation({
     summary: '모임장 전용 모임 공간·모임 설정 수정',
     description:
-      '모임장(`isHost === true`)이 모임 공간 이름(`spaceName`), 현재 모임 이름(`meetingName`), 현재 모임 약속 일시(`scheduledAt`)를 부분 수정합니다. 약속 지역 확정(`CONFIRMED`) 후에도 수정할 수 있으며, 이미 종료(`ENDED`)된 모임 회차의 `meetingName` · `scheduledAt` 변경만 `409 MEETING_ALREADY_ENDED`로 차단됩니다(`spaceName` 단독 수정은 허용).',
+      '모임장(`isHost === true`)이 모임 공간 이름(`spaceName`), 현재 모임 이름(`meetingName`), 현재 모임 약속 일시(`scheduledAt`)를 부분 수정합니다. 약속 일시를 새 값으로 바꿀 때는 현재 시각 이후만 허용되며(과거 시각 변경 시 `400 VALIDATION_ERROR`), 약속 지역 확정(`CONFIRMED`) 후에도 수정할 수 있습니다. 이미 종료(`ENDED`)된 모임 회차의 `meetingName` · `scheduledAt` 변경만 `409 MEETING_ALREADY_ENDED`로 차단됩니다(`spaceName` 단독 수정은 허용).',
   })
   @ApiParam({
     name: 'roomId',

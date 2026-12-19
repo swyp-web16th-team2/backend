@@ -8,6 +8,7 @@ import {
   type MeetingStatusValue,
 } from '../auth/auth.entity.js';
 import { computeVotingAutoStartAt } from './space-share.entity.js';
+import { PAST_SCHEDULED_AT_REASON } from './dto/space-validation.js';
 import type {
   SpaceSettingsResult,
   UpdateSpaceSettingsCommand,
@@ -74,6 +75,19 @@ export class SpaceSettingsRepository {
           HttpStatus.CONFLICT,
           'MEETING_ALREADY_ENDED',
           '이미 종료된 모임의 이름이나 날짜는 수정할 수 없습니다.',
+        );
+      }
+
+      if (
+        command.scheduledAt !== undefined &&
+        command.scheduledAt.getTime() !== latestMeeting.scheduledAt.getTime() &&
+        command.scheduledAt.getTime() <= Date.now()
+      ) {
+        throw new AppException(
+          HttpStatus.BAD_REQUEST,
+          'VALIDATION_ERROR',
+          '입력값이 올바르지 않습니다.',
+          [{ field: 'scheduledAt', reason: PAST_SCHEDULED_AT_REASON }],
         );
       }
     }

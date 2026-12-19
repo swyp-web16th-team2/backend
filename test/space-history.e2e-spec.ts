@@ -56,7 +56,7 @@ describe.skipIf(!isLocalDb)('Space History API (e2e)', () => {
       .post('/api/spaces')
       .send({
         spaceName: '강남번개',
-        scheduledAt: '2026-12-20T18:00:00+09:00',
+        scheduledAt: '2099-12-20T18:00:00+09:00',
         expectedMembers: 3,
         host: {
           nickname,
