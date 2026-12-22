@@ -15,6 +15,14 @@ export const ROAD_INCIDENT_FIRST_SYNC_DELAY_MS = 10_000;
 export const ROAD_INCIDENT_SYNC_INTERVAL_MS = 10 * 60 * 1000;
 /** TOPIS 목록에서 사라진 뒤 이 기간이 지나면 DB에서도 지운다. */
 export const ROAD_INCIDENT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+/** 수집이 실패하면 다음 주기까지 기다리지 않고 이만큼 뒤에 한 번 더 시도한다. */
+export const ROAD_INCIDENT_RETRY_DELAY_MS = 30_000;
+/**
+ * 재시도까지 실패한 주기가 이 횟수만큼 이어지면 ERROR로 남긴다(그 전에는 WARN).
+ * 3주기(약 30분)는 지도 API가 도로통제를 "정보 없음"으로 바꾸는 시점과 같다.
+ * 서울 열린데이터광장이 가끔 응답하지 않을 때마다 오류 알림이 울리지 않게 하려는 것.
+ */
+export const ROAD_INCIDENT_ERROR_AFTER_FAILED_CYCLES = 3;
 
 /**
  * TOPIS 도로통제를 주기적으로 수집해 DB에 저장한다.
@@ -27,6 +35,8 @@ export class RoadIncidentSyncService implements OnModuleInit, OnModuleDestroy {
   private timer?: ReturnType<typeof setTimeout>;
   private stopped = false;
   private running?: Promise<void>;
+  /** 재시도까지 실패한 주기가 연속으로 몇 번인지. 성공하면 0으로 돌아간다. */
+  private failedCycles = 0;
 
   constructor(
     private readonly collector: RoadIncidentCollectorService,
@@ -71,17 +81,52 @@ export class RoadIncidentSyncService implements OnModuleInit, OnModuleDestroy {
     );
   }
 
-  private scheduleNext(delayMs: number): void {
+  private scheduleNext(delayMs: number, isRetry = false): void {
     if (this.stopped) return;
     this.timer = setTimeout(() => {
-      this.running = this.syncOnce()
-        .catch((error: unknown) =>
-          this.logger.error(
-            `도로통제 수집 실패: ${error instanceof Error ? error.message : String(error)}`,
-          ),
-        )
-        .finally(() => this.scheduleNext(ROAD_INCIDENT_SYNC_INTERVAL_MS));
+      this.running = this.runAttempt(isRetry).then((next) =>
+        this.scheduleNext(next.delayMs, next.isRetry),
+      );
     }, delayMs);
     this.timer.unref();
+  }
+
+  /**
+   * 한 번 수집을 시도하고 다음 예약을 정한다.
+   * - 성공: 다음 주기(10분 뒤)
+   * - 주기의 첫 시도 실패: WARN을 남기고 30초 뒤 재시도
+   * - 재시도도 실패: 연속 실패 주기를 세고 다음 주기로 넘긴다. 3주기 연속이면 ERROR, 그 전에는 WARN
+   */
+  private async runAttempt(
+    isRetry: boolean,
+  ): Promise<{ delayMs: number; isRetry: boolean }> {
+    try {
+      await this.syncOnce();
+      if (this.failedCycles > 0) {
+        this.logger.log(
+          `도로통제 수집 복구: ${this.failedCycles}주기 연속 실패 후 정상 수집`,
+        );
+      }
+      this.failedCycles = 0;
+      return { delayMs: ROAD_INCIDENT_SYNC_INTERVAL_MS, isRetry: false };
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+
+      if (!isRetry) {
+        this.logger.warn(
+          `도로통제 수집 실패, ${ROAD_INCIDENT_RETRY_DELAY_MS / 1000}초 뒤 재시도: ${reason}`,
+        );
+        return { delayMs: ROAD_INCIDENT_RETRY_DELAY_MS, isRetry: true };
+      }
+
+      this.failedCycles += 1;
+      const message = `도로통제 수집 실패(재시도 포함 ${this.failedCycles}주기 연속): ${reason}`;
+      if (this.failedCycles >= ROAD_INCIDENT_ERROR_AFTER_FAILED_CYCLES) {
+        this.logger.error(message);
+      } else {
+        this.logger.warn(message);
+      }
+      return { delayMs: ROAD_INCIDENT_SYNC_INTERVAL_MS, isRetry: false };
+    }
   }
 }
