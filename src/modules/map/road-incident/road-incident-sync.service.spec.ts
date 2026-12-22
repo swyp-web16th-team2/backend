@@ -1,11 +1,14 @@
+import { Logger } from '@nestjs/common';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RoadIncidentCollectorService } from './road-incident-collector.service.js';
 import type { RoadIncident } from './road-incident.entity.js';
 import type { RoadIncidentRepository } from './road-incident.repository.js';
 import type { RoadLinkResolver } from './road-link.resolver.js';
 import {
+  ROAD_INCIDENT_ERROR_AFTER_FAILED_CYCLES,
   ROAD_INCIDENT_FIRST_SYNC_DELAY_MS,
   ROAD_INCIDENT_RETENTION_MS,
+  ROAD_INCIDENT_RETRY_DELAY_MS,
   ROAD_INCIDENT_SYNC_INTERVAL_MS,
   RoadIncidentSyncService,
 } from './road-incident-sync.service.js';
@@ -47,7 +50,24 @@ describe('RoadIncidentSyncService', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllEnvs();
+    vi.restoreAllMocks();
   });
+
+  function startWithTimers() {
+    vi.useFakeTimers();
+    vi.stubEnv('DATABASE_URL', 'postgresql://localhost/test');
+    vi.stubEnv('SEOUL_OPENAPI_KEY', 'test-key');
+    const warn = vi
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => {});
+    const error = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => {});
+    vi.spyOn(Logger.prototype, 'log').mockImplementation(() => {});
+    const created = createService();
+    created.service.onModuleInit();
+    return { ...created, warn, error };
+  }
 
   it('syncOnce는 수집 결과를 저장하고 보관 기간이 지난 건을 정리한다', async () => {
     const { service, collect, upsertMany, deleteSeenBefore } = createService();
@@ -95,18 +115,86 @@ describe('RoadIncidentSyncService', () => {
     expect(collect).toHaveBeenCalledTimes(2);
   });
 
-  it('수집이 실패해도 멈추지 않고 다음 주기에 다시 시도한다', async () => {
-    vi.useFakeTimers();
-    vi.stubEnv('DATABASE_URL', 'postgresql://localhost/test');
-    vi.stubEnv('SEOUL_OPENAPI_KEY', 'test-key');
-    const { service, collect } = createService();
-    collect.mockRejectedValueOnce(new Error('topis down'));
+  it('수집이 실패하면 30초 뒤 한 번 재시도하고, 성공하면 다시 10분 주기로 돌아간다', async () => {
+    const { service, collect, warn, error } = startWithTimers();
+    collect.mockRejectedValueOnce(new Error('AccInfo TimeoutError'));
 
-    service.onModuleInit();
     await vi.advanceTimersByTimeAsync(ROAD_INCIDENT_FIRST_SYNC_DELAY_MS);
-    await vi.advanceTimersByTimeAsync(ROAD_INCIDENT_SYNC_INTERVAL_MS);
+    expect(collect).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledTimes(1);
 
+    await vi.advanceTimersByTimeAsync(ROAD_INCIDENT_RETRY_DELAY_MS);
     expect(collect).toHaveBeenCalledTimes(2);
+
+    await vi.advanceTimersByTimeAsync(ROAD_INCIDENT_SYNC_INTERVAL_MS - 1);
+    expect(collect).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(collect).toHaveBeenCalledTimes(3);
+
+    expect(error).not.toHaveBeenCalled();
+    await service.onModuleDestroy();
+  });
+
+  it('재시도까지 실패한 주기가 3번 이어질 때부터 ERROR를 남기고, 그 전에는 WARN만 남긴다', async () => {
+    const { service, collect, warn, error } = startWithTimers();
+    collect.mockRejectedValue(new Error('AccInfo TimeoutError'));
+
+    // 첫 주기: 첫 시도 + 30초 뒤 재시도
+    await vi.advanceTimersByTimeAsync(
+      ROAD_INCIDENT_FIRST_SYNC_DELAY_MS + ROAD_INCIDENT_RETRY_DELAY_MS,
+    );
+    // 다음 주기들
+    for (let i = 1; i < ROAD_INCIDENT_ERROR_AFTER_FAILED_CYCLES; i += 1) {
+      expect(error).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(
+        ROAD_INCIDENT_SYNC_INTERVAL_MS + ROAD_INCIDENT_RETRY_DELAY_MS,
+      );
+    }
+
+    expect(collect).toHaveBeenCalledTimes(
+      ROAD_INCIDENT_ERROR_AFTER_FAILED_CYCLES * 2,
+    );
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(error.mock.calls[0][0]).toContain('3주기 연속');
+    expect(warn).toHaveBeenCalledTimes(
+      ROAD_INCIDENT_ERROR_AFTER_FAILED_CYCLES * 2 - 1,
+    );
+    await service.onModuleDestroy();
+  });
+
+  it('성공하면 연속 실패 횟수가 초기화된다', async () => {
+    const { service, collect, error } = startWithTimers();
+    const fail = new Error('AccInfo TimeoutError');
+    // 2주기 실패(각 2번) → 성공 → 다시 2주기 실패: 3주기 연속이 아니라서 ERROR 없음
+    collect
+      .mockRejectedValueOnce(fail)
+      .mockRejectedValueOnce(fail)
+      .mockRejectedValueOnce(fail)
+      .mockRejectedValueOnce(fail)
+      .mockResolvedValueOnce({
+        incidents: [],
+        totalCount: 0,
+        skippedCount: 0,
+        inactiveCount: 0,
+      })
+      .mockRejectedValue(fail);
+
+    await vi.advanceTimersByTimeAsync(
+      ROAD_INCIDENT_FIRST_SYNC_DELAY_MS + ROAD_INCIDENT_RETRY_DELAY_MS,
+    );
+    await vi.advanceTimersByTimeAsync(
+      ROAD_INCIDENT_SYNC_INTERVAL_MS + ROAD_INCIDENT_RETRY_DELAY_MS,
+    );
+    await vi.advanceTimersByTimeAsync(ROAD_INCIDENT_SYNC_INTERVAL_MS); // 성공
+    await vi.advanceTimersByTimeAsync(
+      ROAD_INCIDENT_SYNC_INTERVAL_MS + ROAD_INCIDENT_RETRY_DELAY_MS,
+    );
+    await vi.advanceTimersByTimeAsync(
+      ROAD_INCIDENT_SYNC_INTERVAL_MS + ROAD_INCIDENT_RETRY_DELAY_MS,
+    );
+
+    expect(collect).toHaveBeenCalledTimes(9);
+    expect(error).not.toHaveBeenCalled();
     await service.onModuleDestroy();
   });
 
