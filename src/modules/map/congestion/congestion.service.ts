@@ -59,12 +59,13 @@ export class CongestionService implements OnApplicationBootstrap {
     if (!nearest) return null;
 
     const latest = await this.repository.findLatest(nearest.area.code);
-    const congestion =
+    const result =
       latest &&
       now.getTime() - latest.collectedAt.getTime() < CONGESTION_FRESH_MS
-        ? latest
+        ? { congestion: latest, isStale: false }
         : await this.refresh(nearest.area.code, latest, now);
-    if (!congestion) return null;
+    if (!result) return null;
+    const { congestion, isStale } = result;
 
     return {
       areaCode: nearest.area.code,
@@ -75,6 +76,7 @@ export class CongestionService implements OnApplicationBootstrap {
       populationMin: congestion.populationMin,
       populationMax: congestion.populationMax,
       measuredAt: congestion.measuredAt,
+      isStale,
     };
   }
 
@@ -83,7 +85,7 @@ export class CongestionService implements OnApplicationBootstrap {
     areaCode: string,
     previous: StoredAreaCongestion | null,
     now: Date,
-  ): Promise<StoredAreaCongestion | null> {
+  ): Promise<{ congestion: StoredAreaCongestion; isStale: boolean } | null> {
     try {
       const reading = parseCitydataResponse(
         await this.client.fetchArea(areaCode),
@@ -92,7 +94,7 @@ export class CongestionService implements OnApplicationBootstrap {
       await this.repository.deleteMeasuredBefore(
         new Date(now.getTime() - CONGESTION_RETENTION_MS),
       );
-      return saved;
+      return { congestion: saved, isStale: false };
     } catch (error) {
       this.logger.warn(
         `혼잡도 조회 실패(${areaCode}): ${error instanceof Error ? error.message : String(error)}`,
@@ -102,7 +104,7 @@ export class CongestionService implements OnApplicationBootstrap {
         now.getTime() - previous.collectedAt.getTime() <
           CONGESTION_STALE_FALLBACK_MS
       ) {
-        return previous;
+        return { congestion: previous, isStale: true };
       }
       return null;
     }

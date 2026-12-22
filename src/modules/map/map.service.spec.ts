@@ -4,7 +4,11 @@ import { AppException } from '../../common/exceptions/app.exception.js';
 import type { CongestionService } from './congestion/congestion.service.js';
 import type { MapMeetingSnapshot } from './map.entity.js';
 import type { MapRepository } from './map.repository.js';
-import { MapService, ROAD_CONTROL_FRESH_MS } from './map.service.js';
+import {
+  MapService,
+  ROAD_CONTROL_FRESH_MS,
+  ROAD_CONTROL_STALE_AFTER_MS,
+} from './map.service.js';
 import type { StoredRoadIncident } from './road-incident/road-incident.entity.js';
 import type { RoadIncidentRepository } from './road-incident/road-incident.repository.js';
 
@@ -57,6 +61,7 @@ const congestion = {
   populationMin: 8000,
   populationMax: 10000,
   measuredAt: new Date('2027-01-02T00:50:00.000Z'),
+  isStale: false,
 };
 
 function setup(options: {
@@ -129,7 +134,39 @@ describe('MapService.getMap', () => {
     ).toMatchObject({ hasControl: false, count: 0, items: [] });
   });
 
-  it('도로통제 수집이 30분 넘게 멈췄으면 roadControl은 null(정보 없음)', async () => {
+  it('최근 수집이면 isStale=false이고, 마지막 수집에서 본 통제만 조회한다', async () => {
+    const checkedAt = new Date(now.getTime() - 5 * 60 * 1000);
+    const { service, findActiveInBox } = setup({ latestSeenAt: checkedAt });
+
+    const result = await service.getMap(spaceId, true, now);
+
+    expect(result.roadControl?.isStale).toBe(false);
+    // 해제 판단 기준은 지금이 아니라 마지막 수집 시각(1분 여유)
+    expect(findActiveInBox).toHaveBeenCalledWith(
+      expect.anything(),
+      now,
+      new Date(checkedAt.getTime() - 60 * 1000),
+    );
+  });
+
+  it('수집이 15분 넘게 멈췄으면 마지막 수집 목록을 isStale=true로 보여준다', async () => {
+    const { service } = setup({
+      latestSeenAt: new Date(
+        now.getTime() - ROAD_CONTROL_STALE_AFTER_MS - 1000,
+      ),
+      incidents: [incident('near', 37.5454, 127.0374)],
+    });
+
+    const result = await service.getMap(spaceId, true, now);
+
+    expect(result.roadControl).toMatchObject({
+      isStale: true,
+      hasControl: true,
+      count: 1,
+    });
+  });
+
+  it('도로통제 수집이 1시간 넘게 멈췄으면 roadControl은 null(정보 없음)', async () => {
     const { service, findActiveInBox } = setup({
       latestSeenAt: new Date(now.getTime() - ROAD_CONTROL_FRESH_MS - 1000),
     });

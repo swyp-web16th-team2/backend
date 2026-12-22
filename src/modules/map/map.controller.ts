@@ -89,12 +89,14 @@ export class MapController {
             populationMin: 8000,
             populationMax: 10000,
             measuredAt: '2027-01-02T00:50:00.000Z',
+            isStale: false,
           },
           roadControl: {
             radiusM: 1000,
             hasControl: true,
             count: 1,
             checkedAt: '2027-01-02T00:52:10.000Z',
+            isStale: false,
             items: [
               {
                 id: '981200',
@@ -210,6 +212,7 @@ export class MapController {
             populationMin: result.congestion.populationMin,
             populationMax: result.congestion.populationMax,
             measuredAt: result.congestion.measuredAt.toISOString(),
+            isStale: result.congestion.isStale,
           }
         : null,
       roadControl: result.roadControl
@@ -218,6 +221,7 @@ export class MapController {
             hasControl: result.roadControl.hasControl,
             count: result.roadControl.count,
             checkedAt: result.roadControl.checkedAt.toISOString(),
+            isStale: result.roadControl.isStale,
             items: result.roadControl.items.map((item) => ({
               id: item.accId,
               type: item.type,

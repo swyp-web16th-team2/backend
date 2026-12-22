@@ -5,6 +5,8 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import { databaseUrl } from '../../../db/database-url.js';
+import { ItsEventClient, hasItsApiKey } from './its-event.client.js';
+import { normalizeItsEvents } from './its-event.parser.js';
 import { RoadIncidentCollectorService } from './road-incident-collector.service.js';
 import { RoadIncidentRepository } from './road-incident.repository.js';
 import { RoadLinkResolver } from './road-link.resolver.js';
@@ -19,10 +21,18 @@ export const ROAD_INCIDENT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 export const ROAD_INCIDENT_RETRY_DELAY_MS = 30_000;
 /**
  * 재시도까지 실패한 주기가 이 횟수만큼 이어지면 ERROR로 남긴다(그 전에는 WARN).
- * 3주기(약 30분)는 지도 API가 도로통제를 "정보 없음"으로 바꾸는 시점과 같다.
+ * 3주기(약 30분)면 지도에는 아직 마지막 수집 목록이 'checkedAt 기준'으로 보이지만(1시간까지),
+ * 그 전에 장애를 알 수 있게 이 시점부터 알린다.
  * 서울 열린데이터광장이 가끔 응답하지 않을 때마다 오류 알림이 울리지 않게 하려는 것.
  */
 export const ROAD_INCIDENT_ERROR_AFTER_FAILED_CYCLES = 3;
+/**
+ * TOPIS가 재시도까지 실패하면 ITS 국가교통정보센터에서 대신 수집한다(예비 출처).
+ * ITS 키는 월 1,000건 한도라 이 간격보다 자주 부르지 않는다(하루 최대 48건).
+ */
+export const ITS_FALLBACK_MIN_INTERVAL_MS = 30 * 60 * 1000;
+/** ITS 예비 수집이 이 시간 안에 성공했으면 지도에 정보가 나오고 있으므로 ERROR 대신 WARN으로 남긴다. */
+const ITS_FALLBACK_COVERS_MS = 40 * 60 * 1000;
 
 /**
  * TOPIS 도로통제를 주기적으로 수집해 DB에 저장한다.
@@ -37,11 +47,15 @@ export class RoadIncidentSyncService implements OnModuleInit, OnModuleDestroy {
   private running?: Promise<void>;
   /** 재시도까지 실패한 주기가 연속으로 몇 번인지. 성공하면 0으로 돌아간다. */
   private failedCycles = 0;
+  /** ITS 예비 수집을 마지막으로 시도한 시각과 성공한 시각. */
+  private lastItsAttemptAt?: Date;
+  private lastItsSuccessAt?: Date;
 
   constructor(
     private readonly collector: RoadIncidentCollectorService,
     private readonly repository: RoadIncidentRepository,
     private readonly linkResolver: RoadLinkResolver,
+    private readonly itsClient: ItsEventClient,
   ) {}
 
   onModuleInit(): void {
@@ -79,6 +93,40 @@ export class RoadIncidentSyncService implements OnModuleInit, OnModuleDestroy {
     this.logger.log(
       `도로통제 수집 완료: 저장 ${saved}건, 비활성 ${result.inactiveCount}건, 건너뜀 ${result.skippedCount}건, 정리 ${deleted}건`,
     );
+  }
+
+  /**
+   * TOPIS가 재시도까지 실패한 주기에 ITS에서 서울 범위 돌발상황을 가져와 같은 테이블에 저장한다.
+   * ITS_API_KEY가 없거나 마지막 시도 후 30분이 안 지났으면 건너뛴다. 실패해도 예외를 밖으로 던지지 않는다.
+   * 저장한 건은 last_seen_at이 이번 시각이라, 지도는 마지막 수집(ITS) 목록만 보여주고 예전 TOPIS 건은 뺀다.
+   */
+  async syncFromItsIfDue(now: Date): Promise<void> {
+    if (!hasItsApiKey()) return;
+    if (
+      this.lastItsAttemptAt &&
+      now.getTime() - this.lastItsAttemptAt.getTime() <
+        ITS_FALLBACK_MIN_INTERVAL_MS
+    ) {
+      return;
+    }
+    this.lastItsAttemptAt = now;
+
+    try {
+      const incidents = normalizeItsEvents(await this.itsClient.fetchEvents());
+      const active = incidents.filter(
+        (incident) =>
+          incident.startedAt.getTime() <= now.getTime() &&
+          (!incident.expectedClearAt ||
+            incident.expectedClearAt.getTime() >= now.getTime()),
+      );
+      const saved = await this.repository.upsertMany(active, now);
+      this.lastItsSuccessAt = now;
+      this.logger.warn(`ITS 예비 수집 완료: 저장 ${saved}건`);
+    } catch (error) {
+      this.logger.warn(
+        `ITS 예비 수집 실패: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 
   private scheduleNext(delayMs: number, isRetry = false): void {
@@ -120,8 +168,16 @@ export class RoadIncidentSyncService implements OnModuleInit, OnModuleDestroy {
       }
 
       this.failedCycles += 1;
-      const message = `도로통제 수집 실패(재시도 포함 ${this.failedCycles}주기 연속): ${reason}`;
-      if (this.failedCycles >= ROAD_INCIDENT_ERROR_AFTER_FAILED_CYCLES) {
+      await this.syncFromItsIfDue(new Date());
+
+      const covered =
+        !!this.lastItsSuccessAt &&
+        Date.now() - this.lastItsSuccessAt.getTime() < ITS_FALLBACK_COVERS_MS;
+      const message = `도로통제 수집 실패(재시도 포함 ${this.failedCycles}주기 연속): ${reason}${covered ? ' / ITS 예비 수집으로 대체 중' : ''}`;
+      if (
+        this.failedCycles >= ROAD_INCIDENT_ERROR_AFTER_FAILED_CYCLES &&
+        !covered
+      ) {
         this.logger.error(message);
       } else {
         this.logger.warn(message);
