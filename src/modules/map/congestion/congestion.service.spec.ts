@@ -57,6 +57,7 @@ describe('CongestionService.getNearby', () => {
       areaCode: 'POI088',
       areaName: '광화문광장',
       level: 'CROWDED',
+      isStale: false,
     });
     expect(result?.distanceM).toBeLessThan(100);
   });
@@ -77,14 +78,17 @@ describe('CongestionService.getNearby', () => {
       level: 'NORMAL',
       populationMin: 44000,
       measuredAt: new Date('2026-12-09T01:50:00.000Z'),
+      isStale: false,
     });
   });
 
-  it('서울시 호출이 실패하면 1시간 안의 이전 기록을 대신 쓴다', async () => {
+  it('서울시 호출이 실패하면 1시간 안의 이전 기록을 isStale=true로 대신 쓴다', async () => {
     const { service, fetchArea } = setup(stored(30 * 60 * 1000));
     fetchArea.mockRejectedValueOnce(new Error('down'));
 
-    expect((await service.getNearby(point, now))?.message).toBe('이전 기록');
+    const result = await service.getNearby(point, now);
+    expect(result?.message).toBe('이전 기록');
+    expect(result?.isStale).toBe(true);
   });
 
   it('서울시 호출이 실패하고 이전 기록도 1시간이 넘었으면 null', async () => {

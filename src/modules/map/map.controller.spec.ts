@@ -58,6 +58,7 @@ describe('MapController', () => {
         populationMin: null,
         populationMax: null,
         measuredAt: new Date('2027-01-02T00:50:00.000Z'),
+        isStale: true,
         internal: 'leak',
       },
       roadControl: {
@@ -65,6 +66,7 @@ describe('MapController', () => {
         hasControl: true,
         count: 1,
         checkedAt: new Date('2027-01-02T00:52:00.000Z'),
+        isStale: false,
         items: [
           {
             accId: '981200',
@@ -100,12 +102,14 @@ describe('MapController', () => {
       populationMin: null,
       populationMax: null,
       measuredAt: '2027-01-02T00:50:00.000Z',
+      isStale: true,
     });
     expect(result.roadControl).toEqual({
       radiusM: 1000,
       hasControl: true,
       count: 1,
       checkedAt: '2027-01-02T00:52:00.000Z',
+      isStale: false,
       items: [
         {
           id: '981200',

@@ -76,6 +76,12 @@ export class MapCongestionDto {
     description: '서울시가 측정한 시각 (5분 단위로 갱신)',
   })
   measuredAt!: string;
+
+  @ApiProperty({
+    description:
+      '서울시 호출이 실패해 1시간 안의 이전 기록을 대신 보여주는 중이면 true. 이때 `measuredAt` 기준 시각을 함께 표시하세요 (예: "13:05 기준")',
+  })
+  isStale!: boolean;
 }
 
 export class MapRoadIncidentDto {
@@ -196,6 +202,12 @@ export class MapRoadControlDto {
   checkedAt!: string;
 
   @ApiProperty({
+    description:
+      '수집이 15분 넘게 멈춰 마지막 수집 목록을 대신 보여주는 중이면 true. 이때 `checkedAt` 기준 시각을 함께 표시하세요 (예: "13:04 기준"). 1시간이 넘으면 roadControl 자체가 null',
+  })
+  isStale!: boolean;
+
+  @ApiProperty({
     type: [MapRoadIncidentDto],
     description: '가까운 순으로 정렬한 진행 중인 통제',
   })
@@ -249,7 +261,7 @@ export class MapResponseDto {
   @ApiProperty({
     ...nullableRef(MapRoadControlDto),
     description:
-      '확정 장소 반경 1km 도로통제. 수집이 30분 넘게 멈췄거나 조회에 실패하면 null("도로통제 정보 없음")이고, 통제가 없으면 hasControl=false',
+      '확정 장소 반경 1km 도로통제. 수집이 1시간 넘게 멈췄거나 조회에 실패하면 null("도로통제 정보 없음")이고, 통제가 없으면 hasControl=false',
   })
   roadControl!: MapRoadControlDto | null;
 }

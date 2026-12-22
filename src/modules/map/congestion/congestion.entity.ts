@@ -36,4 +36,6 @@ export interface NearbyCongestion {
   populationMin: number | null;
   populationMax: number | null;
   measuredAt: Date;
+  /** 서울시 호출이 실패해서 이전 기록을 대신 보여주는 중이면 true (프론트는 'measuredAt 기준' 표시). */
+  isStale: boolean;
 }

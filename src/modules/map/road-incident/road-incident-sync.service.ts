@@ -19,7 +19,8 @@ export const ROAD_INCIDENT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 export const ROAD_INCIDENT_RETRY_DELAY_MS = 30_000;
 /**
  * 재시도까지 실패한 주기가 이 횟수만큼 이어지면 ERROR로 남긴다(그 전에는 WARN).
- * 3주기(약 30분)는 지도 API가 도로통제를 "정보 없음"으로 바꾸는 시점과 같다.
+ * 3주기(약 30분)면 지도에는 아직 마지막 수집 목록이 'checkedAt 기준'으로 보이지만(1시간까지),
+ * 그 전에 장애를 알 수 있게 이 시점부터 알린다.
  * 서울 열린데이터광장이 가끔 응답하지 않을 때마다 오류 알림이 울리지 않게 하려는 것.
  */
 export const ROAD_INCIDENT_ERROR_AFTER_FAILED_CYCLES = 3;

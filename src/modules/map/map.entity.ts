@@ -43,6 +43,8 @@ export interface MapRoadControl {
   count: number;
   /** 도로통제를 마지막으로 수집한 시각. */
   checkedAt: Date;
+  /** 수집이 15분 넘게 멈춰 마지막 수집 목록을 대신 보여주는 중이면 true. */
+  isStale: boolean;
   items: MapRoadIncidentItem[];
 }
 

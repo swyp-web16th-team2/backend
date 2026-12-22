@@ -15,11 +15,21 @@ import { parseIncidentText } from './road-incident/road-incident-text.js';
 /** 확정 장소에서 이 반경 안의 도로통제만 보여준다. */
 export const ROAD_CONTROL_RADIUS_M = 1_000;
 /**
- * 도로통제 수집 주기는 10분이다. 마지막 수집이 이보다 오래됐으면 수집이 멈춘 것으로 보고
- * '통제 없음' 대신 '정보 없음'(null)으로 내려 사용자를 잘못 안심시키지 않는다.
- * TOPIS 목록에서 이 시간 넘게 안 보인 건도 해제된 것으로 본다.
+ * 마지막 수집이 이보다 오래됐으면 '통제 없음' 대신 '정보 없음'(null)으로 내려 사용자를 잘못 안심시키지 않는다.
+ * 그 전까지는 서울시 장애 중이어도 마지막으로 수집한 목록을 'checkedAt 기준'으로 보여준다.
+ * 도로통제는 장기 공사가 대부분이라 1시간 전 목록도 대부분 유효하다(2026-12-22 팀 논의).
  */
-export const ROAD_CONTROL_FRESH_MS = 30 * 60 * 1000;
+export const ROAD_CONTROL_FRESH_MS = 60 * 60 * 1000;
+/**
+ * 마지막 수집이 이보다 오래됐으면 isStale=true. 수집 주기(10분) + 재시도(30초)에 여유를 둔 값.
+ * 프론트는 이때 'checkedAt 기준' 안내를 붙인다.
+ */
+export const ROAD_CONTROL_STALE_AFTER_MS = 15 * 60 * 1000;
+/**
+ * 마지막 수집에서 함께 본 통제만 진행 중으로 본다. 같은 수집에서 저장한 건은 last_seen_at이 같으므로
+ * 약간의 여유만 둔다. 마지막 수집 목록에서 빠진 통제는 해제된 것으로 보고 바로 뺀다.
+ */
+const ROAD_CONTROL_SEEN_GRACE_MS = 60 * 1000;
 
 @Injectable()
 export class MapService {
@@ -114,7 +124,7 @@ export class MapService {
     const candidates = await this.roadIncidentRepository.findActiveInBox(
       boundingBox(center, ROAD_CONTROL_RADIUS_M),
       now,
-      new Date(now.getTime() - ROAD_CONTROL_FRESH_MS),
+      new Date(checkedAt.getTime() - ROAD_CONTROL_SEEN_GRACE_MS),
     );
 
     const items = candidates
@@ -145,6 +155,8 @@ export class MapService {
       hasControl: items.length > 0,
       count: items.length,
       checkedAt,
+      isStale:
+        now.getTime() - checkedAt.getTime() > ROAD_CONTROL_STALE_AFTER_MS,
       items,
     };
   }
