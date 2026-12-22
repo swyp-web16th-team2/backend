@@ -10,6 +10,7 @@ import { MapService } from './map.service.js';
 import { RoadIncidentCollectorService } from './road-incident/road-incident-collector.service.js';
 import { RoadIncidentRepository } from './road-incident/road-incident.repository.js';
 import { RoadIncidentSyncService } from './road-incident/road-incident-sync.service.js';
+import { ItsEventClient } from './road-incident/its-event.client.js';
 import { RoadLinkResolver } from './road-incident/road-link.resolver.js';
 import { TopisAccInfoClient } from './road-incident/topis-acc-info.client.js';
 import { TopisLinkInfoClient } from './road-incident/topis-link-info.client.js';
@@ -31,6 +32,7 @@ import { TopisLinkInfoClient } from './road-incident/topis-link-info.client.js';
     RoadIncidentSyncService,
     TopisLinkInfoClient,
     RoadLinkResolver,
+    ItsEventClient,
   ],
   exports: [RoadIncidentRepository, CongestionService],
 })

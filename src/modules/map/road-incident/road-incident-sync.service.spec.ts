@@ -1,10 +1,12 @@
 import { Logger } from '@nestjs/common';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ItsEventClient } from './its-event.client.js';
 import type { RoadIncidentCollectorService } from './road-incident-collector.service.js';
 import type { RoadIncident } from './road-incident.entity.js';
 import type { RoadIncidentRepository } from './road-incident.repository.js';
 import type { RoadLinkResolver } from './road-link.resolver.js';
 import {
+  ITS_FALLBACK_MIN_INTERVAL_MS,
   ROAD_INCIDENT_ERROR_AFTER_FAILED_CYCLES,
   ROAD_INCIDENT_FIRST_SYNC_DELAY_MS,
   ROAD_INCIDENT_RETENTION_MS,
@@ -38,12 +40,30 @@ function createService() {
     items.map((item) => ({ ...item, roadName: '세종대로' })),
   );
   const deleteSeenBefore = vi.fn().mockResolvedValue(0);
+  const fetchEvents = vi.fn().mockResolvedValue([
+    {
+      type: '기타',
+      eventType: '공사',
+      startDate: '20261201090000',
+      coordX: '126.888504',
+      coordY: '37.561358',
+      message: '<공사>::내부순환도로::난지::성산대교::1차로::[공사]보수',
+    },
+  ]);
   const service = new RoadIncidentSyncService(
     { collect } as unknown as RoadIncidentCollectorService,
     { upsertMany, deleteSeenBefore } as unknown as RoadIncidentRepository,
     { attach } as unknown as RoadLinkResolver,
+    { fetchEvents } as unknown as ItsEventClient,
   );
-  return { service, collect, upsertMany, deleteSeenBefore, attach };
+  return {
+    service,
+    collect,
+    upsertMany,
+    deleteSeenBefore,
+    attach,
+    fetchEvents,
+  };
 }
 
 describe('RoadIncidentSyncService', () => {
@@ -53,10 +73,11 @@ describe('RoadIncidentSyncService', () => {
     vi.restoreAllMocks();
   });
 
-  function startWithTimers() {
+  function startWithTimers(itsApiKey = '') {
     vi.useFakeTimers();
     vi.stubEnv('DATABASE_URL', 'postgresql://localhost/test');
     vi.stubEnv('SEOUL_OPENAPI_KEY', 'test-key');
+    vi.stubEnv('ITS_API_KEY', itsApiKey);
     const warn = vi
       .spyOn(Logger.prototype, 'warn')
       .mockImplementation(() => {});
@@ -195,6 +216,71 @@ describe('RoadIncidentSyncService', () => {
 
     expect(collect).toHaveBeenCalledTimes(9);
     expect(error).not.toHaveBeenCalled();
+    await service.onModuleDestroy();
+  });
+
+  it('TOPIS가 재시도까지 실패하면 ITS에서 예비 수집하고, ITS가 되는 동안은 ERROR를 남기지 않는다', async () => {
+    const { service, collect, upsertMany, fetchEvents, error } =
+      startWithTimers('its-key');
+    collect.mockRejectedValue(new Error('AccInfo TimeoutError'));
+
+    // 첫 주기: 첫 시도 + 재시도 실패 → ITS 호출
+    await vi.advanceTimersByTimeAsync(
+      ROAD_INCIDENT_FIRST_SYNC_DELAY_MS + ROAD_INCIDENT_RETRY_DELAY_MS,
+    );
+    expect(fetchEvents).toHaveBeenCalledTimes(1);
+    expect(upsertMany).toHaveBeenCalledTimes(1);
+    expect(upsertMany.mock.calls[0][0][0]).toMatchObject({
+      accType: 'ITS',
+      roadName: '내부순환도로',
+    });
+
+    // 다음 두 주기: 30분이 안 지나서 ITS는 다시 부르지 않는다
+    for (let i = 0; i < 2; i += 1) {
+      await vi.advanceTimersByTimeAsync(
+        ROAD_INCIDENT_SYNC_INTERVAL_MS + ROAD_INCIDENT_RETRY_DELAY_MS,
+      );
+    }
+    expect(fetchEvents).toHaveBeenCalledTimes(1);
+    // 3주기 연속 실패지만 ITS로 대체 중이라 ERROR 없음
+    expect(error).not.toHaveBeenCalled();
+
+    // 30분이 지난 다음 주기에는 ITS를 다시 부른다
+    await vi.advanceTimersByTimeAsync(
+      ROAD_INCIDENT_SYNC_INTERVAL_MS + ROAD_INCIDENT_RETRY_DELAY_MS,
+    );
+    expect(fetchEvents).toHaveBeenCalledTimes(2);
+    expect(ITS_FALLBACK_MIN_INTERVAL_MS).toBe(30 * 60 * 1000);
+    await service.onModuleDestroy();
+  });
+
+  it('TOPIS와 ITS가 모두 실패하면 3주기째부터 ERROR를 남긴다', async () => {
+    const { service, collect, fetchEvents, error } = startWithTimers('its-key');
+    collect.mockRejectedValue(new Error('AccInfo TimeoutError'));
+    fetchEvents.mockRejectedValue(new Error('ITS down'));
+
+    await vi.advanceTimersByTimeAsync(
+      ROAD_INCIDENT_FIRST_SYNC_DELAY_MS + ROAD_INCIDENT_RETRY_DELAY_MS,
+    );
+    for (let i = 1; i < ROAD_INCIDENT_ERROR_AFTER_FAILED_CYCLES; i += 1) {
+      await vi.advanceTimersByTimeAsync(
+        ROAD_INCIDENT_SYNC_INTERVAL_MS + ROAD_INCIDENT_RETRY_DELAY_MS,
+      );
+    }
+
+    expect(error).toHaveBeenCalledTimes(1);
+    await service.onModuleDestroy();
+  });
+
+  it('ITS_API_KEY가 없으면 예비 수집을 하지 않는다', async () => {
+    const { service, collect, fetchEvents } = startWithTimers();
+    collect.mockRejectedValue(new Error('AccInfo TimeoutError'));
+
+    await vi.advanceTimersByTimeAsync(
+      ROAD_INCIDENT_FIRST_SYNC_DELAY_MS + ROAD_INCIDENT_RETRY_DELAY_MS,
+    );
+
+    expect(fetchEvents).not.toHaveBeenCalled();
     await service.onModuleDestroy();
   });
 
