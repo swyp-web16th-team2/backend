@@ -21,14 +21,14 @@ cd backend
 | 프로그램 | 버전 | 확인 |
 |---|---|---|
 | git | 아무거나 | `git --version` |
-| Node.js | **26.15.1 이상**(운영·CI와 같은 버전) | `node -v` |
+| Node.js | **22.12 이상의 22.x, 또는 24 이상**(23은 안 됨). 개발 도구까지 맞추려면 22.22.3 이상의 22.x, 24.15 이상의 24.x, 26 이상 | `node -v` |
 | Docker | Docker Desktop 최신(`docker compose` 명령이 되는 것) | `docker compose version` |
-| pnpm | **10.34.9** (따로 설치하지 않아도 됨. corepack으로 받아 쓰며, corepack은 `npm install -g corepack`으로 설치) | `corepack --version` |
+| pnpm | **10.34.9** (따로 설치하지 않아도 됨. Node 22·24에서는 기본 내장된 corepack으로 받아 쓰며, Node 25 이상은 Corepack 별도 설치 필요) | `corepack --version` |
 
 - Windows는 WSL2 안에서 실행하는 것을 권합니다. 이 스크립트는 bash가 필요합니다. Windows에서 실제로 돌려 보지는 않았습니다.
-- Node는 nvm으로 맞추는 것을 권합니다: `nvm install 26 && nvm use 26`.
+- Node는 nvm으로 맞추는 것을 권합니다: `nvm install 24 && nvm use 24`.
 - Docker Desktop은 **켜 둔 상태**여야 합니다.
-- **pnpm 명령을 직접 쓰려면**(서버 실행, 패키지 추가 등) 터미널에서 `pnpm`이 실행돼야 합니다. 이미 pnpm이 깔려 있으면(10 이상) 레포 안에서 자동으로 10.34.9로 바뀌어 실행됩니다. 없으면 `npm install -g corepack && corepack enable`을 한 번 실행하세요( 권한 오류가 나면 앞에 `sudo`). 스크립트는 이 설정을 대신 바꾸지 않습니다.
+- **pnpm 명령을 직접 쓰려면**(서버 실행, 패키지 추가 등) 터미널에서 `pnpm`이 실행돼야 합니다. 이미 pnpm이 깔려 있으면(10 이상) 레포 안에서 자동으로 10.34.9로 바뀌어 실행됩니다. 없으면 `corepack enable`을 한 번 실행하세요(Node에 들어 있는 기능이고, 권한 오류가 나면 앞에 `sudo`). 스크립트는 이 설정을 대신 바꾸지 않습니다.
 - 이 레포는 pnpm을 10.34.9로 고정했습니다. 이 PC에서는 이미 깔려 있던 pnpm 10.9.0이 12.18.0으로 자동 전환하지 못하고 실패했고(`ENOEXEC`), 10.34.9로는 전환됐기 때문입니다. 다른 환경에서는 오류 문구가 다를 수 있습니다. 버전을 올릴 때는 이 점을 다시 확인합니다.
 
 ## 2. 설정
@@ -98,7 +98,7 @@ PR이 `main`에 병합되면 CI가 `infra` 레포의 현재 배포 SHA와 비교
 | 증상 | 해결 |
 |---|---|
 | `Docker가 실행 중이 아닙니다` | Docker Desktop을 켜고 다시 실행합니다. |
-| `Node … 는 지원하지 않습니다` | `nvm install 26 && nvm use 26` 후 다시 실행합니다. |
+| `Node … 는 Prisma가 지원하지 않습니다` | `nvm install 24 && nvm use 24` 후 다시 실행합니다. |
 | 포트가 겹친다는 메시지 | 스크립트가 알아서 다른 포트를 고르고 `.env`에 적습니다. 그래도 안 되면 `.env`의 `POSTGRES_PORT`, `REDIS_PORT`를 직접 바꿉니다. |
 | `.env의 DIRECT_URL 가 로컬(localhost) 주소가 아닙니다` | `.env`를 지우고 스크립트를 다시 실행합니다. |
 | `/health`에서 `db` 또는 `redis`가 `down` | `docker compose ps`로 컨테이너가 떠 있는지 봅니다. 꺼져 있으면 `docker compose up -d`. |
