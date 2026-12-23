@@ -46,10 +46,10 @@ jobs:
           fetch-depth: 0 # 마이그레이션 변경 확인에 main과의 비교가 필요하다
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22.24.0
-      # pnpm은 corepack(Node에 들어 있음)으로 켠다. 버전은 package.json의 packageManager가 정한다.
+          node-version: 26.15.1
+      # pnpm은 corepack을 설치해 켠다(Node 25부터 기본 내장이 아니다). 버전은 package.json의 packageManager가 정한다.
       - name: pnpm 켜기
-        run: corepack enable
+        run: npm install -g corepack@0.37.0 && corepack enable
       - run: pnpm install --frozen-lockfile
       - run: pnpm run lint
       # oxlint의 no-restricted-imports는 `import('...')` 같은 타입 쿼리를 못 본다. 그래서 문법을 따지지 않고,
@@ -225,9 +225,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22.24.0
+          node-version: 26.15.1
       - name: pnpm 켜기
-        run: corepack enable
+        run: npm install -g corepack@0.37.0 && corepack enable
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - name: 운영 DB에 마이그레이션 적용
         shell: bash
