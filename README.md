@@ -10,7 +10,7 @@ NestJS(TypeScript) 백엔드 서버입니다.
 
 - GitHub 조직 `swyp-web16th-team2` 초대를 수락합니다: https://github.com/orgs/swyp-web16th-team2/invitation. 수락하기 전에는 push가 안 됩니다.
 - Riido 팀 `SW2`에 들어가 있어야 합니다. 작업 번호(`SW2-45` 같은 것)는 거기서 봅니다.
-- git, Node, Docker Desktop이 필요합니다. pnpm은 따로 설치하지 않아도 됩니다. 스크립트가 Node에 들어 있는 corepack으로 `package.json`에 적힌 버전(10.34.9)을 받아 씁니다(단, Node 25 이상은 Corepack이 기본 내장되지 않으므로 별도 설치 여부를 확인하세요). Node는 `nvm install 22`로 받는 최신 22.x가 가장 안전합니다(22.12 이상의 22.x 또는 24 이상이어야 하고, 23은 안 됩니다. 개발 도구는 22.22.3 이상의 22.x, 24.15 이상의 24.x, 26 이상만 지원해서, 범위 밖이면 스크립트가 경고합니다). Docker는 켜 둔 상태여야 합니다. Windows는 WSL2 안에서 실행하세요(Windows에서는 돌려 보지 않았습니다).
+- git, Node, Docker Desktop이 필요합니다. pnpm은 따로 설치하지 않아도 됩니다. 스크립트가 Node에 들어 있는 corepack으로 `package.json`에 적힌 버전(10.34.9)을 받아 씁니다(단, Node 25 이상은 Corepack이 기본 내장되지 않으므로 별도 설치 여부를 확인하세요). Node는 운영과 같은 24.x(`nvm install 24`)가 가장 안전합니다(22.12 이상의 22.x 또는 24 이상이어야 하고, 23은 안 됩니다. 개발 도구는 22.22.3 이상의 22.x, 24.15 이상의 24.x, 26 이상만 지원해서, 범위 밖이면 스크립트가 경고합니다). Docker는 켜 둔 상태여야 합니다. Windows는 WSL2 안에서 실행하세요(Windows에서는 돌려 보지 않았습니다).
 
 **2. 설정**
 
@@ -47,7 +47,7 @@ curl localhost:3001/health      # {"status":"ok","db":"up","redis":"up"}
 **4. 막힐 때**
 
 - `Docker가 실행 중이 아닙니다`: Docker Desktop을 켜고 다시 실행합니다.
-- `Node … 는 Prisma가 지원하지 않습니다`: `nvm install 22 && nvm use 22` 후 다시 실행합니다.
+- `Node … 는 Prisma가 지원하지 않습니다`: `nvm install 24 && nvm use 24` 후 다시 실행합니다.
 - `.env의 DIRECT_URL 가 로컬(localhost) 주소가 아닙니다`: `.env`를 지우고 다시 실행합니다.
 - `/health`에서 `db`나 `redis`가 `down`: `docker compose ps`로 컨테이너가 떠 있는지 봅니다. 꺼져 있으면 `docker compose up -d`.
 - 로컬 DB를 처음부터 다시 만들고 싶을 때: `docker compose down -v` 후 `./scripts/setup.sh`. 로컬 데이터가 모두 사라집니다.
