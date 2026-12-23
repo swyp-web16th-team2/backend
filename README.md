@@ -47,7 +47,7 @@ curl localhost:3001/health      # {"status":"ok","db":"up","redis":"up"}
 **4. 막힐 때**
 
 - `Docker가 실행 중이 아닙니다`: Docker Desktop을 켜고 다시 실행합니다.
-- `Node … 는 Prisma가 지원하지 않습니다`: `nvm install 26 && nvm use 26` 후 다시 실행합니다.
+- `Node … 는 지원하지 않습니다`: `nvm install 26 && nvm use 26` 후 다시 실행합니다.
 - `.env의 DIRECT_URL 가 로컬(localhost) 주소가 아닙니다`: `.env`를 지우고 다시 실행합니다.
 - `/health`에서 `db`나 `redis`가 `down`: `docker compose ps`로 컨테이너가 떠 있는지 봅니다. 꺼져 있으면 `docker compose up -d`.
 - 로컬 DB를 처음부터 다시 만들고 싶을 때: `docker compose down -v` 후 `./scripts/setup.sh`. 로컬 데이터가 모두 사라집니다.

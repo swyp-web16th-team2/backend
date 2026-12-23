@@ -98,7 +98,7 @@ PR이 `main`에 병합되면 CI가 `infra` 레포의 현재 배포 SHA와 비교
 | 증상 | 해결 |
 |---|---|
 | `Docker가 실행 중이 아닙니다` | Docker Desktop을 켜고 다시 실행합니다. |
-| `Node … 는 Prisma가 지원하지 않습니다` | `nvm install 26 && nvm use 26` 후 다시 실행합니다. |
+| `Node … 는 지원하지 않습니다` | `nvm install 26 && nvm use 26` 후 다시 실행합니다. |
 | 포트가 겹친다는 메시지 | 스크립트가 알아서 다른 포트를 고르고 `.env`에 적습니다. 그래도 안 되면 `.env`의 `POSTGRES_PORT`, `REDIS_PORT`를 직접 바꿉니다. |
 | `.env의 DIRECT_URL 가 로컬(localhost) 주소가 아닙니다` | `.env`를 지우고 스크립트를 다시 실행합니다. |
 | `/health`에서 `db` 또는 `redis`가 `down` | `docker compose ps`로 컨테이너가 떠 있는지 봅니다. 꺼져 있으면 `docker compose up -d`. |
