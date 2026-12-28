@@ -1,6 +1,10 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException } from '../../common/exceptions/app.exception.js';
-import type { AuthenticatedSession, CreatedSession } from './auth.entity.js';
+import type {
+  AuthenticatedSession,
+  CreatedSession,
+  SessionProfile,
+} from './auth.entity.js';
 import { SESSION_MAX_AGE_MS, SESSION_TTL_MS } from './session-cookie.js';
 import { SessionRepository } from './session.repository.js';
 import { generateSessionToken, hashSessionToken } from './session-token.js';
@@ -33,7 +37,8 @@ export class SessionService {
     return { rawToken, expiresAt };
   }
 
-  async resolveProfileId(rawToken: string): Promise<string | null> {
+  /** 세션 만료를 연장하지 않고 유효한 세션의 프로필만 조회한다. */
+  async resolveProfile(rawToken: string): Promise<SessionProfile | null> {
     if (!rawToken) {
       return null;
     }
@@ -45,7 +50,11 @@ export class SessionService {
       return null;
     }
 
-    return session.profile.id;
+    return session.profile;
+  }
+
+  async resolveProfileId(rawToken: string): Promise<string | null> {
+    return (await this.resolveProfile(rawToken))?.id ?? null;
   }
 
   async authenticateAndTouch(rawToken: string): Promise<AuthenticatedSession> {

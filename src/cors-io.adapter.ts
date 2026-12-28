@@ -38,13 +38,14 @@ export class CorsIoAdapter extends IoAdapter {
   ): Server {
     const hasWildcardOrigin = this.allowedOrigins.includes('*');
     const serverOptions: Partial<ServerOptions> = {
+      // 게이트웨이 옵션으로 끌 수 있게 기본값을 먼저 둔다.
+      connectionStateRecovery: {
+        maxDisconnectionDuration: CONNECTION_STATE_RECOVERY_MS,
+      },
       ...options,
       cors: {
         origin: hasWildcardOrigin ? true : this.allowedOrigins,
         credentials: !hasWildcardOrigin,
-      },
-      connectionStateRecovery: {
-        maxDisconnectionDuration: CONNECTION_STATE_RECOVERY_MS,
       },
       // `transports: ['websocket']` 직결 시 HTTP CORS 헤더 대신 업그레이드 요청의 Origin을 직접 검증한다.
       allowRequest: (req: IncomingMessage, callback) => {

@@ -27,6 +27,7 @@ import { SpaceSettingsService } from './space-settings.service.js';
 import { SpaceShareController } from './space-share.controller.js';
 import { SpaceShareRepository } from './space-share.repository.js';
 import { SpaceShareService } from './space-share.service.js';
+import { SpacePresenceGateway } from './space-presence.gateway.js';
 import { SpaceRepository } from './space.repository.js';
 import { SpaceService } from './space.service.js';
 import { SpaceVotingController } from './space-voting.controller.js';
@@ -71,6 +72,7 @@ import { SpaceRecommendationService } from './space-recommendation.service.js';
     SpaceSettingsRepository,
     SpaceSettingsService,
     SpaceCollectingGateway,
+    SpacePresenceGateway,
     RateLimitGuard,
   ],
   exports: [SpaceShareService],
