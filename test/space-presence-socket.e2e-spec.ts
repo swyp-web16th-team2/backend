@@ -3,7 +3,7 @@ import { Test } from '@nestjs/testing';
 import { io, type Socket } from 'socket.io-client';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
-import { afterAll, afterEach } from 'vitest';
+import { afterAll, afterEach, vi } from 'vitest';
 import { AppModule } from './../src/app.module.js';
 import { RateLimitGuard } from './../src/common/guards/rate-limit.guard.js';
 import { PrismaService } from './../src/db/prisma.service.js';
@@ -14,6 +14,7 @@ import {
   type SubscribePresenceAck,
 } from './../src/modules/space/space-presence.entity.js';
 import { SpacePresenceGateway } from './../src/modules/space/space-presence.gateway.js';
+import { SpaceShareService } from './../src/modules/space/space-share.service.js';
 import { RedisService } from './../src/redis/redis.service.js';
 import { setupApp } from './../src/setup-app.js';
 
@@ -146,6 +147,7 @@ describe.skipIf(!isLocalDb)('Space presence Socket.IO (e2e)', () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     while (sockets.length > 0) {
       sockets.pop()?.disconnect();
     }
@@ -211,6 +213,48 @@ describe.skipIf(!isLocalDb)('Space presence Socket.IO (e2e)', () => {
       .expect(204);
     await app.get(SpacePresenceGateway).revalidateSessions();
     await expect.poll(() => seen.online).toEqual([]);
+  });
+
+  it('먼저 보낸 구독이 늦게 끝나도 마지막에 요청한 공간만 구독한다', async () => {
+    const a = await createSpace();
+    const b = await createSpace();
+    const share = app.get(SpaceShareService);
+    const hasSpace = share.hasSpace.bind(share);
+    vi.spyOn(share, 'hasSpace').mockImplementation(async (id) => {
+      if (id === a.spaceId) {
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+      return hasSpace(id);
+    });
+
+    const socket = await connect(b.cookie);
+    const first: Promise<SubscribePresenceAck> = socket.emitWithAck(
+      PRESENCE_SOCKET_EVENTS.SUBSCRIBE,
+      a.spaceId,
+    );
+    expect(await subscribe(socket, b.spaceId)).toEqual([b.profileId]);
+    expect(await first).toEqual({ subscribed: false });
+    expect(await subscribe(await connect(), b.spaceId)).toEqual([b.profileId]);
+  });
+
+  it('끊긴 연결은 상태를 자동 복구하지 않아 다시 구독해야 접속자로 센다', async () => {
+    const host = await createSpace();
+    const socket = await connect(host.cookie);
+    await subscribe(socket, host.spaceId);
+    // 복구에는 마지막으로 받은 이벤트의 오프셋이 필요하다.
+    await subscribe(await connect(), host.spaceId);
+
+    socket.io.engine.close();
+    await expect.poll(() => socket.connected).toBe(false);
+    const reconnected = new Promise<void>((resolve) => {
+      socket.once('connect', resolve);
+    });
+    socket.connect();
+    await reconnected;
+
+    expect(socket.recovered).toBeFalsy();
+    expect(await subscribe(await connect(), host.spaceId)).toEqual([]);
+    expect(await subscribe(socket, host.spaceId)).toEqual([host.profileId]);
   });
 
   it('잘못된 공간은 subscribed:false, 허용되지 않은 Origin은 연결을 거부한다', async () => {

@@ -35,6 +35,8 @@ interface PresenceSocketData {
   spaceId?: string;
   /** 구독한 공간에 로그인한 프로필. 비로그인 구독자는 null이며 목록을 받기만 한다. */
   profileId?: string | null;
+  /** 가장 최근 구독 요청. 늦게 끝난 이전 요청이 구독을 되돌리지 못하게 한다. */
+  latestRequest?: symbol;
 }
 
 type PresenceSocket = Socket<
@@ -62,7 +64,11 @@ function sessionTokenOf(client: PresenceSocket): string {
  * 공간별 접속 중인 프로필 목록을 전달하는 게이트웨이.
  * ponytail: 이 프로세스에 붙은 소켓만 센다. backend 복제본을 늘리면 @socket.io/redis-adapter를 붙인다.
  */
-@WebSocketGateway({ path: PRESENCE_SOCKET_PATH })
+@WebSocketGateway({
+  path: PRESENCE_SOCKET_PATH,
+  // 자동 복구는 세션 확인 없이 이전 프로필을 되살리므로 끈다. 재연결하면 다시 구독해야 한다.
+  connectionStateRecovery: undefined,
+})
 export class SpacePresenceGateway
   implements OnModuleInit, OnModuleDestroy, OnGatewayDisconnect
 {
@@ -94,26 +100,29 @@ export class SpacePresenceGateway
     @MessageBody() payload: unknown,
   ): Promise<SubscribePresenceAck> {
     const parsed = roomIdParamSchema.safeParse(payload);
-    if (
-      !parsed.success ||
-      !(await this.spaceShareService.hasSpace(parsed.data))
-    ) {
+    if (!parsed.success) {
       return { subscribed: false };
     }
 
     const spaceId = parsed.data;
+    const request = Symbol(spaceId);
+    client.data.latestRequest = request;
+    if (!(await this.spaceShareService.hasSpace(spaceId))) {
+      return { subscribed: false };
+    }
     const profileId = await this.resolveProfileId(client, spaceId);
-    if (!client.connected) {
+    if (!client.connected || client.data.latestRequest !== request) {
       return { subscribed: false };
     }
 
     const previousSpaceId = client.data.spaceId;
-    client.data = { spaceId, profileId };
+    client.data = { spaceId, profileId, latestRequest: request };
+    // 메모리 어댑터의 leave·join은 동기로 끝난다. 사이에 await를 두면 다른 구독이 끼어들 수 있다.
     if (previousSpaceId && previousSpaceId !== spaceId) {
-      await client.leave(presenceRoomName(previousSpaceId));
+      void client.leave(presenceRoomName(previousSpaceId));
       this.broadcast(previousSpaceId);
     }
-    await client.join(presenceRoomName(spaceId));
+    void client.join(presenceRoomName(spaceId));
     this.broadcast(spaceId);
     return { subscribed: true, ...this.snapshot(spaceId) };
   }
@@ -127,15 +136,16 @@ export class SpacePresenceGateway
 
   async revalidateSessions(): Promise<void> {
     for (const client of this.server.sockets.sockets.values()) {
-      const { spaceId, profileId } = client.data;
+      const { data } = client;
+      const { spaceId, profileId } = data;
       if (!spaceId || !profileId) {
         continue;
       }
       try {
         const current = await this.resolveProfileId(client, spaceId);
-        // 조회하는 동안 다른 공간을 다시 구독했으면 그 결과를 덮어쓰지 않는다.
-        if (current !== profileId && client.data.spaceId === spaceId) {
-          client.data.profileId = current;
+        // 조회하는 동안 다시 구독했으면 그 결과를 덮어쓰지 않는다.
+        if (current !== profileId && client.data === data) {
+          data.profileId = current;
           this.broadcast(spaceId);
         }
       } catch (error) {
