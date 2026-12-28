@@ -229,12 +229,12 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
 
 ---
 
-## 5. 실시간 이벤트 (Socket.IO — 카카오톡 공유 · 취향 수집 대기)
+## 5. 실시간 이벤트 (Socket.IO — 카카오톡 공유 · 취향 수집 대기 · 접속 표시)
 
 - **Socket.IO 연결 공통 규칙 (필수 확인)**:
-  - **접속 주소**: API 서버 루트 도메인(\`https://api.moit.seoul.kr\`, Vite 프록시 사용 시 \`window.location.origin\`) — **뒤에 \`/api\`를 붙이지 마세요.** (\`path: '/socket.io'\`, 기본 네임스페이스 \`/\`)
+  - **접속 주소**: API 서버 루트 도메인(\`https://api.moit.seoul.kr\`, Vite 프록시 사용 시 \`window.location.origin\`) — **뒤에 \`/api\`를 붙이지 마세요.** (\`path: '/socket.io'\`, 기본 네임스페이스 \`/\`). 단, 5-3 접속 표시만 \`path: '/api/socket.io'\`를 씁니다.
   - **구독 인자 타입**: \`{ roomId }\` 객체가 아니라 **순수 문자열 \`roomId\`(UUID)** 만 emit 합니다. 객체를 보내면 \`{ subscribed: false }\`가 반환됩니다.
-  - **리스너 위치**: \`connect_error\`와 수신 이벤트 리스너(\`kakao:share:success\`, \`meeting:collecting:updated\`)는 \`connect\` 콜백 안이 아니라 **\`io()\` 생성 직후 최상위**에 등록하고, \`socket.on('connect', ...)\` 내부에서는 구독 emit만 재호출하세요.
+  - **리스너 위치**: \`connect_error\`와 수신 이벤트 리스너(\`kakao:share:success\`, \`meeting:collecting:updated\`, \`space:presence:updated\`)는 \`connect\` 콜백 안이 아니라 **\`io()\` 생성 직후 최상위**에 등록하고, \`socket.on('connect', ...)\` 내부에서는 구독 emit만 재호출하세요.
 
 ### 5-1. 카카오톡 공유 완료 수신 (\`kakao:share:*\`)
 
@@ -283,7 +283,31 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
   - 모임장이 \`POST /api/spaces/:roomId/meetings/:meetingId/voting/start\`를 호출하면 수동으로 시작됩니다.
   - 최초 공유(\`sharedAt\`) 후 48시간이 지나면 자동으로 시작됩니다.
 - **투표 화면 이동**: \`PUT /api/spaces/:roomId/my-input\` 처리 중 해당 회차의 투표가 자동 시작되면 응답에 \`meetingStatus: 'VOTING'\`이 반환됩니다. 입력 제출자는 이 응답을 받으면 소켓 이벤트를 기다리지 않고 투표 화면으로 이동할 수 있습니다. 대기 화면에서는 이벤트 수신 후 \`GET /api/spaces/:roomId/inputs\`를 재조회하고 \`meetingStatus === 'VOTING'\`이면 투표 화면으로 이동하세요.
-- **재연결**: \`socket.recovered === false\`이면 \`meeting:collecting:subscribe\`를 다시 emit 하고 \`GET /api/spaces/:roomId/inputs\`로 누락분을 복구하세요.`;
+- **재연결**: \`socket.recovered === false\`이면 \`meeting:collecting:subscribe\`를 다시 emit 하고 \`GET /api/spaces/:roomId/inputs\`로 누락분을 복구하세요.
+
+### 5-3. 접속 중인 멤버 표시 (\`space:presence:*\`)
+
+프로필 선택·취향 수집 화면의 초록 점(접속 중)과 회색 점을 나누는 이벤트입니다. 로그인하고 모임 화면을 열어 둔 멤버를 접속 중으로 봅니다.
+
+- **다른 소켓과 경로가 다릅니다**: \`path: '/api/socket.io'\`, \`withCredentials: true\`로 연결하세요. \`moit_session\` 쿠키가 \`Path=/api\`에만 실려서 \`/socket.io\`로는 누가 연결했는지 알 수 없습니다. 접속 주소는 똑같이 API 서버 루트 도메인입니다.
+- **구독 (\`space:presence:subscribe\`)**: 문자열 \`roomId\`를 emit 하면 아래처럼 응답합니다. 로그인하지 않아도 목록은 받을 수 있습니다. 잘못된 \`roomId\`이거나 없는 모임이면 \`{ "subscribed": false }\`입니다. 응답 전에 다른 모임을 다시 구독하면 먼저 보낸 요청도 \`false\`를 받습니다.
+  \`\`\`json
+  {
+    "subscribed": true,
+    "spaceId": "550e8400-e29b-41d4-a716-446655440000",
+    "onlineProfileIds": ["770e8400-e29b-41d4-a716-446655440000"]
+  }
+  \`\`\`
+- **수신 이벤트 (\`space:presence:updated\`)**: 접속 중인 프로필 ID **전체 목록**이 오므로 받은 값으로 교체하세요. 목록이 이전과 같아도 올 수 있습니다.
+  \`\`\`json
+  {
+    "spaceId": "550e8400-e29b-41d4-a716-446655440000",
+    "onlineProfileIds": ["770e8400-e29b-41d4-a716-446655440000"]
+  }
+  \`\`\`
+- **화면 표시**: \`GET /api/spaces/:roomId/profiles\`의 \`id\`, \`GET /api/spaces/:roomId/inputs\`의 \`profileId\`와 비교하세요. 리더 라벨은 두 응답의 \`isHost\`를 씁니다.
+- **연결 유지**: 소켓이 연결된 동안만 접속 중입니다. 모임 화면 전체에서 연결을 유지하세요. 끊기면 약 3초 뒤 목록에서 빠지고, 여러 탭을 열었다면 모두 닫아야 빠집니다.
+- **재연결**: 이 소켓은 연결 상태를 자동 복구하지 않습니다. \`connect\`될 때마다 다시 구독하세요. 로그인·참가·로그아웃·프로필 전환 뒤에는 \`socket.disconnect().connect()\`로 다시 연결해야 바뀐 쿠키가 반영됩니다.`;
 
 export function setupSwagger(
   app: INestApplication,
