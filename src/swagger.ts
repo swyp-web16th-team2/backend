@@ -307,7 +307,15 @@ const SWYP_API_DESCRIPTION = `SWYP 웹 16기 2팀 백엔드 API 문서입니다.
   \`\`\`
 - **화면 표시**: \`GET /api/spaces/:roomId/profiles\`의 \`id\`, \`GET /api/spaces/:roomId/inputs\`의 \`profileId\`와 비교하세요. 리더 라벨은 두 응답의 \`isHost\`를 씁니다.
 - **연결 유지**: 소켓이 연결된 동안만 접속 중입니다. 모임 화면 전체에서 연결을 유지하세요. 끊기면 약 3초 뒤 목록에서 빠지고, 여러 탭을 열었다면 모두 닫아야 빠집니다.
-- **재연결**: 이 소켓은 연결 상태를 자동 복구하지 않습니다. \`connect\`될 때마다 다시 구독하세요. 로그인·참가·로그아웃·프로필 전환 뒤에는 \`socket.disconnect().connect()\`로 다시 연결해야 바뀐 쿠키가 반영됩니다.`;
+- **재연결**: 이 소켓은 연결 상태를 자동 복구하지 않습니다. \`connect\`될 때마다 다시 구독하세요. 로그인·참가·로그아웃·프로필 전환 뒤에는 \`socket.disconnect().connect()\`로 다시 연결해야 바뀐 쿠키가 반영됩니다.
+- **페이지를 떠날 때**: 다른 페이지로 이동하면 브라우저가 이전 페이지를 연결째 보관해(bfcache) 40초 넘게 접속 중으로 남을 수 있습니다. 아래처럼 직접 끊고, 뒤로 가기로 돌아오면 다시 연결하세요. 컴포넌트가 사라질 때 리스너도 함께 제거합니다.
+  \`\`\`ts
+  window.addEventListener('pagehide', () => socket.disconnect());
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) socket.connect();
+  });
+  \`\`\`
+- **새로 참가한 멤버**: 이 이벤트는 프로필 ID만 보냅니다. \`onlineProfileIds\`에 화면에 없는 ID가 있으면 \`GET /api/spaces/:roomId/profiles\`를 다시 호출하세요.`;
 
 export function setupSwagger(
   app: INestApplication,
