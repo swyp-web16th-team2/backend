@@ -69,6 +69,7 @@ Controller → Service → Repository → PrismaService(infra/db)
 |---|---|---|
 | 인증 | **확정·구현 완료**: 무로그인 스페이스 프로필 + 4자리 PIN, `swyp_session` 세션 쿠키([auth.md](auth.md)) | `auth`·`space` 모듈 적용 완료 |
 | 실시간성 | **확정(공유 이벤트)**: 카카오 공유 웹훅 → Socket.IO(`KakaoShareGateway`, Redis Pub/Sub) / 추천·투표 갱신은 미정 | `src/modules/webhook/` 적용 완료 |
+| 접속 표시 | **확정**: Socket.IO 경로 `/api/socket.io`에서 `space:presence:subscribe` → `space:presence:updated`로 접속 중인 프로필 ID 전체를 전달. 서버 메모리의 연결 기준이라 backend 복제본을 2개 이상으로 늘리면 Socket.IO Redis 어댑터가 필요 | `src/modules/space/space-presence.gateway.ts` |
 | 요청 검증·직렬화 | **확정·구현 완료**: 순수 `Zod` + `ZodValidationPipe`, 응답 DTO 명시 매핑 | `src/common/pipes/zod-validation.pipe.ts` |
 | API 형식 | **확정·구현 완료**: 전역 `/api` prefix, `{ code, message, details? }` 에러 + 5xx 마스킹 (외부 API 장애 `EXTERNAL_API_UNAVAILABLE`만 예외로 코드 전달) | `src/setup-app.ts`, `src/common/filters/http-exception.filter.ts` (`/`, `/health` 제외) |
 | 혼잡도 수집 | 열린 결정: 서울시 API 주기적 저장 vs 요청 시 Redis 캐시 | `REQ-005` 구현 시 확정 |
