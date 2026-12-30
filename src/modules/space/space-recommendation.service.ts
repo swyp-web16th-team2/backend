@@ -285,7 +285,8 @@ export class SpaceRecommendationService {
         `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
         {
           method: 'POST',
-          signal: AbortSignal.any([signal, AbortSignal.timeout(2_000)]),
+          // 성공 응답 중앙값이 ~1.8초라 개별 2초 제한 대신 prepare의 전체 5초 제한 안에서 기다린다.
+          signal,
           headers: {
             'x-goog-api-key': key,
             'Content-Type': 'application/json',
@@ -329,7 +330,6 @@ export class SpaceRecommendationService {
       );
       return choices;
     } catch (error) {
-      // 추천 작업 전체 제한(5초)과 Gemini 자체 제한(2초)은 둘 다 TimeoutError라 signal로 구분한다.
       return failed(
         signal.aborted
           ? '추천 작업 5초 제한'

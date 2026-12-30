@@ -217,6 +217,29 @@ describe('장소 추천 공급자 연동', () => {
         ),
       ).toBe(true);
     });
+
+    it('Gemini 호출에 별도 2초 제한을 걸지 않고 전체 5초 signal을 사용한다', async () => {
+      const timeoutSpy = vi.spyOn(AbortSignal, 'timeout');
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () =>
+          Response.json({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    { text: JSON.stringify([{ id: '1', reason: '좋음' }]) },
+                  ],
+                },
+              },
+            ],
+          }),
+        ),
+      );
+      await run();
+      expect(timeoutSpy).toHaveBeenCalledWith(5_000);
+      expect(timeoutSpy).not.toHaveBeenCalledWith(2_000);
+    });
   });
 
   it('잘못된 Gemini ID는 버리고 공급자 실패 시에도 거리 기준 후보를 유지한다', async () => {
