@@ -31,7 +31,7 @@ const choicesSchema = z
   .array(
     z.object({
       id: z.string(),
-      reason: z.string().trim().min(1).max(100),
+      reason: z.string().trim().min(1).max(50),
     }),
   )
   .max(10);
@@ -154,8 +154,8 @@ export class SpaceRecommendationService {
         aiBasis: basis,
         aiReason:
           basis === 'TRANSIT_TIME'
-            ? '가장 오래 걸리는 모임원의 예상 대중교통 시간이 짧은 만남 장소입니다.'
-            : '가장 멀리 이동하는 모임원의 직선거리를 고려한 만남 장소입니다.',
+            ? '대중교통 이동 시간이 가장 짧은 곳이에요.'
+            : '직선거리상 가장 공평한 중간 위치예요.',
       },
       ...ordered
         .filter((item) => item.tasteScore > 0)
@@ -165,15 +165,14 @@ export class SpaceRecommendationService {
           aiBasis: basis,
           aiReason:
             item.choice?.reason ??
-            `공통 취향(${item.matchedTastes.join(', ')})에 맞는 장소입니다.`,
+            `공통 취향(${item.matchedTastes.join(', ')})에 맞는 곳이에요.`,
         })),
       ...ordered.map((item): RecommendationCandidate => ({
         ...item.place,
         aiCategory: 'NEARBY',
         aiBasis: basis,
         aiReason:
-          item.choice?.reason ??
-          '중간 지점 주변의 상권 밀집도를 고려한 장소입니다.',
+          item.choice?.reason ?? '중간 지점 주변 인기 상권에 있어요.',
       })),
     ];
     const expected = recommendationLimit(inputs.length);
@@ -297,7 +296,7 @@ export class SpaceRecommendationService {
                 parts: [
                   {
                     text:
-                      '후보 ID를 추천 순서대로 배열에 담고, 제공된 업종·취향·밀집도만 근거로 짧은 한국어 이유를 작성하세요.\n' +
+                      '후보 ID를 추천 순서대로 배열에 담고, 제공된 업종·취향·밀집도만 근거로 공백 포함 15~28자의 짧은 한국어 한 문장 이유를 작성하세요.\n' +
                       JSON.stringify({ candidates, commonTastes }),
                   },
                 ],
