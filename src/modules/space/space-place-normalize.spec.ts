@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   areSamePlaceIdentity,
+  candidateCategoryGroup,
   candidateDisplayAddress,
   normalizePlaceText,
 } from './space-place-normalize.js';
@@ -55,5 +56,43 @@ describe('후보 표시용 주소', () => {
     ['', null],
   ])('%s에서 구·법정동을 추출한다', (address, expected) => {
     expect(candidateDisplayAddress(address)).toBe(expected);
+  });
+});
+
+describe('후보 배지용 카테고리 그룹', () => {
+  it.each([
+    ['지하철역', 'STATION'],
+    ['지하철,전철', 'STATION'],
+    ['요리 주점', 'BAR'],
+    ['생맥주 전문', 'BAR'],
+    ['일반 유흥 주점', 'BAR'],
+    ['음식점 > 술집', 'BAR'],
+    ['카페', 'CAFE'],
+    ['빵/도넛', 'CAFE'],
+    ['떡/한과', 'CAFE'],
+    ['아이스크림/빙수', 'CAFE'],
+    ['백반/한정식', 'FOOD'],
+    ['김밥/만두/분식', 'FOOD'],
+    ['돼지고기 구이/찜', 'FOOD'],
+    ['경양식', 'FOOD'],
+    ['일식 회/초밥', 'FOOD'],
+    ['치킨', 'FOOD'],
+    ['중국집', 'FOOD'],
+    ['피자', 'FOOD'],
+    ['음식점', 'FOOD'],
+    ['서점', 'PLAY'],
+    ['공원', 'PLAY'],
+    ['전시', 'PLAY'],
+    ['관광명소', 'PLAY'],
+    ['주류 소매업', null],
+    ['아이스크림 할인점', null],
+    ['반찬/식료품 소매업', null],
+    ['편의점', null],
+    ['약국', null],
+    ['주유소', null],
+    ['', null],
+    [null, null],
+  ])('%s를 %s로 분류한다', (category, expected) => {
+    expect(candidateCategoryGroup(category)).toBe(expected);
   });
 });

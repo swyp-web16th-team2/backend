@@ -3,6 +3,10 @@ import {
   MEETING_STATUS_VALUES,
   type MeetingStatusValue,
 } from '../../auth/auth.entity.js';
+import {
+  CANDIDATE_CATEGORY_GROUPS,
+  type CandidateCategoryGroup,
+} from '../space-place-normalize.js';
 
 class PlaceCandidateDto {
   @ApiProperty({ format: 'uuid', description: '회차 내 장소 후보 ID' })
@@ -83,6 +87,16 @@ class PlaceCandidateDto {
     description: '장소 업종 또는 분류. 정보가 없으면 null입니다.',
   })
   category!: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    enum: CANDIDATE_CATEGORY_GROUPS,
+    description:
+      '카드 배지용 정규화 카테고리. 역(STATION), 식당(FOOD), 카페·디저트(CAFE), 술집(BAR), 놀거리(PLAY)이며 분류할 수 없으면 null입니다.',
+    example: 'CAFE',
+  })
+  categoryGroup!: CandidateCategoryGroup | null;
 
   @ApiProperty({ description: '후보 장소의 전체 주소' })
   address!: string;

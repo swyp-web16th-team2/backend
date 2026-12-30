@@ -1,5 +1,8 @@
 import { KakaoLocalClient } from '../place/kakao-local.client.js';
-import { candidateDisplayAddress } from './space-place-normalize.js';
+import {
+  candidateCategoryGroup,
+  candidateDisplayAddress,
+} from './space-place-normalize.js';
 import { Transactional } from '@nestjs-cls/transactional';
 import type { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-prisma';
 import {
@@ -92,6 +95,7 @@ export class SpaceVotingService implements OnModuleInit, OnModuleDestroy {
         }
         return {
           ...candidate,
+          categoryGroup: candidateCategoryGroup(candidate.category),
           displayAddress,
           subwayLines: candidateSubwayLines(candidate, stations),
         };
