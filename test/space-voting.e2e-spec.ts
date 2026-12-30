@@ -327,6 +327,7 @@ describe.skipIf(!isLocalDb)('장소 후보 조회와 투표 시작 (e2e)', () =>
           name: station.name,
           address: station.address,
           displayAddress: '마포구 상수동',
+          categoryGroup: 'STATION',
         }),
       ]),
     );

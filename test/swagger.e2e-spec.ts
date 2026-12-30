@@ -223,6 +223,11 @@ describe('Swagger 설정 (e2e)', () => {
             nullable: true,
             description: expect.stringContaining('법정동'),
           },
+          categoryGroup: {
+            type: 'string',
+            nullable: true,
+            enum: ['STATION', 'FOOD', 'CAFE', 'BAR', 'PLAY'],
+          },
           subwayLines: {
             type: 'array',
             maxItems: 4,

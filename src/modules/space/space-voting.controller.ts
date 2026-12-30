@@ -135,6 +135,7 @@ export class SpaceVotingController {
         aiBasis: candidate.aiBasis,
         name: candidate.name,
         category: candidate.category,
+        categoryGroup: candidate.categoryGroup,
         address: candidate.address,
         displayAddress: candidate.displayAddress,
         subwayLine: candidate.subwayLine,
