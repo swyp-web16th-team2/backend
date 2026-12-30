@@ -163,3 +163,56 @@ describe('후보 장소 지하철 노선', () => {
     expect(withGtxASubwayLine(samsung)).toEqual(samsung);
   });
 });
+
+describe('취향 카테고리 매칭', () => {
+  it('서울 카탈로그의 주요 업종을 누락 없이 매칭하고 소매업·할인점은 음식/주류 취향에서 제외한다', () => {
+    const midpoint = place('midpoint', 37.5);
+    const biz = (id: string, category: string): CatalogPlace => ({
+      ...place(id, 37.501),
+      category,
+    });
+    const tasteInputs = [
+      {
+        profileId: 'a',
+        latitude: 37.49,
+        longitude: 127,
+        tastes: ['맛집', '술집', '디저트', '쇼핑'],
+      },
+      {
+        profileId: 'b',
+        latitude: 37.51,
+        longitude: 127,
+        tastes: ['맛집', '술집', '디저트', '쇼핑'],
+      },
+    ];
+    const { ranked } = rankNearby(
+      midpoint,
+      [
+        biz('baekban', '백반/한정식'),
+        biz('pork', '돼지고기 구이/찜'),
+        biz('chicken', '치킨'),
+        biz('pizza', '피자'),
+        biz('chinese', '중국집'),
+        biz('beer', '생맥주 전문'),
+        biz('tteok', '떡/한과'),
+        biz('clothes', '여성 의류 소매업'),
+        biz('liquor-retail', '주류 소매업'),
+        biz('icecream-discount', '아이스크림 할인점'),
+        biz('pharmacy', '약국'),
+      ],
+      tasteInputs,
+    );
+    const byId = new Map(ranked.map((item) => [item.place.id, item]));
+    expect(byId.get('baekban')?.matchedTastes).toEqual(['맛집']);
+    expect(byId.get('pork')?.matchedTastes).toEqual(['맛집']);
+    expect(byId.get('chicken')?.matchedTastes).toEqual(['맛집']);
+    expect(byId.get('pizza')?.matchedTastes).toEqual(['맛집']);
+    expect(byId.get('chinese')?.matchedTastes).toEqual(['맛집']);
+    expect(byId.get('beer')?.matchedTastes).toEqual(['술집']);
+    expect(byId.get('tteok')?.matchedTastes).toEqual(['디저트']);
+    expect(byId.get('clothes')?.matchedTastes).toEqual(['쇼핑']);
+    expect(byId.get('liquor-retail')?.matchedTastes).toEqual([]);
+    expect(byId.get('icecream-discount')?.matchedTastes).toEqual([]);
+    expect(byId.get('pharmacy')?.matchedTastes).toEqual([]);
+  });
+});

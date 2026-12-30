@@ -165,13 +165,15 @@ export function scoreMidpoints(
     .map(({ place }) => place);
 }
 
+const EXCLUDED_FOOD_DRINK_RETAIL = /소매업|할인점/;
+
 const tasteCategories: Record<string, RegExp> = {
-  맛집: /음식|식당|한식|양식|중식|일식|분식/,
+  맛집: /음식|식당|한식|한정식|백반|양식|중식|중국집|일식|분식|김밥|만두|고기|구이|찜|치킨|국\/|탕|찌개|피자|국수|칼국수|횟집|해산물|베트남|곱창|전골|족발|보쌈|버거|마라탕|훠궈|토스트|샌드위치|샐러드|냉면|밀면|파스타|스테이크|뷔페|전\/부침개|동남아|패밀리레스토랑|복 요리|돈가스|초밥|덮밥|면 요리|아시안|패스트푸드|도시락/,
   카페: /카페|커피/,
-  술집: /주점|술집|호프|와인/,
-  디저트: /디저트|제과|빵|아이스크림/,
+  술집: /주점|술집|호프|와인|생맥주|이자카야|포차|칵테일|막걸리/,
+  디저트: /디저트|제과|빵|도넛|떡|한과|아이스크림|빙수/,
   산책: /공원|정원|산책/,
-  쇼핑: /쇼핑|백화점|상점/,
+  쇼핑: /쇼핑|백화점|상점|의류 소매업|화장품 소매업|신발 소매업|액세서리\/잡화 소매업|가방 소매업|시계\/귀금속 소매업|기념품점/,
   전시: /전시|미술|박물관/,
   영화: /영화/,
   보드게임: /보드게임/,
@@ -182,6 +184,8 @@ const tasteCategories: Record<string, RegExp> = {
   피크닉: /공원|정원/,
   팝업: /팝업/,
 };
+
+const FOOD_DRINK_TASTES = new Set(['맛집', '카페', '술집', '디저트']);
 
 const DENSITY_RADIUS_KM = 0.5;
 const DENSITY_LATITUDE_BUCKETS_PER_DEGREE = 200;
@@ -262,9 +266,15 @@ export function rankNearby(
     if (place.id === midpoint.id) continue;
     let score = scoresByCategory.get(place.category);
     if (!score) {
-      const matches = commonTastes.filter(([taste]) =>
-        tasteCategories[taste]?.test(place.category),
-      );
+      const matches = commonTastes.filter(([taste]) => {
+        if (
+          FOOD_DRINK_TASTES.has(taste) &&
+          EXCLUDED_FOOD_DRINK_RETAIL.test(place.category)
+        ) {
+          return false;
+        }
+        return tasteCategories[taste]?.test(place.category);
+      });
       score = {
         matchedTastes: matches.map(([taste]) => taste),
         tasteScore: matches.reduce((sum, [, count]) => sum + count, 0),
