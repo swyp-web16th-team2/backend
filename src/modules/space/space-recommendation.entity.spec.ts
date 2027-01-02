@@ -211,8 +211,25 @@ describe('취향 카테고리 매칭', () => {
     expect(byId.get('beer')?.matchedTastes).toEqual(['술집']);
     expect(byId.get('tteok')?.matchedTastes).toEqual(['디저트']);
     expect(byId.get('clothes')?.matchedTastes).toEqual(['쇼핑']);
-    expect(byId.get('liquor-retail')?.matchedTastes).toEqual([]);
-    expect(byId.get('icecream-discount')?.matchedTastes).toEqual([]);
-    expect(byId.get('pharmacy')?.matchedTastes).toEqual([]);
+    expect(byId.has('liquor-retail')).toBe(false);
+    expect(byId.has('icecream-discount')).toBe(false);
+    expect(byId.has('pharmacy')).toBe(false);
+  });
+
+  it('배지로 분류되지 않는 업종은 추천에서 빼되 밀집도에는 포함한다', () => {
+    const midpoint = place('midpoint', 37.5);
+    const cafe = { ...place('cafe', 37.501), category: '카페' };
+    const { ranked } = rankNearby(
+      midpoint,
+      [
+        cafe,
+        { ...place('pharmacy', 37.5), category: '약국' },
+        { ...place('clothes', 37.5), category: '여성 의류 소매업' },
+      ],
+      inputs,
+    );
+    expect(ranked).toMatchObject([
+      { place: cafe, densityScore: Math.log1p(2) },
+    ]);
   });
 });

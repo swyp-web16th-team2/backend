@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
+import { candidateCategoryGroup } from './space-place-normalize.js';
 
 export const catalogPlaceSchema = z.object({
   id: z.string().min(1),
@@ -252,7 +253,9 @@ export function rankNearby(
   const nearestWithTaste: NearbyScore[] = [];
   const scoresByCategory = new Map<
     string,
-    Pick<NearbyScore, 'matchedTastes' | 'tasteScore'>
+    Pick<NearbyScore, 'matchedTastes' | 'tasteScore'> & {
+      recommendable: boolean;
+    }
   >();
   for (const place of businesses) {
     const distance = distanceKm(midpoint, place);
@@ -278,10 +281,19 @@ export function rankNearby(
       score = {
         matchedTastes: matches.map(([taste]) => taste),
         tasteScore: matches.reduce((sum, [, count]) => sum + count, 0),
+        // 약국·소매점처럼 배지로 분류되지 않는 업종은 공통 취향(쇼핑)에 맞을 때만 추천한다.
+        recommendable:
+          matches.length > 0 || candidateCategoryGroup(place.category) !== null,
       };
       scoresByCategory.set(place.category, score);
     }
-    const item: NearbyScore = { place, ...score, distance };
+    if (!score.recommendable) continue;
+    const item: NearbyScore = {
+      place,
+      matchedTastes: score.matchedTastes,
+      tasteScore: score.tasteScore,
+      distance,
+    };
     keepNearest(nearest, item, 100);
     if (item.tasteScore > 0) keepNearest(nearestWithTaste, item, 50);
   }
